@@ -27,7 +27,13 @@ describe('wheel finder on staggered rims', () => {
       const t = photo.truth;
       const gray = toGray(photo.rgba, photo.W, photo.H);
       const q = quarter(gray, photo.W, photo.H);
-      for (const [a, b] of [[[0, 0], [0, 0]] as const, ...randomMisses(4, rear + front)]) {
+      for (const [a, b] of [
+        [
+          [0, 0],
+          [0, 0],
+        ] as const,
+        ...randomMisses(4, rear + front),
+      ]) {
         const fit = fitBothWheels(
           gray,
           photo.W,

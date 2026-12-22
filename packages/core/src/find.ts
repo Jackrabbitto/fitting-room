@@ -1,14 +1,6 @@
 import { HUB_ZONE, RIM_EDGE_RADIUS_MM } from './constants.ts';
 import { halve } from './image.ts';
-import {
-  bestShift,
-  maxOf,
-  medianOf,
-  outermostPeak,
-  peakIn,
-  ringProfile,
-  type RingProfile,
-} from './rings.ts';
+import { bestShift, maxOf, medianOf, outermostPeak, peakIn, ringProfile, type RingProfile } from './rings.ts';
 import type { GrayImage, MeasuredWheel, Tap, Wheel } from './types.ts';
 
 /*
@@ -249,9 +241,7 @@ export function settleCentre(
     let bs = -1;
     for (let dy = -reach; dy <= reach + 1e-6; dy += st) {
       for (let dx = -reach; dx <= reach + 1e-6; dx += st) {
-        const sc = maxOf(
-          ringProfile(g, W, H, cx + dx, cy + dy, sx, rLock - 7, rLock + 7, 0.5, 1.5, 120).E,
-        );
+        const sc = maxOf(ringProfile(g, W, H, cx + dx, cy + dy, sx, rLock - 7, rLock + 7, 0.5, 1.5, 120).E);
         if (sc > bs) {
           bs = sc;
           bx = cx + dx;
@@ -340,14 +330,7 @@ export interface BikeFit {
  * @param a tap near the rear hub
  * @param b tap near the front hub
  */
-export function fitBothWheels(
-  g: Float32Array,
-  W: number,
-  H: number,
-  q: GrayImage,
-  a: Tap,
-  b: Tap,
-): BikeFit {
+export function fitBothWheels(g: Float32Array, W: number, H: number, q: GrayImage, a: Tap, b: Tap): BikeFit {
   function gapOf(p1: { cx: number; cy: number }, p2: { cx: number; cy: number }, s: number) {
     const dx = (p2.cx - p1.cx) / s;
     const dy = p2.cy - p1.cy;

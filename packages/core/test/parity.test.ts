@@ -165,7 +165,15 @@ describe('the port gives the prototype’s answers exactly', () => {
           const w = wheelOf(photo, which);
           const ri1 = core.innerRadiusForDepth(w, mm);
           core.renderWheel(photo.rgba, a, photo.W, photo.H, core.buildWheelMap(photo.W, photo.H, w), w, ri1);
-          proto.renderWheel(photo.rgba, b, photo.W, photo.H, proto.buildWheelMap(photo.W, photo.H, w), w, ri1);
+          proto.renderWheel(
+            photo.rgba,
+            b,
+            photo.W,
+            photo.H,
+            proto.buildWheelMap(photo.W, photo.H, w),
+            w,
+            ri1,
+          );
         }
         expect(firstDifference(a, b), `photo ${index + 1}, ${mm} mm`).toBe(-1);
       }
@@ -287,7 +295,9 @@ describe('the sample bike is the prototype’s drawing', () => {
       const theirs = createCanvas(W, H).getContext('2d');
       const a = drawSampleBike(mine as unknown as SampleContext, W, H);
       const b = protoSample.draw(theirs as unknown as SampleContext, W, H);
-      expect(firstDifference(mine.getImageData(0, 0, W, H).data, theirs.getImageData(0, 0, W, H).data)).toBe(-1);
+      expect(firstDifference(mine.getImageData(0, 0, W, H).data, theirs.getImageData(0, 0, W, H).data)).toBe(
+        -1,
+      );
       expect(a.rear).toEqual(b.rear);
       expect(a.front).toEqual(b.front);
       expect([a.truth.wheelbaseMm, a.truth.rearDepthMm, a.truth.frontDepthMm, a.truth.pxPerMm]).toEqual([
@@ -310,6 +320,8 @@ describe('the sample bike is the prototype’s drawing', () => {
     }
     drawSampleBike(mine as unknown as SampleContext, W, H, { backdrop: false });
     protoSample.draw(theirs as unknown as SampleContext, W, H, { backdrop: false });
-    expect(firstDifference(mine.getImageData(0, 0, W, H).data, theirs.getImageData(0, 0, W, H).data)).toBe(-1);
+    expect(firstDifference(mine.getImageData(0, 0, W, H).data, theirs.getImageData(0, 0, W, H).data)).toBe(
+      -1,
+    );
   });
 });

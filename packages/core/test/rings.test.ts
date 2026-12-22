@@ -22,12 +22,7 @@ const CY = 97.7;
  * A grey picture of one soft-edged disc. `paint` may return a different brightness for a pixel
  * outside the disc, given its angle from the centre.
  */
-function disc(
-  R: number,
-  sx = 1,
-  outside: (angle: number) => number = () => 200,
-  inside = 60,
-): Float32Array {
+function disc(R: number, sx = 1, outside: (angle: number) => number = () => 200, inside = 60): Float32Array {
   const g = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -40,8 +35,13 @@ function disc(
   return g;
 }
 
-const profile = (g: Float32Array, cx: number, cy: number, sx: number, opts?: Parameters<typeof ringProfile>[11]) =>
-  ringProfile(g, W, H, cx, cy, sx, 30, 90, 0.5, 1, 120, opts);
+const profile = (
+  g: Float32Array,
+  cx: number,
+  cy: number,
+  sx: number,
+  opts?: Parameters<typeof ringProfile>[11],
+) => ringProfile(g, W, H, cx, cy, sx, 30, 90, 0.5, 1, 120, opts);
 
 describe('greyscale copies', () => {
   it('weighs red, green and blue as the eye does', () => {
@@ -188,7 +188,10 @@ describe('lining two profiles up', () => {
     const E = new Float32Array(120);
     for (let i = 0; i < E.length; i++) {
       const x = i - shift;
-      E[i] = 100 * Math.exp(-((x - 30) ** 2) / 8) + 60 * Math.exp(-((x - 62) ** 2) / 8) + 80 * Math.exp(-((x - 90) ** 2) / 8);
+      E[i] =
+        100 * Math.exp(-((x - 30) ** 2) / 8) +
+        60 * Math.exp(-((x - 62) ** 2) / 8) +
+        80 * Math.exp(-((x - 90) ** 2) / 8);
     }
     return E;
   };

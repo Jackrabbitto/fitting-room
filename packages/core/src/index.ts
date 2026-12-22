@@ -31,3 +31,6 @@ export {
   snapRadius,
 } from './find.ts';
 export type { BikeFit, CentreGuess, EllipseFit } from './find.ts';
+
+export { barMove, cockpitPosition, frameSkeleton, saddleTop } from './skeleton.ts';
+export type { CockpitPosition, CockpitSetup, FrameGeometry, FrameSkeleton, Point } from './skeleton.ts';

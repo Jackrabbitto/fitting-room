@@ -45,10 +45,7 @@ export function fixedMisses(): [Miss, Miss][] {
       one.push([x * m, y * m]);
     }
   }
-  return [
-    ...one.map((o): [Miss, Miss] => [o, o]),
-    ...one.map((o): [Miss, Miss] => [o, [-o[0], -o[1]]]),
-  ];
+  return [...one.map((o): [Miss, Miss] => [o, o]), ...one.map((o): [Miss, Miss] => [o, [-o[0], -o[1]]])];
 }
 
 /** Random pairs of misses, anywhere within the allowed distance of each hub. */
@@ -145,7 +142,14 @@ export function finderChecks(index: number): void {
     });
 
     it('measures both wheels from taps on the hubs', () => {
-      expect(failures(p, [[[0, 0], [0, 0]]])).toEqual([]);
+      expect(
+        failures(p, [
+          [
+            [0, 0],
+            [0, 0],
+          ],
+        ]),
+      ).toEqual([]);
     });
 
     it('measures both wheels from 16 fixed pairs of taps, up to 12% of the hub gap off', () => {

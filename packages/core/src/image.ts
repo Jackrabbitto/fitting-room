@@ -57,9 +57,6 @@ export function sampleGray(g: Float32Array, W: number, H: number, x: number, y: 
   const fy = y - yi;
   const p = yi * W + xi;
   return (
-    g[p] * (1 - fx) * (1 - fy) +
-    g[p + 1] * fx * (1 - fy) +
-    g[p + W] * (1 - fx) * fy +
-    g[p + W + 1] * fx * fy
+    g[p] * (1 - fx) * (1 - fy) + g[p + 1] * fx * (1 - fy) + g[p + W] * (1 - fx) * fy + g[p + W + 1] * fx * fy
   );
 }

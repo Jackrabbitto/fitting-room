@@ -51,12 +51,7 @@ export interface SampleBike {
   truth: { wheelbaseMm: number; rearDepthMm: number; frontDepthMm: number; pxPerMm: number };
 }
 
-export function drawSampleBike(
-  ctx: SampleContext,
-  W: number,
-  H: number,
-  opts?: SampleOptions,
-): SampleBike {
+export function drawSampleBike(ctx: SampleContext, W: number, H: number, opts?: SampleOptions): SampleBike {
   const s = W / 1905; // pixels per millimetre
   const ox = W / 2 - (WHEELBASE / 2) * s; // rear axle, x
   const ground = H * 0.865;
@@ -164,10 +159,7 @@ export function drawSampleBike(
       const b = a + (i % 2 ? 0.52 : -0.52);
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(b) * 21 * s, cy + Math.sin(b) * 21 * s);
-      ctx.lineTo(
-        cx + Math.cos(a) * (R_RIM - depth + 1) * s,
-        cy + Math.sin(a) * (R_RIM - depth + 1) * s,
-      );
+      ctx.lineTo(cx + Math.cos(a) * (R_RIM - depth + 1) * s, cy + Math.sin(a) * (R_RIM - depth + 1) * s);
       ctx.stroke();
     }
     // Rim
@@ -222,11 +214,27 @@ export function drawSampleBike(
   const ST: Point = [262, 409];
   const CROWN: Point = [839, 339];
   const HEAD: Point = [799, 473];
-  tube([[296, 294], [10, 8]], 15, PEARL, PEARL_EDGE); // seat stay
+  tube(
+    [
+      [296, 294],
+      [10, 8],
+    ],
+    15,
+    PEARL,
+    PEARL_EDGE,
+  ); // seat stay
   tube([BB, [10, -8]], 21, PEARL, PEARL_EDGE); // chain stay
   tube([BB, ST], 36, PEARL, PEARL_EDGE); // seat tube
   tube([BB, [834, 356]], 46, PEARL, PEARL_EDGE); // down tube
-  tube([[268, 392], [804, 455]], 33, PEARL, PEARL_EDGE); // top tube
+  tube(
+    [
+      [268, 392],
+      [804, 455],
+    ],
+    33,
+    PEARL,
+    PEARL_EDGE,
+  ); // top tube
   tube([CROWN, HEAD], 50, PEARL, PEARL_EDGE); // head tube
   disc(BB[0], BB[1], 30, PEARL);
   // Fork
@@ -243,13 +251,48 @@ export function drawSampleBike(
   ctx.stroke();
   disc(WHEELBASE, 0, 9, '#55595d');
   // Rear derailleur and chain
-  line([[404, 34], [2, 44]], 6, '#3d4043');
-  line([[404, -174], [36, -152]], 6, '#3d4043');
-  tube([[8, -26], [16, -74]], 16, DARK);
-  tube([[16, -74], [34, -140]], 11, '#202224');
+  line(
+    [
+      [404, 34],
+      [2, 44],
+    ],
+    6,
+    '#3d4043',
+  );
+  line(
+    [
+      [404, -174],
+      [36, -152],
+    ],
+    6,
+    '#3d4043',
+  );
+  tube(
+    [
+      [8, -26],
+      [16, -74],
+    ],
+    16,
+    DARK,
+  );
+  tube(
+    [
+      [16, -74],
+      [34, -140],
+    ],
+    11,
+    '#202224',
+  );
   disc(16, -74, 13, DARK_2);
   disc(34, -140, 13, DARK_2);
-  line([[4, -44], [9, -64]], 6, '#3d4043');
+  line(
+    [
+      [4, -44],
+      [9, -64],
+    ],
+    6,
+    '#3d4043',
+  );
 
   // Crankset
   disc(BB[0], BB[1], 104, '#27292b');
@@ -263,7 +306,14 @@ export function drawSampleBike(
 
   // Seatpost and saddle
   tube([ST, [212, 578]], 27, DARK);
-  line([[150, 592], [272, 588]], 6, '#585c60');
+  line(
+    [
+      [150, 592],
+      [272, 588],
+    ],
+    6,
+    '#585c60',
+  );
   ctx.beginPath();
   ctx.moveTo(X(78), Y(606));
   ctx.bezierCurveTo(X(90), Y(630), X(170), Y(626), X(250), Y(612));
@@ -275,7 +325,14 @@ export function drawSampleBike(
 
   // Cockpit
   tube([HEAD, [785, 520]], 34, DARK_2);
-  tube([[788, 506], [886, 525]], 31, DARK);
+  tube(
+    [
+      [788, 506],
+      [886, 525],
+    ],
+    31,
+    DARK,
+  );
   ctx.beginPath();
   ctx.moveTo(X(886), Y(525));
   ctx.lineTo(X(938), Y(531));
