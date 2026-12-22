@@ -27,6 +27,8 @@ const SHAPES: Record<keyof BikeSpec, readonly Part[] | 'all' | 'material'> = {
   spacersMm: ['cockpit'],
   stemLengthMm: ['cockpit'],
   stemAngleDeg: ['cockpit'],
+  barWidthMm: ['cockpit'],
+  cockpit: ['cockpit'],
   saddleHeightMm: ['seat'],
   cages: ['extras'],
   bottleMl: ['extras'],
@@ -130,7 +132,7 @@ export class Bike {
       front.position.set(s.frontAxle.x, s.frontAxle.y, 0);
       return [rear, front];
     });
-    rebuild('cockpit', () => buildCockpit(s, cockpit, next, size.barWidthMm, m));
+    rebuild('cockpit', () => buildCockpit(s, cockpit, next, m));
     rebuild('seat', () => buildSeat(s, saddle, m));
     rebuild('drivetrain', () => buildDrivetrain(s, size.crankMm, m));
     rebuild('extras', () => buildExtras(s, next, m));

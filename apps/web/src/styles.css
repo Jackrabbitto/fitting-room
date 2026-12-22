@@ -10,7 +10,12 @@
   --ink: #f1ede4;
   --ink-muted: #a8a399;
   --ink-faint: rgb(241 237 228 / 0.16);
-  --green: #46e463;
+  --accent: #46e463; /* the Studio's green */
+  --accent-glow: rgb(70 228 99 / 0.7);
+  --numerals: linear-gradient(180deg, #ffffff 8%, #d3d7de 42%, #8b9099 52%, #e8eaee 78%, #b9bdc5 100%);
+  --pool:
+    radial-gradient(ellipse 70% 38% at 50% 0%, rgb(70 228 99 / 0.07), transparent 70%),
+    radial-gradient(ellipse 88% 62% at 50% 40%, #2b342e 0%, #161c18 42%, var(--sky) 86%);
   --flag: #ee8bff; /* the logo's pink, lightened to read on the dark */
   --glass-fill: rgb(14 18 15 / 0.56);
   --glass-rim: rgb(255 255 255 / 0.12);
@@ -67,7 +72,7 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 :focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -84,9 +89,27 @@ button {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 70% 38% at 50% 0%, rgb(70 228 99 / 0.07), transparent 70%),
-    radial-gradient(ellipse 88% 62% at 50% 40%, #2b342e 0%, #161c18 42%, var(--sky) 86%);
+  background: var(--pool);
+  color: var(--ink);
+}
+
+/* The white studio: Bonk's paper theme. Warm white, near-black ink, and the one accent turns to
+   bonk blue, as on the site's paper pages. */
+.app[data-backdrop='white'] {
+  --sky: #f1f0ec;
+  --ink: #141414;
+  --ink-muted: #5a564e;
+  --ink-faint: rgb(20 20 20 / 0.14);
+  --accent: #0000fc;
+  --accent-glow: rgb(0 0 252 / 0.35);
+  --flag: #a10bcc;
+  --glass-fill: rgb(255 255 255 / 0.62);
+  --glass-rim: rgb(20 20 20 / 0.12);
+  --glass-sheen: rgb(255 255 255 / 0.9);
+  --glass-drop: rgb(20 18 12 / 0.2);
+  --numerals: linear-gradient(180deg, #3a3d42 8%, #0e0f12 44%, #4d5158 54%, #17181b 80%, #2c2e33 100%);
+  --pool: radial-gradient(ellipse 88% 64% at 50% 40%, #ffffff 0%, #f6f5f2 46%, var(--sky) 88%);
+  color-scheme: light;
 }
 .app::after {
   content: '';
@@ -181,14 +204,17 @@ button {
   transform: scale(0.97);
 }
 
-/* What the bike is, top left; where it is seen from, top right. */
+/* What the bike is, on the left; where it is seen from, on the right. */
 .hud {
   position: absolute;
   left: var(--gutter);
-  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  right: var(--gutter);
+  top: calc(max(10px, env(safe-area-inset-top)) + 56px);
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
   pointer-events: none;
 }
 .hud > * {
@@ -205,11 +231,9 @@ button {
   color: var(--ink);
 }
 .views {
-  position: absolute;
-  right: var(--gutter);
-  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
   display: flex;
-  gap: 6px;
+  gap: 5px;
+  margin-left: auto;
 }
 
 /* The tray: parts under the thumb. */
@@ -229,18 +253,18 @@ button {
   flex-direction: column;
   justify-content: center;
   gap: 9px;
-  height: 190px; /* the same for every tab, so the bike does not shift as tabs change */
+  height: 208px; /* the same for every tab, so the bike does not shift as tabs change */
   padding: 12px var(--gutter) 8px;
 }
 .tabs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-top: 1px solid var(--ink-faint);
 }
 .tab {
   position: relative;
   min-height: 48px;
-  font: 400 12.375px/1 var(--font-ui);
+  font: 400 11px/1 var(--font-ui);
   text-transform: uppercase;
   color: var(--ink-muted);
   transition: color var(--dur) var(--ease);
@@ -253,7 +277,7 @@ button {
   position: absolute;
   inset: -1px 14% auto 14%;
   height: 2px;
-  background: var(--green);
+  background: var(--accent);
 }
 
 /* Measurements: a small label over tall numerals, in the chrome of Bonk's digits. */
@@ -277,8 +301,8 @@ button {
   transition: border-color var(--dur) var(--ease);
 }
 button.readout[aria-pressed='true'] {
-  border-bottom-color: var(--green);
-  box-shadow: 0 1px 0 var(--green);
+  border-bottom-color: var(--accent);
+  box-shadow: 0 1px 0 var(--accent);
 }
 .readout-label {
   display: block;
@@ -299,7 +323,7 @@ button.readout[aria-pressed='true'] .readout-label {
   font: 400 44px/0.82 var(--font-ui);
   letter-spacing: -0.06em;
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(180deg, #ffffff 8%, #d3d7de 42%, #8b9099 52%, #e8eaee 78%, #b9bdc5 100%);
+  background: var(--numerals);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -350,7 +374,7 @@ button.readout[aria-pressed='true'] .readout-label {
   width: 22px;
   height: 22px;
   margin: 0;
-  accent-color: var(--green);
+  accent-color: var(--accent);
 }
 
 /* The ruler: the slider. */
@@ -400,8 +424,8 @@ button.readout[aria-pressed='true'] .readout-label {
   bottom: 12px;
   width: 2px;
   margin-left: -1px;
-  background: var(--green);
-  box-shadow: 0 0 10px rgb(70 228 99 / 0.7);
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
   pointer-events: none;
 }
 .ruler-cursor::after {
@@ -410,7 +434,7 @@ button.readout[aria-pressed='true'] .readout-label {
   left: -4px;
   bottom: -6px;
   border: 5px solid transparent;
-  border-top-color: var(--green);
+  border-top-color: var(--accent);
 }
 .ruler input {
   position: absolute;
@@ -422,7 +446,7 @@ button.readout[aria-pressed='true'] .readout-label {
   pointer-events: none;
 }
 .ruler:focus-within {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -502,12 +526,27 @@ button.readout[aria-pressed='true'] .readout-label {
   ) !important;
 }
 .swatch[aria-pressed='true'] {
-  border-color: var(--green);
+  border-color: var(--accent);
 }
 .aside {
   font: 400 11px/1.3 var(--font-ui);
   text-transform: uppercase;
   color: var(--ink-muted);
+}
+.aside b {
+  font-weight: 400;
+  color: var(--ink);
+}
+.aside.quiet {
+  margin-left: auto;
+  text-align: right;
+}
+/* Three measurements in a row: the numerals step down a size to make room. */
+.readouts.compact .readout-value b {
+  font-size: 33px;
+}
+.readouts.compact {
+  gap: 10px;
 }
 .report {
   margin: 0;
@@ -576,7 +615,7 @@ button.readout[aria-pressed='true'] .readout-label {
     inset: auto 14% -1px 14%;
   }
   .panel {
-    height: 232px;
+    height: 250px;
     gap: 14px;
     padding: 20px 20px 18px;
   }
@@ -585,12 +624,13 @@ button.readout[aria-pressed='true'] .readout-label {
   }
   .hud {
     top: 86px;
+    right: auto;
   }
   .views {
-    right: auto;
+    position: fixed;
     left: var(--gutter);
-    top: auto;
     bottom: 28px;
+    margin: 0;
   }
   .notice {
     left: var(--gutter);
@@ -618,11 +658,14 @@ button.readout[aria-pressed='true'] .readout-label {
     height: auto;
     min-height: 176px;
   }
-  .views {
+  .hud {
     right: auto;
+  }
+  .views {
+    position: fixed;
     left: var(--gutter);
-    top: auto;
     bottom: 12px;
+    margin: 0;
   }
   .hud-note {
     display: none;

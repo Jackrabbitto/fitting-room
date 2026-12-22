@@ -55,8 +55,10 @@ function lights(scene: Scene, accent: number) {
   panel(0.5, 5, '#ffffff', 13, [-5.2, 2.2, -4.6]); // two more behind, to edge the tyres and the saddle
   panel(0.5, 5, '#ffffff', 13, [5.2, 2.2, -4.6]);
   panel(10, 0.5, '#ffffff', 8, [0, 3.8, -7.5]); // a rim light along the back
-  panel(2.4, 2.4, LOGO_BLUE, accent, [-8.5, 1.5, -1.5]); // the logo's light, off to the sides
-  panel(2.4, 2.4, LOGO_PINK, accent * 0.8, [8.5, 1.5, -1.5]);
+  if (accent > 0) {
+    panel(2.4, 2.4, LOGO_BLUE, accent, [-8.5, 1.5, -1.5]); // the logo's light, off to the sides
+    panel(2.4, 2.4, LOGO_PINK, accent * 0.8, [8.5, 1.5, -1.5]);
+  }
 }
 
 function chequer(light: string, dark: string): CanvasTexture {
@@ -75,16 +77,27 @@ function chequer(light: string, dark: string): CanvasTexture {
   return texture;
 }
 
-function room(kind: 'studio' | 'chrome'): Scene {
+type Room = 'studio' | 'chrome' | 'white';
+
+function room(kind: Room): Scene {
   const scene = new Scene();
+  // The white studio is a bright box whose walls are themselves a soft light. Its floor is kept
+  // darker than the page shows it, so that chrome has something dark to mirror and still reads
+  // as metal.
+  const wallColour =
+    kind === 'white'
+      ? new Color('#ffffff').multiplyScalar(0.85)
+      : new Color(kind === 'chrome' ? '#101411' : '#060907');
   const walls = new Mesh(
     new BoxGeometry(26, 13, 26),
-    new MeshBasicMaterial({ color: kind === 'chrome' ? '#101411' : '#060907', side: BackSide }),
+    new MeshBasicMaterial({ color: wallColour, side: BackSide }),
   );
   walls.position.y = 6;
   scene.add(walls);
 
-  const floorMaterial = new MeshBasicMaterial({ color: '#0b0f0c' });
+  const floorMaterial = new MeshBasicMaterial({
+    color: kind === 'white' ? new Color('#ffffff').multiplyScalar(0.22) : '#0b0f0c',
+  });
   if (kind === 'chrome') {
     const squares = chequer('#e9ebe6', '#0a0c0b');
     squares.repeat.set(13, 13);
@@ -96,7 +109,7 @@ function room(kind: 'studio' | 'chrome'): Scene {
   floor.position.y = -0.02;
   scene.add(floor);
 
-  lights(scene, kind === 'chrome' ? 9 : 3.5);
+  lights(scene, kind === 'chrome' ? 9 : kind === 'white' ? 0 : 3.5);
 
   if (kind === 'chrome') {
     // the gridded window the logo mirrors: bright panes behind the camera's shoulder
@@ -128,12 +141,13 @@ function disposeScene(scene: Scene) {
 export interface Environments {
   studio: Texture;
   chrome: Texture;
+  white: Texture;
   dispose(): void;
 }
 
 export function makeEnvironments(renderer: WebGLRenderer): Environments {
   const pmrem = new PMREMGenerator(renderer);
-  const bake = (kind: 'studio' | 'chrome') => {
+  const bake = (kind: Room) => {
     const scene = room(kind);
     const target = pmrem.fromScene(scene, 0.02, 0.1, 60);
     disposeScene(scene);
@@ -141,13 +155,16 @@ export function makeEnvironments(renderer: WebGLRenderer): Environments {
   };
   const studio = bake('studio');
   const chrome = bake('chrome');
+  const white = bake('white');
   pmrem.dispose();
   return {
     studio: studio.texture,
     chrome: chrome.texture,
+    white: white.texture,
     dispose() {
       studio.dispose();
       chrome.dispose();
+      white.dispose();
     },
   };
 }

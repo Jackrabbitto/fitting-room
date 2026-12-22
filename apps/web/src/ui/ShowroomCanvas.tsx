@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { BikeSpec } from '../showroom/spec.ts';
-import { Showroom, type Insets, type ViewId } from '../showroom/stage.ts';
+import { Showroom, type Backdrop, type Insets, type ViewId } from '../showroom/stage.ts';
 
 /* The 3D showroom as a React component: a full-size canvas kept in step with the spec, the view and the layout. */
 
@@ -10,12 +10,13 @@ interface Props {
   /** Bumped to send the camera back to `view` even when `view` itself has not changed. */
   viewNonce: number;
   insets: Insets;
+  backdrop: Backdrop;
   label: string;
   onFrame?: (ms: number) => void;
   onFail?: (reason: string) => void;
 }
 
-export function ShowroomCanvas({ spec, view, viewNonce, insets, label, onFrame, onFail }: Props) {
+export function ShowroomCanvas({ spec, view, viewNonce, insets, backdrop, label, onFrame, onFail }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const showroom = useRef<Showroom | null>(null);
   const first = useRef({ spec, insets, onFail });
@@ -48,6 +49,10 @@ export function ShowroomCanvas({ spec, view, viewNonce, insets, label, onFrame, 
   useEffect(() => {
     showroom.current?.setInsets(insets);
   }, [insets]);
+
+  useEffect(() => {
+    showroom.current?.setBackdrop(backdrop);
+  }, [backdrop]);
 
   const firstView = useRef(true);
   useEffect(() => {

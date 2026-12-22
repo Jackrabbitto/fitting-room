@@ -19,71 +19,57 @@ export interface FrameSize {
 }
 
 /*
- * Three sample frames, small to large. These are made-up geometries with ordinary proportions
- * for an aero road bike. They are not any maker's chart: real bikes join the list with a source
+ * Seven sample frames, small to large. These are made-up geometries with ordinary proportions
+ * for a road bike. They are not any maker's chart: real bikes join the catalogue with a source
  * for every number.
  */
+const sample = (
+  id: string,
+  stackMm: number,
+  reachMm: number,
+  headAngleDeg: number,
+  seatAngleDeg: number,
+  chainstayMm: number,
+  bbDropMm: number,
+  forkOffsetMm: number,
+  seatTubeMm: number,
+  saddleHeightMm: number,
+  crankMm: number,
+  barWidthMm: number,
+): FrameSize => ({
+  id,
+  label: id,
+  geometry: {
+    stackMm,
+    reachMm,
+    headAngleDeg,
+    seatAngleDeg,
+    chainstayMm,
+    bbDropMm,
+    forkOffsetMm,
+    forkLengthMm: 370,
+    seatTubeMm,
+  },
+  saddleHeightMm,
+  crankMm,
+  barWidthMm,
+});
+
 export const SIZES: readonly FrameSize[] = [
-  {
-    id: '48',
-    label: '48',
-    geometry: {
-      stackMm: 500,
-      reachMm: 370,
-      headAngleDeg: 71.5,
-      seatAngleDeg: 73.5,
-      chainstayMm: 408,
-      bbDropMm: 72,
-      forkOffsetMm: 55,
-      forkLengthMm: 370,
-      seatTubeMm: 440,
-    },
-    saddleHeightMm: 665,
-    crankMm: 165,
-    barWidthMm: 380,
-  },
-  {
-    id: '54',
-    label: '54',
-    geometry: {
-      stackMm: 545,
-      reachMm: 385,
-      headAngleDeg: 73,
-      seatAngleDeg: 73.5,
-      chainstayMm: 410,
-      bbDropMm: 70,
-      forkOffsetMm: 45,
-      forkLengthMm: 370,
-      seatTubeMm: 500,
-    },
-    saddleHeightMm: 730,
-    crankMm: 172.5,
-    barWidthMm: 400,
-  },
-  {
-    id: '58',
-    label: '58',
-    geometry: {
-      stackMm: 585,
-      reachMm: 398,
-      headAngleDeg: 73.5,
-      seatAngleDeg: 73,
-      chainstayMm: 410,
-      bbDropMm: 68,
-      forkOffsetMm: 43,
-      forkLengthMm: 370,
-      seatTubeMm: 550,
-    },
-    saddleHeightMm: 790,
-    crankMm: 175,
-    barWidthMm: 420,
-  },
+  sample('44', 485, 362, 70.5, 75.0, 408, 74, 58, 400, 620, 165, 360),
+  sample('49', 502, 371, 71.5, 74.0, 408, 72, 55, 440, 665, 165, 380),
+  sample('50', 512, 376, 72.0, 74.0, 408, 72, 52, 455, 680, 170, 380),
+  sample('52', 527, 380, 72.5, 73.5, 410, 71, 47, 475, 705, 170, 400),
+  sample('54', 545, 385, 73.0, 73.5, 410, 70, 45, 500, 730, 172.5, 400),
+  sample('56', 565, 392, 73.3, 73.2, 410, 69, 44, 525, 760, 172.5, 420),
+  sample('58', 585, 398, 73.5, 73.0, 410, 68, 43, 550, 790, 175, 420),
 ];
 
 export type FinishId = 'paper' | 'graphite' | 'chrome' | 'blue' | 'pink' | 'green';
 export type TapeId = 'black' | 'paper' | 'blue' | 'pink' | 'green' | 'tan';
 export type SaddleId = 'black' | 'paper' | 'tan';
 export type WheelName = 'rear' | 'front';
+export type CockpitKind = 'two-piece' | 'one-piece';
 
 /** One bike, as shown. */
 export interface BikeSpec {
@@ -91,9 +77,13 @@ export interface BikeSpec {
   rimDepthMm: Record<WheelName, number>;
   tyreWidthMm: number;
   sidewall: 'black' | 'tan';
+  /** Bar and stem as two parts, or moulded as one. */
+  cockpit: CockpitKind;
   spacersMm: number;
   stemLengthMm: number;
   stemAngleDeg: number;
+  /** Handlebar width, centre to centre at the hoods. */
+  barWidthMm: number;
   saddleHeightMm: number;
   saddle: SaddleId;
   /** Bottle cages fitted: none, the down tube's, or both. */
@@ -115,6 +105,11 @@ export const STEM_MIN = 80;
 export const STEM_MAX = 130;
 export const STEM_STEP = 10;
 export const STEM_ANGLES = [-17, -12, -6, 6] as const;
+/** A one-piece bar and stem comes at one angle: its maker's. This sample's is -6 degrees. */
+export const ONE_PIECE_ANGLE = -6;
+export const BAR_WIDTH_MIN = 360;
+export const BAR_WIDTH_MAX = 440;
+export const BAR_WIDTH_STEP = 20;
 
 /** Parts of the cockpit that this build does not let the rider change. */
 export const TOP_COVER_MM = 15;
@@ -130,7 +125,7 @@ export function cockpitOf(spec: BikeSpec): CockpitSetup {
     spacersMm: spec.spacersMm,
     stemClampMm: STEM_CLAMP_MM,
     stemLengthMm: spec.stemLengthMm,
-    stemAngleDeg: spec.stemAngleDeg,
+    stemAngleDeg: spec.cockpit === 'one-piece' ? ONE_PIECE_ANGLE : spec.stemAngleDeg,
   };
 }
 
@@ -142,9 +137,11 @@ export function startingSpec(sizeId = '54'): BikeSpec {
     rimDepthMm: { rear: 45, front: 45 },
     tyreWidthMm: 28,
     sidewall: 'black',
+    cockpit: 'two-piece',
     spacersMm: 20,
-    stemLengthMm: size.id === '48' ? 90 : size.id === '58' ? 110 : 100,
+    stemLengthMm: Number(size.id) < 52 ? 90 : Number(size.id) > 55 ? 110 : 100,
     stemAngleDeg: -6,
+    barWidthMm: size.barWidthMm,
     saddleHeightMm: size.saddleHeightMm,
     saddle: 'black',
     cages: 0,
@@ -197,5 +194,6 @@ export function withSize(spec: BikeSpec, sizeId: string): BikeSpec {
     size: fresh.size,
     stemLengthMm: fresh.stemLengthMm,
     saddleHeightMm: fresh.saddleHeightMm,
+    barWidthMm: fresh.barWidthMm,
   };
 }

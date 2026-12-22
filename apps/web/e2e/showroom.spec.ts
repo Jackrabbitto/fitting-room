@@ -76,7 +76,7 @@ test.describe('the showroom', () => {
       expect(doc.w).toBeLessThanOrEqual(size.width);
       expect(doc.h).toBeLessThanOrEqual(size.height);
 
-      for (const name of ['Wheels', 'Cockpit', 'Saddle', 'Extras', 'Colour']) {
+      for (const name of ['Bike', 'Wheels', 'Cockpit', 'Saddle', 'Extras', 'Colour']) {
         await tab(page, name).click();
         const panel = page.locator('.panel');
         const box = (await panel.boundingBox())!;
@@ -99,7 +99,7 @@ test.describe('the showroom', () => {
       }
       for (const control of [
         page.getByRole('button', { name: 'Use my bike' }),
-        tab(page, 'Wheels'),
+        tab(page, 'Bike'),
         tab(page, 'Colour'),
       ]) {
         const box = (await control.boundingBox())!;
@@ -188,20 +188,48 @@ test.describe('the showroom', () => {
   test('shows where the bar goes as spacers and stem change', async ({ page }) => {
     await open(page);
     await tab(page, 'Cockpit').click();
-    await expect(page.getByTestId('bar-move')).toHaveText('0 forward0 up');
+    await expect(page.getByTestId('bar-move')).toHaveText('Bar 0 fwd 0 up');
     await expect(page.getByText('Preview, not a bike fit')).toBeVisible();
     const before = await picture(page);
 
     await dragRuler(page, 'ruler-spacers', 0, 0, 40);
     await expect(page.getByTestId('spacers')).toHaveText('0');
-    await expect(page.getByTestId('bar-move')).toHaveText('+6 forward\u221219 up');
+    await expect(page.getByTestId('bar-move')).toHaveText('Bar +6 fwd \u221219 up');
     expect(Buffer.compare(before, await picture(page))).not.toBe(0);
 
-    await page.getByRole('button', { name: /^Stem/ }).click();
+    await page.getByRole('button', { name: /^Stem \d/ }).click();
     await dragRuler(page, 'ruler-stem-length', 120, 80, 130);
     await expect(page.getByTestId('stem')).toHaveText('120');
     await choice(page, 'Stem angle', '\u221217°').click();
     await expect(choice(page, 'Stem angle', '\u221217°')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('widens the bar, seen from the front', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Cockpit').click();
+    const side = await picture(page);
+    await page.getByRole('button', { name: /^Bar width/ }).click();
+    await expect(page.getByTestId('bar-width')).toHaveText('400');
+    const front = await picture(page);
+    expect(Buffer.compare(side, front)).not.toBe(0); // the camera has gone round to the front
+    await dragRuler(page, 'ruler-bar-width', 440, 360, 440);
+    await expect(page.getByTestId('bar-width')).toHaveText('440');
+    expect(Buffer.compare(front, await picture(page))).not.toBe(0);
+    // width moves the hands apart, not forward or up
+    await expect(page.getByTestId('bar-move')).toHaveText('Bar 0 fwd 0 up');
+  });
+
+  test('swaps stem and bar for a one-piece cockpit, which sets its own angle', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Cockpit').click();
+    await choice(page, 'Stem angle', '+6°').click();
+    await expect(page.getByTestId('bar-move')).not.toHaveText('Bar 0 fwd 0 up');
+    const twoPiece = await picture(page);
+    await choice(page, 'Cockpit type', 'One piece').click();
+    await expect(page.getByTestId('one-piece-angle')).toContainText('\u22126°');
+    await expect(page.getByRole('group', { name: 'Stem angle' })).toHaveCount(0);
+    await expect(page.getByTestId('bar-move')).toHaveText('Bar 0 fwd 0 up');
+    expect(Buffer.compare(twoPiece, await picture(page))).not.toBe(0);
   });
 
   test('raises the saddle and shows more post', async ({ page }) => {
@@ -216,7 +244,7 @@ test.describe('the showroom', () => {
     await expect(page.getByTestId('post')).toHaveText('190');
   });
 
-  test('finds a large bottle that will not sit in the smallest frame', async ({ page }) => {
+  test('finds a large bottle that will not sit in a small frame', async ({ page }) => {
     await open(page);
     await tab(page, 'Extras').click();
     await expect(page.getByTestId('bottles')).toHaveText(
@@ -227,7 +255,9 @@ test.describe('the showroom', () => {
     await expect(page.getByTestId('bottles')).toHaveText(
       /^Side view: \d+ mm between bottles, \d+ mm under the top tube\.$/,
     );
-    await choice(page, 'Frame size', '48').click();
+    await tab(page, 'Bike').click();
+    await choice(page, 'Frame size', '49').click();
+    await tab(page, 'Extras').click();
     await expect(page.getByTestId('bottles')).toHaveText(
       /^In the side view a bottle overlaps the top tube by \d+ mm\.$/,
     );
@@ -238,22 +268,53 @@ test.describe('the showroom', () => {
   test('repaints the frame and the tape', async ({ page }) => {
     await open(page);
     await tab(page, 'Colour').click();
-    await expect(page.getByTestId('finish')).toHaveText('Chrome');
+    await expect(page.getByTestId('finish')).toHaveText('Chrome · Black tape');
     const chrome = await picture(page);
     await choice(page, 'Frame finish', 'Bonk blue').click();
-    await expect(page.getByTestId('finish')).toHaveText('Bonk blue');
+    await expect(page.getByTestId('finish')).toHaveText('Bonk blue · Black tape');
     const blue = await picture(page);
     expect(Buffer.compare(chrome, blue)).not.toBe(0);
     await choice(page, 'Bar tape', 'Pink').click();
+    await expect(page.getByTestId('finish')).toHaveText('Bonk blue · Pink tape');
     expect(Buffer.compare(blue, await picture(page))).not.toBe(0);
+  });
+
+  test('stands the bike in a white studio when asked', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Colour').click();
+    await expect(page.locator('.app')).toHaveAttribute('data-backdrop', 'showroom');
+    const dark = await picture(page);
+    const inkBefore = await page.locator('.mark h1').evaluate((el) => getComputedStyle(el).color);
+    await choice(page, 'Backdrop', 'White studio').click();
+    await expect(page.locator('.app')).toHaveAttribute('data-backdrop', 'white');
+    expect(Buffer.compare(dark, await picture(page))).not.toBe(0);
+    // the page's ink turns dark with it
+    const inkAfter = await page.locator('.mark h1').evaluate((el) => getComputedStyle(el).color);
+    expect(inkAfter).not.toBe(inkBefore);
+    await choice(page, 'Backdrop', 'Showroom').click();
+    await expect(page.locator('.app')).toHaveAttribute('data-backdrop', 'showroom');
   });
 
   test('changes frame size, and the wheelbase with it', async ({ page }) => {
     await open(page);
-    await choice(page, 'Frame size', '48').click();
-    await expect(page.getByTestId('wheelbase')).toHaveText('973');
+    await tab(page, 'Bike').click();
+    await expect(page.getByRole('group', { name: 'Frame size' }).getByRole('button')).toHaveText([
+      '44',
+      '49',
+      '50',
+      '52',
+      '54',
+      '56',
+      '58',
+    ]);
+    await expect(page.getByTestId('stack')).toHaveText('545');
+    await choice(page, 'Frame size', '44').click();
+    await expect(page.getByTestId('size')).toHaveText('44');
+    await expect(page.getByTestId('wheelbase')).toHaveText('970');
+    await expect(page.getByTestId('stack')).toHaveText('485');
     await choice(page, 'Frame size', '58').click();
     await expect(page.getByTestId('wheelbase')).toHaveText('1000');
+    await tab(page, 'Wheels').click();
     await expect(depth(page, 'rear')).toHaveText('45');
   });
 
@@ -296,7 +357,7 @@ test.describe('the opening', () => {
     // what can be relied on is where it ends. A machine that draws the scene in software can
     // take a long while to get there.
     await expect(choice(page, 'View', 'Side')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
-    await expect(choice(page, 'View', 'Front')).toHaveAttribute('aria-pressed', 'false');
+    await expect(choice(page, 'View', '3/4')).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
@@ -375,7 +436,7 @@ test.describe('screenshots @shots', () => {
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(600);
       await page.screenshot({ path: `../../shots/${name}.png` });
-      await choice(page, 'View', 'Front').click();
+      await choice(page, 'View', '3/4').click();
       await dragRuler(page, 'ruler-rear-rim-depth', 62, 20, 90);
       await page.waitForTimeout(600);
       await page.screenshot({ path: `../../shots/${name}-front-62mm.png` });

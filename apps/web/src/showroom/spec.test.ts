@@ -5,7 +5,9 @@ import { barChange, bottleReport, overUciLimit, postShowing, wheelbase } from '.
 import {
   DEPTH_MAX,
   DEPTH_MIN,
+  ONE_PIECE_ANGLE,
   SIZES,
+  cockpitOf,
   saddleRange,
   sizeOf,
   startingSpec,
@@ -15,11 +17,14 @@ import {
 } from './spec.ts';
 
 describe('the sample frames', () => {
-  it('come in three sizes, each longer and taller than the last', () => {
-    expect(SIZES.map((s) => s.id)).toEqual(['48', '54', '58']);
+  it('come in seven sizes, each longer and taller than the last', () => {
+    expect(SIZES.map((s) => s.id)).toEqual(['44', '49', '50', '52', '54', '56', '58']);
     const bases = SIZES.map((s) => frameSkeleton(s.geometry).wheelbaseMm);
-    expect(bases[0]).toBeLessThan(bases[1]);
-    expect(bases[1]).toBeLessThan(bases[2]);
+    const stacks = SIZES.map((s) => s.geometry.stackMm);
+    for (let i = 1; i < SIZES.length; i++) {
+      expect(bases[i]).toBeGreaterThan(bases[i - 1]);
+      expect(stacks[i]).toBeGreaterThan(stacks[i - 1]);
+    }
     for (const s of SIZES) {
       const k = frameSkeleton(s.geometry);
       expect(k.wheelbaseMm).toBeGreaterThan(950);
@@ -80,13 +85,14 @@ describe('changing frame size', () => {
       cages: 2 as const,
       rimDepthMm: { rear: 60, front: 50 },
     };
-    const moved = withSize(built, '48');
-    expect(moved.size).toBe('48');
+    const moved = withSize({ ...built, barWidthMm: 440 }, '49');
+    expect(moved.size).toBe('49');
     expect(moved.finish).toBe('blue');
     expect(moved.cages).toBe(2);
     expect(moved.rimDepthMm).toEqual({ rear: 60, front: 50 });
     expect(moved.saddleHeightMm).toBe(sizeOf(moved).saddleHeightMm);
-    expect(moved.stemLengthMm).toBe(startingSpec('48').stemLengthMm);
+    expect(moved.stemLengthMm).toBe(startingSpec('49').stemLengthMm);
+    expect(moved.barWidthMm).toBe(sizeOf(moved).barWidthMm);
     expect(wheelbase(moved)).toBeLessThan(wheelbase(built));
   });
 });
@@ -108,6 +114,22 @@ describe('the cockpit’s fit numbers', () => {
     expect(longer.reach).toBe('+20');
     expect(longer.moved).toBe(true);
   });
+
+  it('hold a one-piece bar at its own angle, whatever the stem angle was', () => {
+    const flipped = { ...spec, stemAngleDeg: 6 };
+    expect(cockpitOf(flipped).stemAngleDeg).toBe(6);
+    expect(cockpitOf({ ...flipped, cockpit: 'one-piece' as const }).stemAngleDeg).toBe(ONE_PIECE_ANGLE);
+    // and so the bar comes back down when a flipped stem is swapped for a one-piece bar
+    expect(barChange({ ...flipped, cockpit: 'one-piece' as const })).toEqual({
+      reach: '0',
+      stack: '0',
+      moved: false,
+    });
+  });
+
+  it('leave the bar where it is when only its width changes', () => {
+    expect(barChange({ ...spec, barWidthMm: 440 }).moved).toBe(false);
+  });
 });
 
 describe('bottles in the frame', () => {
@@ -125,19 +147,24 @@ describe('bottles in the frame', () => {
   it('finds less room for a bigger bottle, and less in a smaller frame', () => {
     const room = (id: string, bottleMl: 500 | 750) => bottleFit(k(id), { cages: 2, bottleMl });
     expect(room('54', 750).underTopTubeMm!).toBeLessThan(room('54', 500).underTopTubeMm!);
-    expect(room('48', 750).underTopTubeMm!).toBeLessThan(room('58', 750).underTopTubeMm!);
+    expect(room('49', 750).underTopTubeMm!).toBeLessThan(room('58', 750).underTopTubeMm!);
     // where the two tubes converge, the bottles clear each other on every size
     for (const s of SIZES) expect(room(s.id, 750).betweenBottlesMm!).toBeGreaterThan(0);
   });
 
-  it('finds that a large bottle on the smallest frame’s seat tube meets the top tube', () => {
-    expect(bottleFit(k('48'), { cages: 2, bottleMl: 750 }).underTopTubeMm!).toBeLessThan(0);
-    expect(bottleFit(k('48'), { cages: 2, bottleMl: 500 }).underTopTubeMm!).toBeGreaterThan(0);
+  it('finds that a large bottle on a small frame’s seat tube meets the top tube', () => {
+    expect(bottleFit(k('49'), { cages: 2, bottleMl: 750 }).underTopTubeMm!).toBeLessThan(0);
+    expect(bottleFit(k('49'), { cages: 2, bottleMl: 500 }).underTopTubeMm!).toBeGreaterThan(0);
     expect(bottleFit(k('58'), { cages: 2, bottleMl: 750 }).underTopTubeMm!).toBeGreaterThan(0);
+    // on the smallest frame even the small bottle is too tall for the seat tube
+    expect(bottleFit(k('44'), { cages: 2, bottleMl: 500 }).underTopTubeMm!).toBeLessThan(0);
+    // ...and a large one does not clear the top tube even on the down tube
+    expect(bottleFit(k('44'), { cages: 1, bottleMl: 750 }).underTopTubeMm!).toBeLessThan(0);
+    expect(bottleFit(k('44'), { cages: 1, bottleMl: 500 }).underTopTubeMm!).toBeGreaterThan(0);
   });
 
   it('reports a clash where the numbers show one, and never says a bottle fits', () => {
-    const clash = bottleReport({ ...startingSpec('48'), cages: 2, bottleMl: 750 });
+    const clash = bottleReport({ ...startingSpec('49'), cages: 2, bottleMl: 750 });
     expect(clash?.flag).toBe(true);
     expect(clash?.text).toMatch(/overlaps the top tube by \d+ mm/);
     const clear = bottleReport({ ...startingSpec('58'), cages: 2, bottleMl: 750 });

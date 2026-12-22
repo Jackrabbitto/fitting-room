@@ -46,7 +46,9 @@ export interface LoftOptions {
 
 const sgnPow = (v: number, e: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
 
-export function loft(stations: readonly Station[], opts: LoftOptions = {}): BufferGeometry {
+export function loft(given: readonly Station[], opts: LoftOptions = {}): BufferGeometry {
+  // Two sections in the same place have no direction between them: keep the first of each run.
+  const stations = given.filter((s, i) => i === 0 || s.p.distanceToSquared(given[i - 1].p) > 1e-9);
   const around = opts.around ?? 28;
   const e = 2 / (opts.exponent ?? 2);
   const egg = opts.egg ?? 0;

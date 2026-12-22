@@ -2,8 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FINISHES, SADDLES, TAPES } from './showroom/materials.ts';
 import { barChange, bottleReport, overUciLimit, postShowing, wheelbase } from './showroom/readouts.ts';
 import {
+  BAR_WIDTH_MAX,
+  BAR_WIDTH_MIN,
+  BAR_WIDTH_STEP,
   DEPTH_MAX,
   DEPTH_MIN,
+  ONE_PIECE_ANGLE,
   SIZES,
   SPACER_MAX,
   SPACER_STEP,
@@ -21,43 +25,49 @@ import {
   type BikeSpec,
   type WheelName,
 } from './showroom/spec.ts';
-import type { Insets, ViewId } from './showroom/stage.ts';
+import type { Backdrop, Insets, ViewId } from './showroom/stage.ts';
 import { Readout, Row, Segmented, Swatches } from './ui/controls.tsx';
 import { Ruler } from './ui/Ruler.tsx';
 import { ShowroomCanvas } from './ui/ShowroomCanvas.tsx';
 
 /*
- * The showroom: one bike on a dark floor, and a tray of parts under the thumb. Five tabs, as the
- * brief sets out: Wheels, Cockpit, Saddle, Extras, Colour. Each holds at most two rulers and a
- * row of options, and every change shows at once, in millimetres.
+ * The showroom: one bike on a polished floor, and a tray of parts under the thumb. Six tabs: the
+ * bike itself, then the brief's five: Wheels, Cockpit, Saddle, Extras, Colour. Each holds at most
+ * one ruler and a few rows of options, and every change shows at once, in millimetres.
  */
 
 const TABS = [
+  { id: 'bike', label: 'Bike', view: 'side' },
   { id: 'wheels', label: 'Wheels', view: 'side' },
   { id: 'cockpit', label: 'Cockpit', view: 'cockpit' },
   { id: 'saddle', label: 'Saddle', view: 'saddle' },
   { id: 'extras', label: 'Extras', view: 'frame' },
-  { id: 'colour', label: 'Colour', view: 'front' },
+  { id: 'colour', label: 'Colour', view: 'quarter' },
 ] as const satisfies readonly { id: string; label: string; view: ViewId }[];
 type TabId = (typeof TABS)[number]['id'];
 
 const VIEWS: readonly { id: ViewId; label: string }[] = [
   { id: 'side', label: 'Side' },
+  { id: 'quarter', label: '3/4' },
   { id: 'front', label: 'Front' },
   { id: 'rear', label: 'Rear' },
 ];
 
+type CockpitPart = 'spacers' | 'stem' | 'width';
+
 const WHEEL_LABEL: Record<WheelName, string> = { rear: 'Rear rim', front: 'Front rim' };
 const signed = (n: number) => (n === 0 ? '' : (n > 0 ? '+' : '\u2212') + Math.abs(n));
+const degrees = (deg: number) => `${deg > 0 ? '+' : '\u2212'}${Math.abs(deg)}°`;
 
 export function App() {
   const [spec, setSpec] = useState<BikeSpec>(() => startingSpec());
   const [tab, setTab] = useState<TabId>('wheels');
   const [wheel, setWheel] = useState<WheelName>('rear');
   const [both, setBoth] = useState(true);
-  const [cockpitPart, setCockpitPart] = useState<'spacers' | 'stem'>('spacers');
-  const [look, setLook] = useState<{ view: ViewId; nonce: number }>({ view: 'front', nonce: 0 });
-  const [insets, setInsets] = useState<Insets>({ top: 56, right: 0, bottom: 240, left: 0 });
+  const [cockpitPart, setCockpitPart] = useState<CockpitPart>('spacers');
+  const [backdrop, setBackdrop] = useState<Backdrop>('showroom');
+  const [look, setLook] = useState<{ view: ViewId; nonce: number }>({ view: 'quarter', nonce: 0 });
+  const [insets, setInsets] = useState<Insets>({ top: 56, right: 0, bottom: 260, left: 0 });
   const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [frameMs, setFrameMs] = useState<number | null>(null);
@@ -78,7 +88,7 @@ export function App() {
       const beside = panel.top < window.innerHeight * 0.4; // the tray stands beside the bike, not under it
       const notes = hud.current?.getBoundingClientRect();
       setInsets({
-        // with the tray under the bike, the size switch sits over it too: keep the saddle clear of both
+        // with the tray under the bike, the notes sit over it too: keep the saddle clear of both
         top: beside || !notes ? header.bottom : Math.max(header.bottom, notes.bottom),
         left: 0,
         right: beside ? window.innerWidth - panel.left : 0,
@@ -123,21 +133,29 @@ export function App() {
   };
   const openTab = (id: TabId) => {
     setTab(id);
-    lookFrom(TABS.find((t) => t.id === id)!.view);
+    // bar width only shows from the front
+    lookFrom(id === 'cockpit' && cockpitPart === 'width' ? 'bars' : TABS.find((t) => t.id === id)!.view);
+  };
+  const pickCockpitPart = (part: CockpitPart) => {
+    setCockpitPart(part);
+    lookFrom(part === 'width' ? 'bars' : 'cockpit');
   };
 
   const bar = barChange(spec);
   const bottles = bottleReport(spec);
   const range = saddleRange(size);
   const over = overUciLimit(spec);
+  const onePiece = spec.cockpit === 'one-piece';
+  const k = size.geometry;
 
   return (
-    <div className="app">
+    <div className="app" data-backdrop={backdrop}>
       <ShowroomCanvas
         spec={spec}
         view={look.view}
         viewNonce={look.nonce}
         insets={insets}
+        backdrop={backdrop}
         label={`A road bike in three dimensions, frame size ${size.label}. Rear rim ${spec.rimDepthMm.rear} millimetres deep, front rim ${spec.rimDepthMm.front}.`}
         onFrame={showTimings ? setFrameMs : undefined}
         onFail={setFailed}
@@ -160,40 +178,54 @@ export function App() {
       </header>
 
       <div className="hud" ref={hud}>
-        <Row label="Size">
-          <Segmented
-            label="Frame size"
-            options={SIZES.map((s) => s.id)}
-            value={spec.size}
-            onChange={(id) => change((s) => withSize(s, id))}
-          />
-        </Row>
         <p className="hud-note">
-          Sample frame · wheelbase <b data-testid="wheelbase">{wheelbase(spec)}</b> mm
+          Sample frame <b data-testid="size">{size.label}</b> · wheelbase{' '}
+          <b data-testid="wheelbase">{wheelbase(spec)}</b> mm
         </p>
         {showTimings && frameMs !== null && (
           <p className="hud-note" data-testid="timings">
             frame {frameMs.toFixed(1)} ms
           </p>
         )}
-      </div>
-
-      <div className="views" role="group" aria-label="View">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            className="pill small"
-            aria-pressed={look.view === v.id}
-            onClick={() => lookFrom(v.id)}
-          >
-            {v.label}
-          </button>
-        ))}
+        <div className="views" role="group" aria-label="View">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              className="pill small"
+              aria-pressed={look.view === v.id}
+              onClick={() => lookFrom(v.id)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <section className="tray" ref={tray} aria-label="Parts">
         <div className="panel" data-tab={tab}>
+          {tab === 'bike' && (
+            <>
+              <Row label="Size">
+                <Segmented
+                  label="Frame size"
+                  options={SIZES.map((s) => s.id)}
+                  value={spec.size}
+                  onChange={(id) => change((s) => withSize(s, id))}
+                />
+              </Row>
+              <div className="readouts compact">
+                <Readout label="Stack" value={k.stackMm} unit="mm" testId="stack" />
+                <Readout label="Reach" value={k.reachMm} unit="mm" testId="reach" />
+                <Readout label="Wheelbase" value={wheelbase(spec)} unit="mm" />
+              </div>
+              <p className="fine">
+                A sample geometry with ordinary proportions, not any maker’s chart. Real bikes join with a
+                source for every number.
+              </p>
+            </>
+          )}
+
           {tab === 'wheels' && (
             <>
               <div className="readouts">
@@ -255,14 +287,14 @@ export function App() {
 
           {tab === 'cockpit' && (
             <>
-              <div className="readouts">
+              <div className="readouts compact">
                 <Readout
                   label="Spacers"
                   value={spec.spacersMm}
                   unit="mm"
                   testId="spacers"
                   pressed={cockpitPart === 'spacers'}
-                  onPress={() => setCockpitPart('spacers')}
+                  onPress={() => pickCockpitPart('spacers')}
                 />
                 <Readout
                   label="Stem"
@@ -270,18 +302,18 @@ export function App() {
                   unit="mm"
                   testId="stem"
                   pressed={cockpitPart === 'stem'}
-                  onPress={() => setCockpitPart('stem')}
+                  onPress={() => pickCockpitPart('stem')}
                 />
-                <div className="readout">
-                  <span className="readout-label">Bar moves</span>
-                  <span className="moves" data-testid="bar-move">
-                    <b>{bar.reach}</b> forward
-                    <br />
-                    <b>{bar.stack}</b> up
-                  </span>
-                </div>
+                <Readout
+                  label="Bar width"
+                  value={spec.barWidthMm}
+                  unit="mm"
+                  testId="bar-width"
+                  pressed={cockpitPart === 'width'}
+                  onPress={() => pickCockpitPart('width')}
+                />
               </div>
-              {cockpitPart === 'spacers' ? (
+              {cockpitPart === 'spacers' && (
                 <Ruler
                   label="Spacers"
                   min={0}
@@ -291,7 +323,8 @@ export function App() {
                   value={spec.spacersMm}
                   onChange={(mm) => change((s) => ({ ...s, spacersMm: mm }))}
                 />
-              ) : (
+              )}
+              {cockpitPart === 'stem' && (
                 <Ruler
                   label="Stem length"
                   min={STEM_MIN}
@@ -302,15 +335,44 @@ export function App() {
                   onChange={(mm) => change((s) => ({ ...s, stemLengthMm: mm }))}
                 />
               )}
-              <Row label="Angle">
-                <Segmented
-                  label="Stem angle"
-                  options={STEM_ANGLES}
-                  value={spec.stemAngleDeg as (typeof STEM_ANGLES)[number]}
-                  onChange={(deg) => change((s) => ({ ...s, stemAngleDeg: deg }))}
-                  format={(deg) => `${deg > 0 ? '+' : '\u2212'}${Math.abs(deg)}°`}
+              {cockpitPart === 'width' && (
+                <Ruler
+                  label="Bar width"
+                  min={BAR_WIDTH_MIN}
+                  max={BAR_WIDTH_MAX}
+                  step={BAR_WIDTH_STEP}
+                  numberEvery={20}
+                  value={spec.barWidthMm}
+                  onChange={(mm) => change((s) => ({ ...s, barWidthMm: mm }))}
                 />
-                <span className="aside">Preview, not a bike fit</span>
+              )}
+              <Row label="Type">
+                <Segmented
+                  label="Cockpit type"
+                  options={['two-piece', 'one-piece'] as const}
+                  value={spec.cockpit}
+                  onChange={(cockpit) => change((s) => ({ ...s, cockpit }))}
+                  format={(kind) => (kind === 'one-piece' ? 'One piece' : 'Stem + bar')}
+                />
+                <span className="aside" data-testid="bar-move">
+                  Bar <b>{bar.reach}</b> fwd <b>{bar.stack}</b> up
+                </span>
+              </Row>
+              <Row label="Angle">
+                {onePiece ? (
+                  <span className="aside" data-testid="one-piece-angle">
+                    {degrees(ONE_PIECE_ANGLE)}, set by the one-piece bar
+                  </span>
+                ) : (
+                  <Segmented
+                    label="Stem angle"
+                    options={STEM_ANGLES}
+                    value={spec.stemAngleDeg as (typeof STEM_ANGLES)[number]}
+                    onChange={(deg) => change((s) => ({ ...s, stemAngleDeg: deg }))}
+                    format={degrees}
+                  />
+                )}
+                <span className="aside quiet">Preview, not a bike fit</span>
               </Row>
             </>
           )}
@@ -393,9 +455,6 @@ export function App() {
                   onChange={(finish) => change((s) => ({ ...s, finish }))}
                 />
               </Row>
-              <p className="report" data-testid="finish">
-                {FINISHES[spec.finish].label}
-              </p>
               <Row label="Tape">
                 <Swatches
                   label="Bar tape"
@@ -404,7 +463,18 @@ export function App() {
                   onChange={(tape) => change((s) => ({ ...s, tape }))}
                 />
               </Row>
-              <p className="report">{TAPES[spec.tape].label} tape</p>
+              <Row label="Room">
+                <Segmented
+                  label="Backdrop"
+                  options={['showroom', 'white'] as const}
+                  value={backdrop}
+                  onChange={setBackdrop}
+                  format={(b) => (b === 'white' ? 'White studio' : 'Showroom')}
+                />
+                <span className="aside" data-testid="finish">
+                  {FINISHES[spec.finish].label} · {TAPES[spec.tape].label} tape
+                </span>
+              </Row>
             </>
           )}
         </div>

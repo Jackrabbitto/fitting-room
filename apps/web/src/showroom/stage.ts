@@ -30,7 +30,10 @@ import type { BikeSpec } from './spec.ts';
  * It draws only when something changes, so a phone left on this page is not kept busy.
  */
 
-export type ViewId = 'side' | 'front' | 'rear' | 'cockpit' | 'saddle' | 'frame';
+export type ViewId = 'side' | 'quarter' | 'front' | 'rear' | 'cockpit' | 'bars' | 'saddle' | 'frame';
+
+/** What the bike stands in: the dark showroom, or a bright white studio. */
+export type Backdrop = 'showroom' | 'white';
 
 /** How much of the canvas the page's own controls cover, in CSS pixels, on each edge. */
 export interface Insets {
@@ -41,6 +44,12 @@ export interface Insets {
 }
 
 const GREEN = '#46e463';
+const INK = '#141414';
+/** How bright each backdrop is exposed, and how strong its floor shadows and turntable rings are. */
+const LOOKS = {
+  showroom: { exposure: 0.92, shadow: 1, ring: GREEN, ringStrength: 1 },
+  white: { exposure: 0.88, shadow: 0.42, ring: INK, ringStrength: 0.38 },
+} as const;
 const FOV = 24; // a long lens: the bike's proportions stay true
 const FLIGHT_MS = 1150;
 
@@ -83,9 +92,15 @@ export class Showroom {
   private readonly bike: Bike;
   private readonly mirror = new Group();
   private readonly shadows: Mesh[] = [];
+  private readonly rings: { mesh: Mesh; strength: number }[] = [];
+  private floor!: Mesh;
+  private pools!: Record<Backdrop, CanvasTexture>;
+  private backdrop: Backdrop = 'showroom';
+  private finish: BikeSpec['finish'] = 'chrome';
+  private shadowBase = [1, 1, 0.5];
   private readonly textures: CanvasTexture[] = [];
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private view: ViewId = 'front';
+  private view: ViewId = 'quarter';
   private flight: {
     from: Spherical;
     to: Spherical;
@@ -133,23 +148,40 @@ export class Showroom {
 
     // The floor: dark and polished. Close to the bike it lets the reflection through; further out
     // it closes over, then thins away to nothing, so its edge melts into the page behind.
-    const pool = softDisc(
-      [
-        [0, 'rgba(10,14,11,0.58)'],
-        [0.2, 'rgba(8,12,9,0.8)'],
-        [0.42, 'rgba(7,10,8,0.72)'],
-        [1, 'rgba(6,9,7,0)'],
-      ],
-      512,
-    );
-    this.textures.push(pool);
-    const floor = new Mesh(
+    // In the white studio the same floor is pale, and lets less of the reflection through.
+    this.pools = {
+      showroom: softDisc(
+        [
+          [0, 'rgba(10,14,11,0.58)'],
+          [0.2, 'rgba(8,12,9,0.8)'],
+          [0.42, 'rgba(7,10,8,0.72)'],
+          [1, 'rgba(6,9,7,0)'],
+        ],
+        512,
+      ),
+      white: softDisc(
+        [
+          [0, 'rgba(250,249,246,0.8)'],
+          [0.2, 'rgba(248,247,243,0.92)'],
+          [0.42, 'rgba(246,245,241,0.8)'],
+          [1, 'rgba(244,243,239,0)'],
+        ],
+        512,
+      ),
+    };
+    this.textures.push(this.pools.showroom, this.pools.white);
+    this.floor = new Mesh(
       new CircleGeometry(8, 96),
-      new MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false }),
+      new MeshBasicMaterial({
+        map: this.pools.showroom,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
     );
-    floor.rotation.x = -Math.PI / 2;
-    floor.renderOrder = 1;
-    this.scene.add(floor);
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.renderOrder = 1;
+    this.scene.add(this.floor);
 
     // A turntable's rings on the floor, in the Studio's green.
     for (const [radius, width, strength] of [
@@ -171,6 +203,7 @@ export class Showroom {
       ring.position.y = 0.001;
       ring.renderOrder = 3;
       this.scene.add(ring);
+      this.rings.push({ mesh: ring, strength });
     }
 
     // Soft shadows where the tyres meet the floor, and a faint one under the bike.
@@ -213,25 +246,56 @@ export class Showroom {
   /** Shows a bike. Cheap when only a colour changed. */
   setSpec(spec: BikeSpec) {
     const reshaped = this.bike.update(spec);
-    this.scene.environment = spec.finish === 'chrome' ? this.environments.chrome : this.environments.studio;
+    this.finish = spec.finish;
+    this.light();
     if (reshaped) {
       // Refresh the reflection: a copy that shares every shape and material.
       this.mirror.clear();
       this.mirror.add(this.bike.group.clone(true));
       const half = this.bike.skeleton.wheelbaseMm / 2000;
-      const place = (i: number, x: number, w: number, d: number, opacity: number) => {
+      const place = (i: number, x: number, w: number, d: number) => {
         this.shadows[i].position.x = x;
         this.shadows[i].scale.set(w, d, 1);
-        (this.shadows[i].material as MeshBasicMaterial).opacity = opacity;
       };
-      place(0, -half, 0.52, 0.2, 1);
-      place(1, half, 0.52, 0.2, 1);
-      place(2, 0, half * 2 + 0.7, 0.42, 0.5);
+      place(0, -half, 0.52, 0.2);
+      place(1, half, 0.52, 0.2);
+      place(2, 0, half * 2 + 0.7, 0.42);
       // Keep the limits and the current view honest for the new size.
       this.controls.minDistance = 1.2;
       this.controls.maxDistance = 14;
     }
     this.invalidate();
+  }
+
+  /** Stands the bike in the dark showroom or the white studio. */
+  setBackdrop(backdrop: Backdrop) {
+    if (backdrop === this.backdrop) return;
+    this.backdrop = backdrop;
+    this.light();
+    this.invalidate();
+  }
+
+  /** Sets the room's light, floor and shadows for the backdrop and the finish in use. */
+  private light() {
+    const look = LOOKS[this.backdrop];
+    // Chrome mirrors Bonk's chequered room in the dark showroom. In the white studio everything
+    // mirrors the white room, or the bike would not belong to the page it stands on.
+    this.scene.environment =
+      this.backdrop === 'white'
+        ? this.environments.white
+        : this.finish === 'chrome'
+          ? this.environments.chrome
+          : this.environments.studio;
+    this.renderer.toneMappingExposure = look.exposure;
+    (this.floor.material as MeshBasicMaterial).map = this.pools[this.backdrop];
+    this.shadows.forEach((shadow, i) => {
+      (shadow.material as MeshBasicMaterial).opacity = this.shadowBase[i] * look.shadow;
+    });
+    for (const ring of this.rings) {
+      const material = ring.mesh.material as MeshBasicMaterial;
+      material.color.set(look.ring);
+      material.opacity = ring.strength * look.ringStrength;
+    }
   }
 
   /** Tells the showroom which part of its canvas the page's controls leave free. */
@@ -293,16 +357,31 @@ export class Showroom {
 
   private lookOf(view: ViewId): Look {
     const marks = this.bike.landmarks;
-    const whole = { target: marks.centre.clone(), across: marks.length, upward: marks.height };
+    // What the whole bike takes up across the picture, seen from a turn: its length side on,
+    // little more than its bars head on.
+    const whole = (turn: number, tilt: number): Look => {
+      const a = MathUtils.degToRad(turn);
+      return {
+        turn,
+        tilt,
+        target: marks.centre.clone(),
+        across: Math.abs(Math.cos(a)) * marks.length + Math.abs(Math.sin(a)) * 0.66,
+        upward: marks.height,
+      };
+    };
     switch (view) {
       case 'side':
-        return { turn: 0, tilt: 3, ...whole };
+        return whole(0, 3);
+      case 'quarter':
+        return whole(34, 9);
       case 'front':
-        return { turn: 34, tilt: 9, ...whole, across: marks.length * 0.9 };
+        return whole(83, 5); // all but head on: a hint of the drive side keeps the bike readable
       case 'rear':
-        return { turn: -142, tilt: 10, ...whole, across: marks.length * 0.88 };
+        return whole(-83, 6);
       case 'cockpit':
         return { turn: 26, tilt: 14, target: marks.bar.clone(), across: 0.78, upward: 0.6 };
+      case 'bars':
+        return { turn: 80, tilt: 10, target: marks.bar.clone(), across: 0.74, upward: 0.56 };
       case 'saddle':
         return { turn: -18, tilt: 12, target: marks.saddle.clone(), across: 0.8, upward: 0.6 };
       case 'frame':
