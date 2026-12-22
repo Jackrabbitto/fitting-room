@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { BikeSpec } from '../showroom/spec.ts';
+import type { SkinPlace } from '../showroom/parts/relief.ts';
 import { Showroom, type Backdrop, type Insets, type ViewId } from '../showroom/stage.ts';
 
 /* The 3D showroom as a React component: a full-size canvas kept in step with the spec, the view and the layout. */
@@ -11,12 +12,24 @@ interface Props {
   viewNonce: number;
   insets: Insets;
   backdrop: Backdrop;
+  /** The bike's maker's photo to wear as a skin: its address and where its wheels are. */
+  skin?: { url: string; place: SkinPlace } | null;
   label: string;
   onFrame?: (ms: number) => void;
   onFail?: (reason: string) => void;
 }
 
-export function ShowroomCanvas({ spec, view, viewNonce, insets, backdrop, label, onFrame, onFail }: Props) {
+export function ShowroomCanvas({
+  spec,
+  view,
+  viewNonce,
+  insets,
+  backdrop,
+  skin,
+  label,
+  onFrame,
+  onFail,
+}: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const showroom = useRef<Showroom | null>(null);
   const first = useRef({ spec, insets, onFail });
@@ -53,6 +66,26 @@ export function ShowroomCanvas({ spec, view, viewNonce, insets, backdrop, label,
   useEffect(() => {
     showroom.current?.setBackdrop(backdrop);
   }, [backdrop]);
+
+  const skinUrl = skin?.url;
+  const skinPlace = skin?.place;
+  useEffect(() => {
+    const room = showroom.current;
+    if (!room) return;
+    if (!skinUrl || !skinPlace) {
+      room.setSkin(null);
+      return;
+    }
+    let stale = false;
+    const image = new Image();
+    image.onload = () => {
+      if (!stale) room.setSkin({ image, place: skinPlace });
+    };
+    image.src = skinUrl;
+    return () => {
+      stale = true;
+    };
+  }, [skinUrl, skinPlace]);
 
   const firstView = useRef(true);
   useEffect(() => {

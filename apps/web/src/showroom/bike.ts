@@ -95,6 +95,8 @@ export class Bike {
     extras: new Group(),
   };
   private spec: BikeSpec | null = null;
+  /** The bike's own look from its maker's photo, worn in place of the drawn frame and fittings. */
+  private readonly skin = new Group();
   private readonly materials: Materials;
 
   constructor(materials: Materials) {
@@ -104,6 +106,28 @@ export class Bike {
       this.parts[part].name = part;
       this.group.add(this.parts[part]);
     }
+    this.skin.name = 'skin';
+    this.group.add(this.skin);
+  }
+
+  /**
+   * Dresses the bike in a skin made from its maker's photo, or takes it off. With a skin on, the
+   * drawn frame, cockpit, seat and drivetrain stand down: the photo shows the real ones.
+   */
+  setSkin(mesh: Mesh | null) {
+    for (const child of [...this.skin.children]) {
+      const old = child as Mesh;
+      old.geometry.dispose();
+      this.skin.remove(old);
+    }
+    if (mesh) this.skin.add(mesh);
+    for (const part of ['frame', 'cockpit', 'seat', 'drivetrain', 'extras'] as const) {
+      this.parts[part].visible = !mesh;
+    }
+  }
+
+  get skinned(): boolean {
+    return this.skin.children.length > 0;
   }
 
   /** Brings the bike in line with a spec. Returns whether any shape changed. */

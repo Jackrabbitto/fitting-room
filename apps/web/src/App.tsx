@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GROUPSETS, WHEELSETS } from '@fitting-room/catalogue';
-import { loadManifest, type PhotoManifest } from './photo/manifest.ts';
+import { loadManifest, photoUrl, type PhotoManifest } from './photo/manifest.ts';
 import { FINISHES, SADDLES, TAPES } from './showroom/materials.ts';
 import {
   barChange,
@@ -129,6 +129,7 @@ export function App() {
   const tray = useRef<HTMLElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const showTimings = useMemo(() => new URLSearchParams(window.location.search).has('perf'), []);
+  const wantRelief = useMemo(() => new URLSearchParams(window.location.search).has('relief'), []);
   const start = useMemo(() => startingSpec(spec.size, spec.bike), [spec.size, spec.bike]);
   const frame = frameOf(spec);
   const size = sizeOf(spec);
@@ -254,6 +255,20 @@ export function App() {
   const shotWheels = spec.wheelset ? (photos?.wheels[spec.wheelset] ?? null) : null;
   const inPhoto = look.view === 'photo' && shot !== null && (spec.wheelset === null || shotWheels !== null);
   const views = shot ? [{ id: 'photo' as const, label: 'Photo' }, ...VIEWS] : VIEWS;
+  // A trial, asked for in the address (`?relief`): the 3D bike wears its maker's photo, made solid.
+  // It fits the size that was photographed.
+  const skin = useMemo(() => {
+    if (!wantRelief || !shot?.skin || shot.size !== spec.size) return null;
+    return {
+      url: photoUrl(shot.skin),
+      place: {
+        pxPerMm: shot.pxPerMm,
+        squash: shot.squash,
+        rear: { cx: shot.wheels.rear.cx, cy: shot.wheels.rear.cy },
+        front: { cx: shot.wheels.front.cx, cy: shot.wheels.front.cy },
+      },
+    };
+  }, [wantRelief, shot, spec.size]);
   const sourcesButton = (
     <button type="button" className="link" onClick={() => setSourcesOpen(true)}>
       Sources
@@ -269,6 +284,7 @@ export function App() {
           viewNonce={look.nonce}
           insets={insets}
           backdrop={backdrop}
+          skin={skin}
           label={`A bike in three dimensions: ${title}, size ${size.label}. Rear rim ${spec.rimDepthMm.rear} millimetres deep, front rim ${spec.rimDepthMm.front}.`}
           onFrame={showTimings ? setFrameMs : undefined}
           onFail={setFailed}

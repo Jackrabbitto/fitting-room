@@ -20,7 +20,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Bike } from './bike.ts';
 import { makeEnvironments, type Environments } from './environment.ts';
 import { makeMaterials, type Materials } from './materials.ts';
-import type { BikeSpec } from './spec.ts';
+import { buildRelief, type SkinPlace } from './parts/relief.ts';
+import { tyreRadiusMm, type BikeSpec } from './spec.ts';
 
 /*
  * The showroom floor: one bike, lit like a car in a studio, on a dark polished floor that
@@ -244,9 +245,44 @@ export class Showroom {
     this.lookFrom(this.view, true);
   }
 
+  /**
+   * Gives the bike its maker's look: a photo of it, made solid. `null` takes it off again. The
+   * skin fits one frame size, the one photographed, and is remade when the tyres change the
+   * room it must leave them.
+   */
+  setSkin(skin: { image: HTMLImageElement; place: SkinPlace } | null) {
+    this.skin = skin;
+    this.dress();
+    this.mirror.clear();
+    this.mirror.add(this.bike.group.clone(true));
+    this.invalidate();
+  }
+
+  private skin: { image: HTMLImageElement; place: SkinPlace } | null = null;
+  private dressedFor = '';
+
+  private dress() {
+    const spec = this.shown;
+    if (!this.skin || !spec) {
+      if (this.bike.skinned) this.bike.setSkin(null);
+      this.dressedFor = '';
+      return;
+    }
+    const key = `${spec.bike}|${spec.size}|${spec.tyreWidthMm}`;
+    if (key === this.dressedFor && this.bike.skinned) return;
+    this.bike.setSkin(
+      buildRelief(this.skin.image, this.skin.place, this.bike.skeleton, tyreRadiusMm(spec.tyreWidthMm)),
+    );
+    this.dressedFor = key;
+  }
+
+  private shown: BikeSpec | null = null;
+
   /** Shows a bike. Cheap when only a colour changed. */
   setSpec(spec: BikeSpec) {
     const reshaped = this.bike.update(spec);
+    this.shown = spec;
+    this.dress();
     this.finish = spec.finish;
     this.light();
     if (reshaped) {

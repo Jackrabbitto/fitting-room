@@ -194,6 +194,17 @@ Each can be changed.
 6. **From the brief, still open:** the name, the monthly spend cap for Develop, where saved
    photos live and for how long.
 
+## The founder's latest direction, and a trial
+
+After seeing the photo view the founder said a static image takes away from the idea: the bikes
+need to be 3D, without going to the brands or the stores first. A trial answers how: a maker's
+side photo is made solid (its own outline, a reasoned thickness, parted round the wheels like a
+fork and stays) and worn by the 3D bike. Add `?relief` to the address and pick the Cervélo S5.
+From the side through three-quarter it reads as the real bike, turning. Dead-on from the front
+it does not: the bar and saddle have no width, because a side photo does not show it. The next
+step is to draw the bar, saddle and drivetrain as real 3D parts under the skin, and to wrap the
+3D rims in the makers' wheel photos.
+
 ## Next
 
 Suggested order, for the founder to confirm or change.

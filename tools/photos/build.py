@@ -76,10 +76,12 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(SHEETS, exist_ok=True)
     manifest = {'readOn': src['readOn'], 'bikes': {}, 'wheels': {}}
+    if only and os.path.exists(os.path.join(OUT, 'manifest.json')):
+        manifest = json.load(open(os.path.join(OUT, 'manifest.json')))  # named bikes only: keep the rest
     bikes, wheels = {}, {}
 
     for w in src['wheels']:
-        if only and w['id'] not in only and not any(b['id'] in only for b in src['bikes']):
+        if only and w['id'] not in only:
             continue
         entry = {'maker': w['maker'], 'page': w['page']}
         for side in ('rear', 'front'):
@@ -106,16 +108,18 @@ def main():
         if b.get('size'):
             hints['wheelbaseMm'] = b['sizes'][b['size']]
         hints.update(b.get('hints', {}))
-        cut, stock, meta = L.cut_bike(fetch(b['image']), hints)
+        cut, stock, skin, meta = L.cut_bike(fetch(b['image']), hints)
         scale = BIKE_WIDTH / meta['width']
         small = shrink(cut, scale)
         name = 'bike-%s.webp' % b['id']
         cv2.imwrite(os.path.join(OUT, name), small, [cv2.IMWRITE_WEBP_QUALITY, 90])
         stock_name = 'bike-%s-stock.webp' % b['id']
         cv2.imwrite(os.path.join(OUT, stock_name), shrink(stock, scale), [cv2.IMWRITE_WEBP_QUALITY, 90])
+        skin_name = 'bike-%s-skin.webp' % b['id']
+        cv2.imwrite(os.path.join(OUT, skin_name), shrink(skin, scale), [cv2.IMWRITE_WEBP_QUALITY, 92])
         size = next((k for k, v in b['sizes'].items() if v == meta['chartWheelbaseMm']), None)
         entry = {
-            'maker': b['maker'], 'shows': b['shows'], 'page': b['page'], 'image': name, 'stock': stock_name,
+            'maker': b['maker'], 'shows': b['shows'], 'page': b['page'], 'image': name, 'stock': stock_name, 'skin': skin_name,
             'width': small.shape[1], 'height': small.shape[0], 'squash': round(meta['squash'], 5),
             'pxPerMm': round(meta['pxPerMm'] * scale, 5), 'wheelbaseMm': round(meta['wheelbaseMm'], 1),
             'size': size, 'sizeNote': b.get('sizeNote'), 'scaleFrom': meta['wheels'][0]['edgeHow'], 'wheels': {},

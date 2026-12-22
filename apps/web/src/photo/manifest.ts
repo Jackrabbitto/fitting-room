@@ -32,6 +32,8 @@ export interface BikePhoto {
   image: string;
   /** The rims and spokes that were lifted out: the wheels it was shot with. */
   stock: string;
+  /** The bike with neither wheels nor tyres: what a 3D bike wears. Only some builds carry it. */
+  skin?: string;
   width: number;
   height: number;
   /** How much flatter than round its wheels are: the camera looked down on it a little. */

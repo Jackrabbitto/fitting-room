@@ -370,6 +370,7 @@ def cut_bike(path, hints=None, debug=None):
     squash = hints.get('squash', squash)
     photo = Photo(im, squash)
     keep_all = np.ones((H, W), np.float32)
+    skin_all = np.ones((H, W), np.float32)   # the same, with the tyres gone too: what a 3D bike wears
     report = []
     n_theta = 6000
     rings = [measure_wheel(photo, solid, rough[i], hints) for i in range(2)]
@@ -564,6 +565,13 @@ def cut_bike(path, hints=None, debug=None):
         k_xy, inside, (bx0, by0, bx1, by1) = unrectify(photo, keep, ring, bands, n_theta)
         region = keep_all[by0:by1, bx0:bx1]
         region[inside] = np.minimum(region[inside], k_xy[inside])
+        # For a 3D bike the tyres go as well, and only what crosses them stays: fork, stays, chain.
+        bare = np.ones(S.shape[:2], np.float32)
+        bare[:b_beyond + 3] = front[:b_beyond + 3]
+        bare = cv2.GaussianBlur(bare, (3, 3), 0.6)
+        b_xy, inside, _ = unrectify(photo, bare, ring, bands, n_theta)
+        region = skin_all[by0:by1, bx0:bx1]
+        region[inside] = np.minimum(region[inside], b_xy[inside])
 
         report.append({
             # the wheel's centre and the rim's inner edge, in the photo's pixels (radii across the photo)
@@ -585,11 +593,16 @@ def cut_bike(path, hints=None, debug=None):
     # what was lifted out: the bike's own rims and spokes, to put back when no other wheel is chosen
     stock = im.copy()
     stock[:, :, 3] = (im[:, :, 3].astype(np.float32) * (1 - keep_all)).round().astype(np.uint8)
+    # the bike with neither wheels nor the shadow it casts on the floor
+    skin = im.copy()
+    skin[:, :, 3] = (im[:, :, 3].astype(np.float32) * skin_all).round().astype(np.uint8)
+    floor = int(min(r['tyre']['cy'] + r['tyre']['r'] * squash for r in report) - 0.035 * report[0]['tyre']['r'])
+    skin[floor:, :, 3] = 0
     base = np.hypot(report[1]['cx'] - report[0]['cx'], (report[1]['cy'] - report[0]['cy']) / squash)
     px_per_mm = (report[0]['pxPerMm'] + report[1]['pxPerMm']) / 2
     meta = {'width': W, 'height': H, 'squash': squash, 'squashFit': [share, miss], 'chartWheelbaseMm': chart_size, 'wheels': report,
             'wheelbasePx': float(base), 'wheelbaseMm': float(base / px_per_mm), 'pxPerMm': px_per_mm}
-    return out, stock, meta
+    return out, stock, skin, meta
 
 
 # ---------------------------------------------------------------------------------------------
