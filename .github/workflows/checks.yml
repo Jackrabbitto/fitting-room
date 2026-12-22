@@ -1,0 +1,47 @@
+name: Checks
+
+# Every push to main and every pull request: format, lint, types, unit checks, then the app
+# driven in Chrome. Nothing here deploys.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Format
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+      - name: Unit checks
+        run: npm test
+      - name: Install Chrome
+        run: npx playwright install --with-deps chromium
+      - name: The app, driven in Chrome
+        run: npm run e2e
+      - name: Keep what Chrome saw, if a check failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: apps/web/test-results
+          retention-days: 7

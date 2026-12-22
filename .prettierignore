@@ -1,0 +1,9 @@
+# Kept exactly as handed over.
+prototype/app/
+
+node_modules/
+dist/
+package-lock.json
+shots/
+test-results/
+playwright-report/
