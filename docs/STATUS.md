@@ -217,7 +217,7 @@ The photo screen and the new ruler:
   rule it out. Naming the bike does, through its wheelbase.
 - **A tyre's height is known only roughly from its size.** The rule used (a tyre is as tall as
   it is wide, 4% wider than its label) fits the one road tyre checked and not the gravel bike's,
-  whose tyres read 42 to 46 mm tall against a labelled 55 mm.
+  whose tyres read between 42 and 49 mm tall, from one reading to the next, against a labelled 55 mm.
 - **The tyre is taken to be the outermost clear ring.** A mudguard, or a tyre's shadow on a
   wall, could be taken for it. Not seen yet, not ruled out.
 - **A photo taken from very close** draws the nearer wheel much bigger (15% in the indoor
@@ -306,7 +306,7 @@ Each can be changed.
    come, shrunk in sending to about a sixth of a phone photo's pixels. More pixels are more
    millimetres, and other bikes and wheels would show whether the ruler's thresholds hold.
 2. **What each photo shows**: which wheels and tyres were on each bike. The gravel bike's tyres
-   read 42 to 46 mm tall against a labelled 55 mm.
+   read 42 to 49 mm tall against a labelled 55 mm.
 3. **The founder's photos in the private preview.** Three of the five open the private preview
    as samples (not the one taken indoors). They are not in the repository. Say if they should
    come out.

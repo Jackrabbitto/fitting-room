@@ -264,6 +264,12 @@ button {
     display: none;
   }
 }
+/* How much of the photo is in view: over its top corner. */
+.whole {
+  position: absolute;
+  right: var(--gutter);
+  top: 10px;
+}
 /* Over the photo's corner, so that showing it moves nothing. */
 .compare {
   position: absolute;

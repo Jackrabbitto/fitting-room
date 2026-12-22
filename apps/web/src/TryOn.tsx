@@ -53,12 +53,11 @@ const TYRES = [0, 25, 28, 30, 32, 35, 40, 45, 50, 55] as const;
 
 /** What each ruler means, in a sentence for the rider. */
 const BY: Record<RulerName, string> = {
-  'rim edge':
-    'Scale read from the line where tyre meets rim, which is 317 mm from the hub on any 700c wheel.',
+  'rim edge': 'Scale read from the line where tyre meets rim: 317 mm from the hub on a 700c wheel.',
   wheelbase: 'Scale set from the maker’s wheelbase for the bike and size you named.',
-  'tyre size': 'Scale worked out from the tyre size you gave. Tyres vary, so allow a few millimetres.',
+  'tyre size': 'Scale worked out from your tyre size. Tyres vary: allow a few millimetres.',
   'typical tyre':
-    'Scale guessed from a typical 30 mm tyre, because where tyre meets rim does not show. Give your tyre size or name your bike to tighten it.',
+    'Scale guessed from a typical 30 mm tyre. Give your tyre size or name your bike to tighten it.',
 };
 
 /** A sample photo, with what is known about the bike in it. */
@@ -282,6 +281,15 @@ export function TryOn() {
   const faint = reading ? Math.min(reading.left.inner.support, reading.right.inner.support) < 0.5 : false;
   const report = named && tyreMm ? tyreReport(named, tyreMm) : null;
   const tilt = measure ? Math.round(measure.tiltDeg) : 0;
+  const caution = !measure
+    ? ''
+    : tilt >= 25 && faint
+      ? ` Taken from about ${tilt}° to one side and a rim’s edge was hard to follow: allow several millimetres.`
+      : tilt >= 25
+        ? ` Taken from about ${tilt}° to one side: the readings are less sure.`
+        : faint
+          ? ' A rim’s edge was hard to follow: allow several millimetres.'
+          : '';
 
   return (
     <div className="app tryon">
@@ -342,6 +350,16 @@ export function TryOn() {
           />
         )}
         {held && changed && <p className="badge">As photographed</p>}
+        {reading && (
+          <button
+            type="button"
+            className="pill small whole"
+            aria-pressed={whole}
+            onClick={() => setWhole((v) => !v)}
+          >
+            Whole photo
+          </button>
+        )}
         {changed && status === 'ready' && (
           <button
             type="button"
@@ -574,32 +592,17 @@ export function TryOn() {
               </div>
               <p className="fine" data-testid="ruler-note">
                 {measure ? BY[measure[sideOf('rear')].ruler] : 'The photo has not been read yet.'}
-                {measure && tilt >= 25
-                  ? ` Taken from about ${tilt}° to one side: the shapes are corrected, the readings less sure.`
-                  : ''}
-                {faint
-                  ? ' A rim’s inner edge was hard to follow in this photo, so allow several millimetres.'
-                  : ''}
+                {caution}
               </p>
-              <Row label="Show">
+              <div className="row" role="group" aria-label="The ruler’s rings">
                 <button
                   type="button"
                   className="pill small"
                   aria-pressed={showRings}
                   onClick={() => setShowRings((v) => !v)}
                 >
-                  Rings
+                  Keep rings
                 </button>
-                <button
-                  type="button"
-                  className="pill small"
-                  aria-pressed={whole}
-                  onClick={() => setWhole((v) => !v)}
-                >
-                  Whole photo
-                </button>
-              </Row>
-              <Row label="Fix">
                 <button
                   type="button"
                   className="pill small"
@@ -617,9 +620,9 @@ export function TryOn() {
                     setTapping((v) => !v);
                   }}
                 >
-                  Tap the wheels
+                  Tap wheels
                 </button>
-              </Row>
+              </div>
             </>
           )}
         </div>
