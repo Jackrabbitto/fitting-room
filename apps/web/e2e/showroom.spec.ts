@@ -293,8 +293,9 @@ test.describe('the opening', () => {
     await page.setViewportSize(PHONE);
     await page.goto('/');
     // The turn comes 1.4 s after the page is up, which a slow machine may not catch in the act:
-    // what can be relied on is where it ends.
-    await expect(choice(page, 'View', 'Side')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
+    // what can be relied on is where it ends. A machine that draws the scene in software can
+    // take a long while to get there.
+    await expect(choice(page, 'View', 'Side')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
     await expect(choice(page, 'View', 'Front')).toHaveAttribute('aria-pressed', 'false');
   });
 });

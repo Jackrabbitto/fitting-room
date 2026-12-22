@@ -14,7 +14,10 @@ export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results',
   fullyParallel: true,
-  timeout: 60_000,
+  // Without a graphics card the scene is drawn in software, several times slower: GitHub's
+  // machines need the patience, a laptop does not.
+  timeout: process.env.CI ? 180_000 : 90_000,
+  expect: { timeout: process.env.CI ? 20_000 : 8_000 },
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: {
