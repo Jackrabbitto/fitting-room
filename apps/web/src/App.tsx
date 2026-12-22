@@ -1,44 +1,67 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { GROUPSETS, WHEELSETS } from '@fitting-room/catalogue';
 import { FINISHES, SADDLES, TAPES } from './showroom/materials.ts';
-import { barChange, bottleReport, overUciLimit, postShowing, wheelbase } from './showroom/readouts.ts';
+import {
+  barChange,
+  bottleReport,
+  gears,
+  overUci,
+  overUciLimit,
+  postShowing,
+  sourcesOf,
+  tyreReport,
+  uciApplies,
+  wheelbase,
+} from './showroom/readouts.ts';
 import {
   BAR_WIDTH_MAX,
   BAR_WIDTH_MIN,
   BAR_WIDTH_STEP,
   DEPTH_MAX,
   DEPTH_MIN,
+  FRAMES,
   ONE_PIECE_ANGLE,
-  SIZES,
   SPACER_MAX,
   SPACER_STEP,
   STEM_ANGLES,
   STEM_MAX,
   STEM_MIN,
   STEM_STEP,
-  TYRE_WIDTHS,
   UCI_LIMIT,
+  frameOf,
+  groupsetOf,
+  rimWidthOf,
   saddleRange,
   sizeOf,
   startingSpec,
+  wheelsetOf,
+  withBike,
+  withGroupset,
   withRimDepth,
   withSize,
+  withWheelset,
   type BikeSpec,
+  type FrameFamily,
   type WheelName,
 } from './showroom/spec.ts';
 import type { Backdrop, Insets, ViewId } from './showroom/stage.ts';
-import { Readout, Row, Segmented, Swatches } from './ui/controls.tsx';
+import { Readout, Row, Segmented, Sheet, Strip, Swatches } from './ui/controls.tsx';
 import { Ruler } from './ui/Ruler.tsx';
 import { ShowroomCanvas } from './ui/ShowroomCanvas.tsx';
 
 /*
- * The showroom: one bike on a polished floor, and a tray of parts under the thumb. Six tabs: the
- * bike itself, then the brief's five: Wheels, Cockpit, Saddle, Extras, Colour. Each holds at most
- * one ruler and a few rows of options, and every change shows at once, in millimetres.
+ * The showroom: one bike on a polished floor, and a tray of parts under the thumb. Seven tabs:
+ * the bike itself, then its parts: Wheels, Gears, Cockpit, Saddle, Extras, Colour. Each holds a
+ * few rows of options, and every change shows at once, in millimetres.
+ *
+ * A named bike or part brings its maker's published numbers, and the Sources sheet says where
+ * each was read. The shapes on the floor are always this app's own.
  */
 
 const TABS = [
   { id: 'bike', label: 'Bike', view: 'side' },
   { id: 'wheels', label: 'Wheels', view: 'side' },
+  { id: 'gears', label: 'Gears', view: 'drive' },
   { id: 'cockpit', label: 'Cockpit', view: 'cockpit' },
   { id: 'saddle', label: 'Saddle', view: 'saddle' },
   { id: 'extras', label: 'Extras', view: 'frame' },
@@ -56,8 +79,30 @@ const VIEWS: readonly { id: ViewId; label: string }[] = [
 type CockpitPart = 'spacers' | 'stem' | 'width';
 
 const WHEEL_LABEL: Record<WheelName, string> = { rear: 'Rear rim', front: 'Front rim' };
+const FAMILY: Record<FrameFamily, string> = {
+  aero: 'aero road',
+  'all-round': 'all-round road',
+  gravel: 'gravel',
+};
+/** The choice that stands for "no named part": a plain one of this app's own. */
+const PLAIN = 'plain';
 const signed = (n: number) => (n === 0 ? '' : (n > 0 ? '+' : '\u2212') + Math.abs(n));
 const degrees = (deg: number) => `${deg > 0 ? '+' : '\u2212'}${Math.abs(deg)}°`;
+const span = (teeth: readonly number[]) => `${teeth[0]}\u2013${teeth[teeth.length - 1]}`;
+
+const BIKE_CHOICES = FRAMES.map((f) => ({
+  id: f.id,
+  over: f.maker ?? 'Sample',
+  name: f.maker ? f.name : 'Aero frame',
+}));
+const WHEEL_CHOICES = [
+  { id: PLAIN, over: 'Plain rim', name: 'Any depth' },
+  ...WHEELSETS.map((w) => ({ id: w.id, over: w.maker, name: w.name })),
+];
+const GEAR_CHOICES = [
+  { id: PLAIN, over: 'Plain', name: 'Road 2\u00d712' },
+  ...GROUPSETS.map((g) => ({ id: g.id, over: g.maker, name: g.name })),
+];
 
 export function App() {
   const [spec, setSpec] = useState<BikeSpec>(() => startingSpec());
@@ -67,8 +112,9 @@ export function App() {
   const [cockpitPart, setCockpitPart] = useState<CockpitPart>('spacers');
   const [backdrop, setBackdrop] = useState<Backdrop>('showroom');
   const [look, setLook] = useState<{ view: ViewId; nonce: number }>({ view: 'quarter', nonce: 0 });
-  const [insets, setInsets] = useState<Insets>({ top: 56, right: 0, bottom: 260, left: 0 });
+  const [insets, setInsets] = useState<Insets>({ top: 56, right: 0, bottom: 300, left: 0 });
   const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [frameMs, setFrameMs] = useState<number | null>(null);
   const touched = useRef(false);
@@ -76,7 +122,8 @@ export function App() {
   const tray = useRef<HTMLElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const showTimings = useMemo(() => new URLSearchParams(window.location.search).has('perf'), []);
-  const start = useMemo(() => startingSpec(spec.size), [spec.size]);
+  const start = useMemo(() => startingSpec(spec.size, spec.bike), [spec.size, spec.bike]);
+  const frame = frameOf(spec);
   const size = sizeOf(spec);
 
   // Tell the showroom which part of the screen the header and the tray leave free.
@@ -143,10 +190,22 @@ export function App() {
 
   const bar = barChange(spec);
   const bottles = bottleReport(spec);
+  const tyres = tyreReport(spec);
   const range = saddleRange(size);
   const over = overUciLimit(spec);
   const onePiece = spec.cockpit === 'one-piece';
   const k = size.geometry;
+  const named = wheelsetOf(spec);
+  const rim = rimWidthOf(spec, 'front');
+  const set = groupsetOf(spec);
+  const gear = gears(spec);
+  const sources = sourcesOf(spec);
+  const title = frame.maker ? `${frame.maker} ${frame.name}` : 'Sample frame';
+  const sourcesButton = (
+    <button type="button" className="link" onClick={() => setSourcesOpen(true)}>
+      Sources
+    </button>
+  );
 
   return (
     <div className="app" data-backdrop={backdrop}>
@@ -156,7 +215,7 @@ export function App() {
         viewNonce={look.nonce}
         insets={insets}
         backdrop={backdrop}
-        label={`A road bike in three dimensions, frame size ${size.label}. Rear rim ${spec.rimDepthMm.rear} millimetres deep, front rim ${spec.rimDepthMm.front}.`}
+        label={`A bike in three dimensions: ${title}, size ${size.label}. Rear rim ${spec.rimDepthMm.rear} millimetres deep, front rim ${spec.rimDepthMm.front}.`}
         onFrame={showTimings ? setFrameMs : undefined}
         onFail={setFailed}
       />
@@ -170,7 +229,7 @@ export function App() {
           className="pill"
           type="button"
           onClick={() =>
-            say('Measuring your own bike from a photo comes next. Until then this is a sample frame.')
+            say('Measuring your own bike from a photo comes next. Until then, pick a frame under Bike.')
           }
         >
           Use my bike
@@ -179,7 +238,7 @@ export function App() {
 
       <div className="hud" ref={hud}>
         <p className="hud-note">
-          Sample frame <b data-testid="size">{size.label}</b> · wheelbase{' '}
+          <span data-testid="bike-name">{title}</span> <b data-testid="size">{size.label}</b> · wheelbase{' '}
           <b data-testid="wheelbase">{wheelbase(spec)}</b> mm
         </p>
         {showTimings && frameMs !== null && (
@@ -206,29 +265,64 @@ export function App() {
         <div className="panel" data-tab={tab}>
           {tab === 'bike' && (
             <>
+              <Strip
+                label="Bike"
+                options={BIKE_CHOICES}
+                value={spec.bike}
+                onChange={(id) => change((s) => withBike(s, id))}
+              />
               <Row label="Size">
                 <Segmented
                   label="Frame size"
-                  options={SIZES.map((s) => s.id)}
+                  options={frame.sizes.map((s) => s.id)}
                   value={spec.size}
                   onChange={(id) => change((s) => withSize(s, id))}
                 />
               </Row>
               <div className="readouts compact">
-                <Readout label="Stack" value={k.stackMm} unit="mm" testId="stack" />
-                <Readout label="Reach" value={k.reachMm} unit="mm" testId="reach" />
-                <Readout label="Wheelbase" value={wheelbase(spec)} unit="mm" />
+                <Readout
+                  label="Stack"
+                  value={k.stackMm}
+                  unit="mm"
+                  testId="stack"
+                  note={frame.maker ? 'claimed' : 'sample'}
+                />
+                <Readout
+                  label="Reach"
+                  value={k.reachMm}
+                  unit="mm"
+                  testId="reach"
+                  note={frame.maker ? 'claimed' : 'sample'}
+                />
+                <Readout
+                  label="Wheelbase"
+                  value={wheelbase(spec)}
+                  unit="mm"
+                  note={size.claimedWheelbaseMm ? `chart ${size.claimedWheelbaseMm}` : 'drawn'}
+                />
               </div>
-              <p className="fine">
-                A sample geometry with ordinary proportions, not any maker’s chart. Real bikes join with a
-                source for every number.
-              </p>
+              {frame.maker ? (
+                <p className="fine" data-testid="frame-note">
+                  A generic {FAMILY[frame.family]} frame drawn on {frame.maker}’s published geometry. The
+                  shapes are not {frame.maker}’s. {sourcesButton}
+                </p>
+              ) : (
+                <p className="fine" data-testid="frame-note">
+                  A sample geometry with ordinary proportions, not any maker’s chart.
+                </p>
+              )}
             </>
           )}
 
           {tab === 'wheels' && (
             <>
-              <div className="readouts">
+              <Strip
+                label="Wheelset"
+                options={WHEEL_CHOICES}
+                value={spec.wheelset ?? PLAIN}
+                onChange={(id) => change((s) => withWheelset(s, id === PLAIN ? null : id))}
+              />
+              <div className={named ? 'readouts compact' : 'readouts'}>
                 {(['rear', 'front'] as const).map((name) => {
                   const diff = spec.rimDepthMm[name] - start.rimDepthMm[name];
                   return (
@@ -238,11 +332,13 @@ export function App() {
                       value={spec.rimDepthMm[name]}
                       unit="mm"
                       testId={`depth-${name}`}
-                      pressed={wheel === name}
-                      onPress={() => setWheel(name)}
+                      pressed={named ? undefined : wheel === name}
+                      onPress={named ? undefined : () => setWheel(name)}
                       note={
-                        spec.rimDepthMm[name] > UCI_LIMIT ? (
+                        overUci(spec, name) ? (
                           <em>Over UCI road limit</em>
+                        ) : named ? (
+                          'claimed'
                         ) : diff ? (
                           `${signed(diff)} from ${start.rimDepthMm[name]}`
                         ) : (
@@ -252,26 +348,35 @@ export function App() {
                     />
                   );
                 })}
-                <label className="check">
-                  <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} />
-                  <span>Both</span>
-                </label>
+                {!named && (
+                  <label className="check">
+                    <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} />
+                    <span>Both</span>
+                  </label>
+                )}
               </div>
-              <Ruler
-                label={`${WHEEL_LABEL[wheel]} depth`}
-                min={DEPTH_MIN}
-                max={DEPTH_MAX}
-                step={1}
-                tickEvery={5}
-                numberEvery={10}
-                value={spec.rimDepthMm[wheel]}
-                onChange={(mm) => change((s) => withRimDepth(s, wheel, mm, both))}
-                mark={{ value: UCI_LIMIT, label: 'UCI' }}
-              />
+              {named ? (
+                <p className="facts" data-testid="rim-facts">
+                  Rim <b>{rim.internalMm}</b> inside <b>{rim.externalMm}</b> outside · pair{' '}
+                  <b>{named.weightG.value}</b> g {sourcesButton}
+                </p>
+              ) : (
+                <Ruler
+                  label={`${WHEEL_LABEL[wheel]} depth`}
+                  min={DEPTH_MIN}
+                  max={DEPTH_MAX}
+                  step={1}
+                  tickEvery={5}
+                  numberEvery={10}
+                  value={spec.rimDepthMm[wheel]}
+                  onChange={(mm) => change((s) => withRimDepth(s, wheel, mm, both))}
+                  mark={uciApplies(spec) ? { value: UCI_LIMIT, label: 'UCI' } : undefined}
+                />
+              )}
               <Row label="Tyre">
                 <Segmented
                   label="Tyre width"
-                  options={TYRE_WIDTHS}
+                  options={frame.tyreWidths}
                   value={spec.tyreWidthMm}
                   onChange={(mm) => change((s) => ({ ...s, tyreWidthMm: mm }))}
                 />
@@ -282,6 +387,59 @@ export function App() {
                   onChange={(sidewall) => change((s) => ({ ...s, sidewall }))}
                 />
               </Row>
+              {tyres && (
+                <p className={tyres.flag ? 'report flag' : 'report quiet'} data-testid="tyres">
+                  {tyres.text}
+                </p>
+              )}
+            </>
+          )}
+
+          {tab === 'gears' && (
+            <>
+              <Strip
+                label="Groupset"
+                options={GEAR_CHOICES}
+                value={spec.groupset ?? PLAIN}
+                onChange={(id) => change((s) => withGroupset(s, id === PLAIN ? null : id))}
+              />
+              <div className="readouts compact">
+                <Readout label="Chainrings" value={gear.rings} testId="rings" />
+                <Readout label="Cassette" value={gear.cassette} testId="cassette" />
+                <Readout label="Gears" value={gear.count} testId="gear-count" />
+              </div>
+              {set && (
+                <>
+                  <Row label="Rings">
+                    <Segmented
+                      label="Chainrings"
+                      options={set.chainrings.map((_, i) => i)}
+                      value={spec.chainrings}
+                      onChange={(chainrings) => change((s) => ({ ...s, chainrings }))}
+                      format={(i) => set.chainrings[i].value.join('/')}
+                    />
+                  </Row>
+                  <Row label="Cogs">
+                    <Segmented
+                      label="Cassette"
+                      options={set.cassettes.map((_, i) => i)}
+                      value={spec.cassette}
+                      onChange={(cassette) => change((s) => ({ ...s, cassette }))}
+                      format={(i) => span(set.cassettes[i].value)}
+                    />
+                  </Row>
+                </>
+              )}
+              <p className="fine" data-testid="gears-note">
+                {set ? (
+                  <>
+                    {set.note ?? `${set.maker}’s published tooth counts, drawn as plain parts.`}{' '}
+                    {sourcesButton}
+                  </>
+                ) : (
+                  'An ordinary road set with no maker’s name. Pick a groupset to fit its published chainrings and cassettes.'
+                )}
+              </p>
             </>
           )}
 
@@ -493,6 +651,47 @@ export function App() {
           ))}
         </nav>
       </section>
+
+      <Sheet title="Sources" open={sourcesOpen} onClose={() => setSourcesOpen(false)}>
+        <p>
+          Every number of a named bike or part is a published figure: a claim, not a measurement of ours. Each
+          is listed with the page it was read on and the day.
+        </p>
+        {sources.length === 0 && (
+          <p data-testid="no-sources">
+            Nothing named is fitted. The sample frame, a rim dialled by hand and the plain gears are made up,
+            with ordinary proportions.
+          </p>
+        )}
+        {sources.map((part) => (
+          <section key={part.part} className="source">
+            <h3>{part.part}</h3>
+            {part.pages.map((page) => (
+              <div key={page.url} className="source-page">
+                <p className="source-items">{page.items.join(' · ')}</p>
+                <p className="source-from">
+                  Read {page.readOn} on{' '}
+                  <a href={page.url} target="_blank" rel="noreferrer noopener">
+                    {page.host}
+                  </a>
+                  {page.how === 'extract' && <em> · provisional</em>}
+                </p>
+              </div>
+            ))}
+            {part.note && <p className="source-note">{part.note}</p>}
+          </section>
+        ))}
+        {sources.some((part) => part.pages.some((page) => page.how === 'extract')) && (
+          <p>
+            Provisional means the figure was read from a search engine’s extract of the page. It will be read
+            again from the page itself before anyone should rely on it.
+          </p>
+        )}
+        <p>
+          Makers’ names identify their products. The shapes and the lettering in the showroom are this app’s
+          own, not the makers’ designs or logos, and Fitting Room is not affiliated with any of them.
+        </p>
+      </Sheet>
 
       {over && tab !== 'wheels' && <p className="visually-hidden">A rim is over the UCI road-race limit.</p>}
       <p className="notice" role="status" hidden={!notice}>

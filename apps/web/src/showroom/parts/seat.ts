@@ -2,6 +2,8 @@ import { CatmullRomCurve3, Group, Mesh, SphereGeometry, TubeGeometry, Vector3 } 
 import type { FrameSkeleton, Point } from '@fitting-room/core';
 import { loft, straight, type Station } from '../loft.ts';
 import type { Materials } from '../materials.ts';
+import type { FrameFamily } from '../spec.ts';
+import { FRAME_LOOKS } from './frame.ts';
 
 /*
  * Seatpost and saddle. The saddle's top sits where the spec's saddle height puts it, on the seat
@@ -24,18 +26,19 @@ const SADDLE: readonly [x: number, top: number, halfWidth: number, halfThickness
   [126.5, -9.5, 3.5, 2.5],
 ];
 
-export function buildSeat(s: FrameSkeleton, top: Point, m: Materials): Group {
+export function buildSeat(s: FrameSkeleton, top: Point, family: FrameFamily, m: Materials): Group {
   const seat = new Group();
   seat.name = 'seat';
   const seatLength = Math.hypot(s.seatTop.x, s.seatTop.y);
   const height = Math.hypot(top.x, top.y);
   const on = (k: number) => new Vector3(s.seatUp.x * k, s.seatUp.y * k, 0);
 
-  // Post: the seat tube's section, a size down.
+  // Post: the seat tube's section, a size down. Bladed on an aero frame, round on a gravel one.
+  const look = FRAME_LOOKS[family].post;
   const post = new Mesh(
-    loft(straight(on(seatLength - 40), on(height - 50), { a: 18.5, b: 11.5 }, { a: 18, b: 11 }, 3), {
-      egg: -0.14,
-      kamm: -0.76,
+    loft(straight(on(seatLength - 40), on(height - 50), look.from, look.to, 3), {
+      egg: look.egg,
+      kamm: look.kamm,
       exponent: 2.3,
       capEnd: true,
     }),

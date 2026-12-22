@@ -21,6 +21,7 @@
   --glass-rim: rgb(255 255 255 / 0.12);
   --glass-sheen: rgb(255 255 255 / 0.14);
   --glass-drop: rgb(0 0 0 / 0.4);
+  --sheet-fill: #0d120f;
   --font-ui: 'Departure Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --font-body: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --dur: 180ms;
@@ -107,6 +108,7 @@ button {
   --glass-rim: rgb(20 20 20 / 0.12);
   --glass-sheen: rgb(255 255 255 / 0.9);
   --glass-drop: rgb(20 18 12 / 0.2);
+  --sheet-fill: #fbfaf7;
   --numerals: linear-gradient(180deg, #3a3d42 8%, #0e0f12 44%, #4d5158 54%, #17181b 80%, #2c2e33 100%);
   --pool: radial-gradient(ellipse 88% 64% at 50% 40%, #ffffff 0%, #f6f5f2 46%, var(--sky) 88%);
   color-scheme: light;
@@ -253,16 +255,21 @@ button {
   flex-direction: column;
   justify-content: center;
   gap: 9px;
-  height: 208px; /* the same for every tab, so the bike does not shift as tabs change */
+  height: 256px; /* the same for every tab, so the bike does not shift as tabs change */
   padding: 12px var(--gutter) 8px;
 }
+/* Seven names of different lengths: each tab is as wide as its word plus an even share of the
+   room left over, so the gaps between words are equal. */
 .tabs {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  display: flex;
+  padding: 0 6px;
   border-top: 1px solid var(--ink-faint);
 }
 .tab {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
   min-height: 48px;
   font: 400 11px/1 var(--font-ui);
   text-transform: uppercase;
@@ -275,7 +282,7 @@ button {
 .tab[aria-current='true']::before {
   content: '';
   position: absolute;
-  inset: -1px 14% auto 14%;
+  inset: -1px 8% auto 8%;
   height: 2px;
   background: var(--accent);
 }
@@ -467,11 +474,31 @@ button.readout[aria-pressed='true'] .readout-label {
 .segmented {
   display: inline-flex;
   min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   border: 1px solid var(--glass-rim);
   border-radius: 999px;
   padding: 2px;
 }
+.segmented::-webkit-scrollbar {
+  display: none;
+}
+/* More choices than fit: the end that hides some fades out. */
+.segmented[data-more='after'] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent);
+}
+.segmented[data-more='before'] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 34px), transparent);
+}
+.segmented[data-more='both'] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 34px, #000 calc(100% - 34px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 34px, #000 calc(100% - 34px), transparent);
+}
 .segmented button {
+  flex: none;
   min-width: 34px;
   min-height: 30px;
   padding: 0 9px;
@@ -557,11 +584,180 @@ button.readout[aria-pressed='true'] .readout-label {
 .report.flag {
   color: var(--flag);
 }
+.report.quiet {
+  color: var(--ink-muted);
+}
+
+/* Named choices: a strip that scrolls sideways, a maker over a model on each chip. */
+.strip {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 1px var(--gutter);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding: 0 var(--gutter);
+  scrollbar-width: none;
+}
+.strip::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--glass-rim);
+  border-radius: 4px;
+  text-align: left;
+  font: 400 11px/1 var(--font-ui);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+.chip small {
+  font: inherit;
+  color: var(--ink-muted);
+}
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--sky);
+}
+.chip[aria-pressed='true'] small {
+  color: var(--sky);
+  opacity: 0.66;
+}
+
+/* A line of facts about a named part. */
+.facts {
+  margin: 0;
+  font: 400 11px/1.45 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.facts b {
+  font-weight: 400;
+  color: var(--ink);
+}
+.link {
+  font: 400 11px/1.3 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.link::after {
+  /* a taller target than the word itself */
+  content: '';
+  position: absolute;
+  inset: -12px -8px;
+}
+.link {
+  position: relative;
+}
 .fine {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.35;
   color: var(--ink-muted);
+}
+
+/* A sheet for reading: where the numbers came from. */
+.sheet {
+  width: min(560px, 100vw - 2 * var(--gutter));
+  max-height: min(78vh, 720px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--glass-rim);
+  border-radius: 4px;
+  background: var(--sheet-fill);
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 var(--glass-sheen),
+    0 30px 70px -20px var(--glass-drop);
+  overflow: hidden;
+}
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.sheet-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.sheet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ink-faint);
+}
+.sheet-top h2 {
+  margin: 0;
+  font: 400 16.5px/1 var(--font-ui);
+  text-transform: uppercase;
+}
+.sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+.sheet-body p {
+  margin: 12px 0 0;
+}
+.source {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ink-faint);
+}
+.source h3 {
+  margin: 0;
+  font: 400 13.75px/1.2 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.source-page {
+  margin-top: 10px;
+}
+.sheet-body .source-items {
+  margin: 0;
+  font: 400 11px/1.6 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.sheet-body .source-from {
+  margin: 3px 0 0;
+  font: 400 11px/1.6 var(--font-ui);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.source-from a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+.source-from em {
+  font-style: normal;
+  color: var(--flag);
+}
+.sheet-body .source-note {
+  margin-top: 8px;
+  font-size: 13px;
 }
 
 /* A short message that answers a tap, then leaves. */
@@ -598,7 +794,7 @@ button.readout[aria-pressed='true'] .readout-label {
   .tray {
     inset: 50% var(--gutter) auto auto;
     transform: translateY(-50%);
-    width: 400px;
+    width: 432px;
     flex-direction: column-reverse;
     border: 1px solid var(--glass-rim);
     border-radius: 4px;
@@ -615,9 +811,14 @@ button.readout[aria-pressed='true'] .readout-label {
     inset: auto 14% -1px 14%;
   }
   .panel {
-    height: 250px;
-    gap: 14px;
-    padding: 20px 20px 18px;
+    height: 292px;
+    gap: 13px;
+    padding: 18px 20px 16px;
+  }
+  .strip {
+    margin: 0 -20px;
+    padding: 1px 20px;
+    scroll-padding: 0 20px;
   }
   .top {
     padding-top: 18px;

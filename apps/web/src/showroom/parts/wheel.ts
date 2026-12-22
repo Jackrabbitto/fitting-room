@@ -15,8 +15,15 @@ import {
   MeshStandardMaterial,
 } from 'three';
 import type { Materials } from '../materials.ts';
-import { BEAD_SEAT_RADIUS_MM, RIM_EDGE_RADIUS_MM, tyreRadiusMm } from '../spec.ts';
-import { rimPrint } from './decal.ts';
+import {
+  BEAD_SEAT_RADIUS_MM,
+  PLAIN_GEARING,
+  PLAIN_SPOKES,
+  RIM_EDGE_RADIUS_MM,
+  tyreRadiusMm,
+  type RimWidth,
+} from '../spec.ts';
+import { rimPrint, type RimPrint } from './decal.ts';
 
 /*
  * A wheel, in millimetres, centred on its axle, which runs along z. The drive side is +z.
@@ -26,36 +33,35 @@ import { rimPrint } from './decal.ts';
  */
 
 const AROUND = 128;
-const RIM_HALF_WIDTH = 14.2; // a modern rim is about 28 mm wide outside
-const BED_HALF_WIDTH = 10.5; // and about 21 mm between the hooks
-
 /** Half the rim's width at a radius, between its widest point and its nose. */
-function rimWall(depth: number, radius: number): number {
+function rimWall(depth: number, radius: number, width: RimWidth): number {
   const nose = RIM_EDGE_RADIUS_MM - depth;
   const widest = RIM_EDGE_RADIUS_MM - Math.min(9, depth * 0.3);
   const t = Math.min(1, Math.max(0, (widest - radius) / (widest - nose))); // 0 at the widest point, 1 at the nose
-  return RIM_HALF_WIDTH * Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.4)));
+  return (width.externalMm / 2) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.4)));
 }
 
 /** The rim's cross-section: radius against distance along the axle. */
-function rimSection(depth: number): Vector2[] {
+function rimSection(depth: number, width: RimWidth): Vector2[] {
   const nose = RIM_EDGE_RADIUS_MM - depth;
   const widest = RIM_EDGE_RADIUS_MM - Math.min(9, depth * 0.3);
+  const half = width.externalMm / 2;
+  const bed = Math.min(half - 1.6, width.internalMm / 2);
   const side: Vector2[] = [];
   const steps = 22;
   for (let i = 0; i <= steps; i++) {
     const r = widest - (i / steps) * (widest - nose);
-    side.push(new Vector2(r, rimWall(depth, r)));
+    side.push(new Vector2(r, rimWall(depth, r, width)));
   }
   const pts: Vector2[] = [];
   // from the nose out along the far side, over the rim bed, back along the near side
   for (let i = steps; i >= 0; i--) pts.push(new Vector2(side[i].x, -side[i].y));
-  pts.push(new Vector2(RIM_EDGE_RADIUS_MM, -RIM_HALF_WIDTH + 0.6));
-  pts.push(new Vector2(RIM_EDGE_RADIUS_MM, -BED_HALF_WIDTH));
-  pts.push(new Vector2(BEAD_SEAT_RADIUS_MM + 1.5, -BED_HALF_WIDTH + 0.5));
-  pts.push(new Vector2(BEAD_SEAT_RADIUS_MM + 1.5, BED_HALF_WIDTH - 0.5));
-  pts.push(new Vector2(RIM_EDGE_RADIUS_MM, BED_HALF_WIDTH));
-  pts.push(new Vector2(RIM_EDGE_RADIUS_MM, RIM_HALF_WIDTH - 0.6));
+  pts.push(new Vector2(RIM_EDGE_RADIUS_MM, -half + 0.6));
+  pts.push(new Vector2(RIM_EDGE_RADIUS_MM, -bed));
+  pts.push(new Vector2(BEAD_SEAT_RADIUS_MM + 1.5, -bed + 0.5));
+  pts.push(new Vector2(BEAD_SEAT_RADIUS_MM + 1.5, bed - 0.5));
+  pts.push(new Vector2(RIM_EDGE_RADIUS_MM, bed));
+  pts.push(new Vector2(RIM_EDGE_RADIUS_MM, half - 0.6));
   for (let i = 0; i <= steps; i++) pts.push(new Vector2(side[i].x, side[i].y));
   return pts;
 }
@@ -106,17 +112,28 @@ export function sprocketShape(teeth: number, inner = 0): Shape {
 
 export const pitchRadius = (teeth: number) => 12.7 / (2 * Math.sin(Math.PI / teeth));
 
-/** The cassette's sprockets, smallest first. */
-export const CASSETTE = [11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30];
-/** Where the cassette sits along the rear axle: the smallest sprocket's far face, and the step between sprockets. */
-export const CASSETTE_OUTER_Z = 58;
-export const CASSETTE_STEP = 3.9;
-export const sprocketZ = (index: number) => CASSETTE_OUTER_Z - index * CASSETTE_STEP;
+/**
+ * Where a cassette sits along the rear axle. Its smallest sprocket is outermost, and however
+ * many sprockets it has, they share about the same 39 mm of freehub.
+ */
+const CASSETTE_OUTER_Z = 58;
+const CASSETTE_SPAN = 39;
+export const sprocketZ = (index: number, count: number) =>
+  CASSETTE_OUTER_Z - (index * CASSETTE_SPAN) / Math.max(1, count - 1);
+/** The sprocket the chain is shown on: the middle of the cassette, for a straight chain line. */
+export const chainSprocket = (cassette: readonly number[]) => Math.floor((cassette.length - 1) / 2);
 
 export interface WheelOptions {
   rear: boolean;
   rimDepthMm: number;
+  rimWidth: RimWidth;
   tyreWidthMm: number;
+  /** What is printed on the rim. */
+  print: RimPrint;
+  /** How many spokes it has. */
+  spokes?: number;
+  /** The rear wheel's sprockets, smallest first. */
+  cassette?: readonly number[];
 }
 
 const rotorMaterial = new MeshStandardMaterial({
@@ -137,12 +154,12 @@ export function buildWheel(o: WheelOptions, m: Materials): Group {
     return g;
   };
 
-  const rim = new Mesh(turned(rimSection(o.rimDepthMm)), m.carbon);
+  const rim = new Mesh(turned(rimSection(o.rimDepthMm, o.rimWidth)), m.carbon);
   rim.name = 'rim';
   wheel.add(rim);
 
   for (const side of [1, -1] as const) {
-    const print = rimPrint(o.rimDepthMm, side, (r) => rimWall(o.rimDepthMm, r));
+    const print = rimPrint(o.rimDepthMm, side, (r) => rimWall(o.rimDepthMm, r, o.rimWidth), o.print);
     if (print) wheel.add(print);
   }
 
@@ -178,8 +195,8 @@ export function buildWheel(o: WheelOptions, m: Materials): Group {
   hub.name = 'hub';
   wheel.add(hub);
 
-  // Spokes: 24, laced two-cross, alternating sides.
-  const count = 24;
+  // Spokes: laced about two-cross, alternating sides.
+  const count = o.spokes ?? PLAIN_SPOKES;
   const spokeGeometry = new CylinderGeometry(0.95, 0.95, 1, 6, 1);
   const spokes = new InstancedMesh(spokeGeometry, m.alloy, count);
   spokes.name = 'spokes';
@@ -245,7 +262,8 @@ export function buildWheel(o: WheelOptions, m: Materials): Group {
   if (o.rear) {
     const cassette = new Group();
     cassette.name = 'cassette';
-    CASSETTE.forEach((teeth, i) => {
+    const sprockets = o.cassette ?? PLAIN_GEARING.cassette;
+    sprockets.forEach((teeth, i) => {
       const cog = new Mesh(
         new ExtrudeGeometry(sprocketShape(teeth, 17.5), {
           depth: 1.8,
@@ -254,7 +272,7 @@ export function buildWheel(o: WheelOptions, m: Materials): Group {
         }),
         m.steel,
       );
-      cog.position.z = sprocketZ(i) - 1.8;
+      cog.position.z = sprocketZ(i, sprockets.length) - 1.8;
       cog.rotation.z = i * 0.21; // no two sprockets' teeth line up
       cassette.add(cog);
     });

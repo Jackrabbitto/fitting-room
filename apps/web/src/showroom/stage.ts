@@ -30,7 +30,8 @@ import type { BikeSpec } from './spec.ts';
  * It draws only when something changes, so a phone left on this page is not kept busy.
  */
 
-export type ViewId = 'side' | 'quarter' | 'front' | 'rear' | 'cockpit' | 'bars' | 'saddle' | 'frame';
+export type ViewId =
+  'side' | 'quarter' | 'front' | 'rear' | 'cockpit' | 'bars' | 'saddle' | 'frame' | 'drive';
 
 /** What the bike stands in: the dark showroom, or a bright white studio. */
 export type Backdrop = 'showroom' | 'white';
@@ -386,6 +387,8 @@ export class Showroom {
         return { turn: -18, tilt: 12, target: marks.saddle.clone(), across: 0.8, upward: 0.6 };
       case 'frame':
         return { turn: 8, tilt: 6, target: marks.triangle.clone(), across: 1.15, upward: 0.86 };
+      case 'drive':
+        return { turn: 14, tilt: 5, target: marks.drive.clone(), across: 1.02, upward: 0.7 };
     }
   }
 

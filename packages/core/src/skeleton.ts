@@ -30,8 +30,13 @@ export interface FrameGeometry {
   bbDropMm: number;
   /** Fork offset (rake): how far the front axle sits ahead of the steering axis. */
   forkOffsetMm: number;
-  /** Fork length, from the axle to the crown race. */
-  forkLengthMm: number;
+  /**
+   * Fork length, from the axle to the crown race. A chart gives this or the head tube's length;
+   * either one fixes the other, so give whichever the chart has.
+   */
+  forkLengthMm?: number;
+  /** Head tube length. Used when the chart gives it; otherwise worked out from the fork's length. */
+  headTubeMm?: number;
   /** Bottom bracket to the top of the seat tube. */
   seatTubeMm: number;
 }
@@ -66,8 +71,12 @@ export interface FrameSkeleton {
   steererForward: Point;
   /** Unit vector up the seat tube. */
   seatUp: Point;
-  /** Length of the head tube, headset included, that these numbers leave room for. */
+  /** Length of the head tube: the chart's, or what a given fork length leaves room for. */
   headTubeMm: number;
+  /** Length of the fork, axle to crown race: the chart's, or what a given head tube leaves for it. */
+  forkLengthMm: number;
+  /** The fork's offset, as given: how far the axle sits ahead of the steering axis. */
+  forkOffsetMm: number;
   wheelbaseMm: number;
   /** Bottom bracket to front axle, in a straight line. */
   frontCentreMm: number;
@@ -87,10 +96,20 @@ export function frameSkeleton(g: FrameGeometry): FrameSkeleton {
   const headTop = { x: g.reachMm, y: g.stackMm };
 
   // The front axle is one fork offset ahead of the steering axis, and one bottom-bracket drop
-  // above the origin. That fixes how far down the axis it sits, and so how long the head tube is.
-  const alongFork = Math.sqrt(g.forkLengthMm ** 2 - g.forkOffsetMm ** 2);
+  // above the origin. That fixes how far down the axis it sits. The head tube and the fork share
+  // that distance between them: a chart gives one, and the other follows.
   const axisToAxle = (g.stackMm + g.forkOffsetMm * Math.cos(ha) - g.bbDropMm) / Math.sin(ha);
-  const headTubeMm = axisToAxle - alongFork;
+  let headTubeMm: number;
+  let forkLengthMm: number;
+  if (g.headTubeMm !== undefined) {
+    headTubeMm = g.headTubeMm;
+    forkLengthMm = Math.hypot(axisToAxle - headTubeMm, g.forkOffsetMm);
+  } else if (g.forkLengthMm !== undefined) {
+    forkLengthMm = g.forkLengthMm;
+    headTubeMm = axisToAxle - Math.sqrt(forkLengthMm ** 2 - g.forkOffsetMm ** 2);
+  } else {
+    throw new Error('A frame needs its fork length or its head tube length.');
+  }
   const headBottom = {
     x: headTop.x - steererUp.x * headTubeMm,
     y: headTop.y - steererUp.y * headTubeMm,
@@ -111,6 +130,8 @@ export function frameSkeleton(g: FrameGeometry): FrameSkeleton {
     steererForward,
     seatUp,
     headTubeMm,
+    forkLengthMm,
+    forkOffsetMm: g.forkOffsetMm,
     wheelbaseMm: frontAxle.x - rearAxle.x,
     frontCentreMm: Math.hypot(frontAxle.x, frontAxle.y),
   };

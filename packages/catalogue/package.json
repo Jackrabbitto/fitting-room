@@ -1,0 +1,17 @@
+{
+  "name": "@fitting-room/catalogue",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Real bikes and parts, as numbers. Every number says where it was read and when.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit"
+  },
+  "dependencies": {
+    "@fitting-room/core": "*"
+  }
+}

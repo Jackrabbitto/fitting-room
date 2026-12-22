@@ -13,19 +13,20 @@ import {
 } from 'three';
 import type { FrameSkeleton } from '@fitting-room/core';
 import type { Materials } from '../materials.ts';
-import { CASSETTE, pitchRadius, sprocketShape, sprocketZ } from './wheel.ts';
+import type { Gearing } from '../spec.ts';
+import { chainSprocket, pitchRadius, sprocketShape, sprocketZ } from './wheel.ts';
 
 /*
  * Drivetrain: chainrings, cranks, pedals, the chain link by link, and a rear derailleur.
  * Millimetres about the bottom bracket; the drive side is +z.
  */
 
-const BIG = 52;
-const SMALL = 36;
-const BIG_Z = 46;
-const SMALL_Z = 39;
-/** The sprocket the chain sits on: the cassette's sixth, a straight chain line. */
-const GEAR = 5;
+/** Where the chainrings sit across the bike: the outer ring's chain line, and the step to the inner. */
+const OUTER_RING_Z = 46;
+const RING_STEP = 7;
+/** A single ring sits between where two would. */
+const SINGLE_RING_Z = 44;
+
 const PITCH = 12.7;
 
 interface Wheel2 {
@@ -95,16 +96,16 @@ function stadium(length: number, r0: number, r1: number): Shape {
   return shape;
 }
 
-export function buildDrivetrain(s: FrameSkeleton, crankMm: number, m: Materials): Group {
+export function buildDrivetrain(s: FrameSkeleton, crankMm: number, gearing: Gearing, m: Materials): Group {
   const drive = new Group();
   drive.name = 'drivetrain';
   const rear = s.rearAxle;
+  const rings = gearing.chainrings;
+  const big = rings[0];
+  const bigZ = rings.length > 1 ? OUTER_RING_Z : SINGLE_RING_Z;
 
   // Chainrings and their spider.
-  for (const [teeth, z] of [
-    [BIG, BIG_Z],
-    [SMALL, SMALL_Z],
-  ] as const) {
+  rings.forEach((teeth, i) => {
     const ring = new Mesh(
       new ExtrudeGeometry(sprocketShape(teeth, pitchRadius(teeth) - 15), {
         depth: 3.4,
@@ -113,15 +114,33 @@ export function buildDrivetrain(s: FrameSkeleton, crankMm: number, m: Materials)
       }),
       m.alloy,
     );
-    ring.position.z = z - 1.7;
+    ring.position.z = bigZ - i * RING_STEP - 1.7;
     drive.add(ring);
-  }
+  });
   for (let i = 0; i < 4; i++) {
-    const arm = new Mesh(new BoxGeometry(pitchRadius(BIG) - 30, 17, 6), m.alloy);
+    const arm = new Mesh(new BoxGeometry(pitchRadius(big) - 30, 17, 6), m.alloy);
     const a = Math.PI / 4 + (i * Math.PI) / 2;
-    arm.position.set(Math.cos(a) * (pitchRadius(BIG) / 2), Math.sin(a) * (pitchRadius(BIG) / 2), BIG_Z + 3);
+    arm.position.set(Math.cos(a) * (pitchRadius(big) / 2), Math.sin(a) * (pitchRadius(big) / 2), bigZ + 3);
     arm.rotation.z = a;
     drive.add(arm);
+  }
+
+  // Front derailleur, where there are two rings to move between: a cage over the top of the
+  // outer ring, held off the seat tube.
+  if (rings.length > 1) {
+    const reach = pitchRadius(big) + 9;
+    const at = { x: s.seatUp.x * reach + 14, y: s.seatUp.y * reach };
+    const turn = Math.atan2(s.seatUp.y, s.seatUp.x) - Math.PI / 2 + 0.22; // along the ring's top
+    for (const dz of [-5.5, 5.5]) {
+      const plate = new Mesh(new BoxGeometry(62, 17, 1.6), m.alloy);
+      plate.position.set(at.x, at.y, bigZ + dz - RING_STEP / 2);
+      plate.rotation.z = turn;
+      drive.add(plate);
+    }
+    const body = new Mesh(new BoxGeometry(26, 34, 20), m.alloy);
+    body.position.set(at.x - 20, at.y + 18, bigZ - 16);
+    body.rotation.z = turn;
+    drive.add(body);
   }
   const axle = new Mesh(new CylinderGeometry(13, 13, 132, 24), m.alloy);
   axle.rotation.x = Math.PI / 2;
@@ -155,9 +174,12 @@ export function buildDrivetrain(s: FrameSkeleton, crankMm: number, m: Materials)
   }
 
   // Rear derailleur: two pulleys in a cage, hung under the cassette.
-  const cogR = pitchRadius(CASSETTE[GEAR]);
-  const chainZ = sprocketZ(GEAR) - 0.9;
-  const guide = { x: rear.x + 10, y: rear.y - cogR - 32 };
+  const gear = chainSprocket(gearing.cassette);
+  const cogR = pitchRadius(gearing.cassette[gear]);
+  const chainZ = sprocketZ(gear, gearing.cassette.length) - 0.9;
+  // the cage hangs low enough to clear the largest sprocket
+  const largest = pitchRadius(gearing.cassette[gearing.cassette.length - 1]);
+  const guide = { x: rear.x + 10, y: rear.y - Math.max(cogR + 32, largest * 0.72 + 18) };
   const tension = { x: guide.x + 30, y: guide.y - 74 };
   for (const [p, teeth] of [
     [guide, 11],
@@ -201,7 +223,7 @@ export function buildDrivetrain(s: FrameSkeleton, crankMm: number, m: Materials)
 
   // Chain: big ring, tension pulley, guide pulley, sprocket, and back.
   const path = chainPath([
-    { x: 0, y: 0, r: pitchRadius(BIG), turn: -1, z: BIG_Z },
+    { x: 0, y: 0, r: pitchRadius(big), turn: -1, z: bigZ },
     { x: tension.x, y: tension.y, r: pitchRadius(12), turn: -1, z: chainZ },
     { x: guide.x, y: guide.y, r: pitchRadius(11), turn: 1, z: chainZ },
     { x: rear.x, y: rear.y, r: cogR, turn: -1, z: chainZ },

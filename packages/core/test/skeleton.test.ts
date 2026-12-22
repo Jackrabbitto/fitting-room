@@ -91,6 +91,23 @@ describe('the frame skeleton', () => {
     expect(taller.headTubeMm - s.headTubeMm).toBeCloseTo(30 / Math.sin(rad(71.5)), 9);
   });
 
+  it('takes a head tube length in place of a fork length, and works the fork out', () => {
+    const fromHeadTube = frameSkeleton({ ...frame, forkLengthMm: undefined, headTubeMm: s.headTubeMm });
+    expect(fromHeadTube.forkLengthMm).toBeCloseTo(370, 9);
+    expect(fromHeadTube.headBottom.x).toBeCloseTo(s.headBottom.x, 9);
+    expect(fromHeadTube.wheelbaseMm).toBeCloseTo(s.wheelbaseMm, 9);
+    // a longer head tube on the same stack leaves a shorter fork, and the wheelbase alone
+    const taller = frameSkeleton({ ...frame, forkLengthMm: undefined, headTubeMm: s.headTubeMm + 20 });
+    expect(taller.forkLengthMm).toBeLessThan(370);
+    expect(taller.wheelbaseMm).toBeCloseTo(s.wheelbaseMm, 9);
+  });
+
+  it('refuses a frame with neither', () => {
+    expect(() => frameSkeleton({ ...frame, forkLengthMm: undefined })).toThrow(
+      /fork length or its head tube/,
+    );
+  });
+
   it('runs the seat tube up at the seat angle', () => {
     expect(dist(s.seatTop, s.bb)).toBeCloseTo(450, 9);
     expect(Math.atan2(s.seatTop.y, -s.seatTop.x)).toBeCloseTo(rad(73.5), 9);

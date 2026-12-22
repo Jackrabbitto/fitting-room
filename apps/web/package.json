@@ -13,6 +13,7 @@
     "shots": "playwright test --grep @shots"
   },
   "dependencies": {
+    "@fitting-room/catalogue": "*",
     "@fitting-room/core": "*",
     "@fitting-room/sample-bike": "*",
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",

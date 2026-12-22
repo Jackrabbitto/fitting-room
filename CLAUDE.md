@@ -12,17 +12,32 @@ for it before planning work beyond what `docs/STATUS.md` lists.
 A mobile web app that shows a rider new parts on their bike, at true scale, before they buy.
 Since 22 December 2026 the centrepiece is a 3D showroom: an original bike model, built to scale
 from geometry numbers, lit like a car in a studio, with the controls in Bonk's design language.
-The photo ruler from the prototype is kept underneath, in `packages/core`.
+Real bikes are drawn as generic frames on their makers' published geometry, and named wheelsets
+and groupsets bring their makers' published numbers, from `packages/catalogue`. The photo ruler
+from the prototype is kept underneath, in `packages/core`.
 
 ## Hard rules
 
 1. **Geometry never comes from a generative model.** Parts are placed by `packages/core`'s
    skeleton from numbers in millimetres, and built in millimetres. Do not eyeball a position.
-2. **No brand without permission.** No maker's name, logo, product photo or recognisable shape in
-   the app, the code or the test data, unless the founder says so in writing for that brand. The
-   frames in `apps/web/src/showroom/spec.ts` are made-up sample geometries and say so.
-3. **Every number has a source.** A real bike or part joins the catalogue only with where each
-   number was read and when. Claimed and measured values are kept apart and labelled.
+2. **Brands.** The founder's direction, 22 December 2026: the product is about how real
+   products look on a rider's bike, so real designs are the aim: the makers' names, and their
+   decals, shapes and product photos wherever the app has the right to use them. Until an
+   image's source and the right to use it are settled with the founder, a named bike or part is
+   drawn in this app's own shapes and lettering on the maker's numbers, and the app says so.
+   Never draw a maker's logo or frame shape from memory: a likeness that is nearly right is the
+   worst of both. Makers' photos and logo files never go in a public repository. Names cleared by
+   the founder, by naming their products: Cervélo, Canyon, Specialized, ENVE, Zipp, Scope,
+   Shimano, Campagnolo, SRAM, and "a variety of brands" for wheels. The Sources sheet says the
+   app is not affiliated with any maker. The sample frame is a made-up geometry and says so.
+3. **Every number has a source.** A real bike or part joins `packages/catalogue` only as
+   `Sourced` values: the number, its unit, the address of the page it was read on, the day, whose
+   number it is (`claimed`, `measured`, `rider`, or `derived` when worked out from the maker's
+   other numbers) and how it was read. `how: 'extract'` means a search engine's extract of the
+   page, not the page: such a number is provisional and the app marks it so. Never fill a number
+   from memory. Where sources disagree, keep the maker's and say so in the entry's `note`. The
+   catalogue's check fails on a number with no source, no unit or a read date over twelve months
+   old, and on a geometry chart whose numbers do not give its own wheelbase.
 4. **Never say a part fits.** The app may say published numbers show a conflict, or show none.
    Cockpit numbers are labelled a preview, not a bike fit.
 5. **Privacy.** A rider's photo stays on the device until they press a button that sends it.
@@ -81,14 +96,21 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 
 ## Map
 
-- `apps/web/src/showroom/spec.ts`: what a bike is, as numbers; the sample frames; the options.
+- `packages/catalogue/src/{bikes,wheelsets,groupsets}.ts`: real bikes and parts, as sourced
+  numbers. `sourced.ts` is the rule every number follows. To add a bike, add its chart's rows and
+  the page they were read on; the check holds the chart against its own wheelbase.
+- `apps/web/src/showroom/spec.ts`: what a bike is, as numbers; the sample frames; the frames,
+  wheelsets and groupsets on offer; the options.
 - `apps/web/src/showroom/parts/`: one builder per part family, in millimetres about the bottom
-  bracket. `loft.ts` makes every tube.
+  bracket. `frame.ts` holds the three generic frame families and keeps each clear of its tyres.
+  `decal.ts` sets what is printed on a rim. `loft.ts` makes every tube.
 - `apps/web/src/showroom/bike.ts`: assembles the parts and rebuilds only what a change touches.
 - `apps/web/src/showroom/stage.ts`: renderer, floor, reflection, camera moves.
-- `apps/web/src/showroom/readouts.ts`: every number shown beside the bike.
+- `apps/web/src/showroom/readouts.ts`: every number and sentence shown beside the bike, and the
+  list behind the Sources sheet.
 - `apps/web/src/App.tsx`, `apps/web/src/ui/`: the tray, tabs, rulers and readouts.
 - `packages/core/src/skeleton.ts`: geometry chart in, points out.
 - `packages/core/src/{ruler,morph,find,rings,image}.ts`: the photo ruler, ported from the prototype.
 - `packages/core/test/`: unit checks, the wheel finder on generated photos, and the port checked
   against the prototype bit for bit.
+- `packages/catalogue/test/`: the data check.

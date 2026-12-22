@@ -19,6 +19,31 @@ const tab = (page: Page, name: string) =>
 const choice = (page: Page, group: string, name: string) =>
   page.getByRole('group', { name: group }).getByRole('button', { name, exact: true });
 const bike = (page: Page) => page.getByTestId('showroom');
+const TABS = ['Bike', 'Wheels', 'Gears', 'Cockpit', 'Saddle', 'Extras', 'Colour'];
+
+/**
+ * What in the open panel spills out of it or off the screen. A row that scrolls sideways may
+ * hold more than is in sight: its choices are held to the panel's top and bottom only.
+ */
+const spill = (page: Page) =>
+  page.locator('.panel').evaluate((el) => {
+    const edge = el.getBoundingClientRect();
+    return [...el.querySelectorAll('button, input, .ruler, p, .readout, .strip, .segmented')]
+      .filter((child) => {
+        const r = child.getBoundingClientRect();
+        if (r.width === 0) return false;
+        const scrolls = child.parentElement?.closest('.strip, .segmented') != null;
+        return (
+          r.top < edge.top - 1 ||
+          r.bottom > edge.bottom + 1 ||
+          (!scrolls && (r.left < -0.5 || r.right > innerWidth + 0.5))
+        );
+      })
+      .map(
+        (child) =>
+          `${child.tagName.toLowerCase()}.${child.className}: ${(child.textContent ?? '').slice(0, 40)}`,
+      );
+  });
 
 async function open(page: Page, size = PHONE, path = '/') {
   await page.setViewportSize(size);
@@ -59,7 +84,8 @@ test.describe('the showroom', () => {
     await expect(depth(page, 'front')).toHaveText('45');
     await expect(page.getByTestId('wheelbase')).toHaveText('981');
     await expect(tab(page, 'Wheels')).toHaveAttribute('aria-current', 'true');
-    await expect(bike(page)).toHaveAccessibleName(/frame size 54.*Rear rim 45 millimetres/);
+    await expect(bike(page)).toHaveAccessibleName(/Sample frame, size 54.*Rear rim 45 millimetres/);
+    await expect(page.getByTestId('bike-name')).toHaveText('Sample frame');
     await expect(page.getByRole('alert')).toHaveCount(0);
 
     // Something is drawn: a flat, empty canvas would compress to almost nothing.
@@ -76,27 +102,25 @@ test.describe('the showroom', () => {
       expect(doc.w).toBeLessThanOrEqual(size.width);
       expect(doc.h).toBeLessThanOrEqual(size.height);
 
-      for (const name of ['Bike', 'Wheels', 'Cockpit', 'Saddle', 'Extras', 'Colour']) {
+      for (const name of TABS) {
         await tab(page, name).click();
-        const panel = page.locator('.panel');
-        const box = (await panel.boundingBox())!;
-        // nothing in a panel spills out of it, or off the screen
-        const spill = await panel.evaluate((el) => {
-          const edge = el.getBoundingClientRect();
-          return [...el.querySelectorAll('button, input, .ruler, p, .readout')]
-            .map((child) => child.getBoundingClientRect())
-            .filter(
-              (r) =>
-                r.width > 0 &&
-                (r.top < edge.top - 1 ||
-                  r.bottom > edge.bottom + 1 ||
-                  r.left < -0.5 ||
-                  r.right > innerWidth + 0.5),
-            ).length;
-        });
-        expect(spill, `${name} panel`).toBe(0);
+        expect(await spill(page), `${name} panel`).toEqual([]);
+        const box = (await page.locator('.panel').boundingBox())!;
         expect(box.y + box.height).toBeLessThanOrEqual(size.height);
       }
+      // the tabs' names do not run into each other
+      const names = await page
+        .getByRole('navigation', { name: 'Part families' })
+        .getByRole('button')
+        .evaluateAll((tabs) =>
+          tabs.map((t) => {
+            const range = document.createRange();
+            range.selectNodeContents(t);
+            const r = range.getBoundingClientRect();
+            return [r.left, r.right];
+          }),
+        );
+      for (let i = 1; i < names.length; i++) expect(names[i][0] - names[i - 1][1]).toBeGreaterThanOrEqual(6);
       for (const control of [
         page.getByRole('button', { name: 'Use my bike' }),
         tab(page, 'Bike'),
@@ -335,11 +359,206 @@ test.describe('the showroom', () => {
     expect(Buffer.compare(rear, await picture(page))).not.toBe(0);
   });
 
+  test('stands a real bike on the floor, drawn from its maker’s chart', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Bike').click();
+    await expect(choice(page, 'Bike', 'Sample Aero frame')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Sources' })).toHaveCount(0);
+    const sample = await picture(page);
+
+    await choice(page, 'Bike', 'Cervélo S5').click();
+    await expect(page.getByTestId('bike-name')).toHaveText('Cervélo S5');
+    // the size that puts the bar nearest where the sample 54 had it
+    await expect(page.getByTestId('size')).toHaveText('54');
+    await expect(page.getByTestId('stack')).toHaveText('542');
+    await expect(page.getByTestId('reach')).toHaveText('384');
+    // the drawing's wheelbase, and the chart's own beside it
+    await expect(page.getByTestId('wheelbase')).toHaveText('975');
+    await expect(page.locator('.panel')).toContainText('chart 975');
+    await expect(page.getByTestId('frame-note')).toContainText('generic aero road frame');
+    await expect(page.getByTestId('frame-note')).toContainText('The shapes are not Cervélo’s');
+    await expect(page.getByRole('group', { name: 'Frame size' }).getByRole('button')).toHaveText([
+      '48',
+      '51',
+      '54',
+      '56',
+      '58',
+      '61',
+    ]);
+    expect(Buffer.compare(sample, await picture(page))).not.toBe(0);
+    await expect(bike(page)).toHaveAccessibleName(/Cervélo S5, size 54/);
+
+    // a bike its maker sells with a one-piece bar arrives with one
+    await tab(page, 'Cockpit').click();
+    await expect(choice(page, 'Cockpit type', 'One piece')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('offers a gravel bike wide tyres, and holds no road-race rule against it', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Bike').click();
+    await choice(page, 'Bike', 'Specialized S-Works Crux 5').click();
+    await expect(page.getByTestId('frame-note')).toContainText('generic gravel frame');
+    await expect(page.getByTestId('size')).toHaveText('52');
+    await tab(page, 'Wheels').click();
+    await expect(page.getByRole('group', { name: 'Tyre width' }).getByRole('button')).toHaveText([
+      '35',
+      '40',
+      '45',
+      '50',
+    ]);
+    await expect(choice(page, 'Tyre width', '45')).toHaveAttribute('aria-pressed', 'true');
+    await dragRuler(page, 'ruler-rear-rim-depth', 80, 20, 90);
+    await expect(depth(page, 'rear')).toHaveText('80');
+    await expect(page.getByText('Over UCI road limit')).toHaveCount(0);
+  });
+
+  test('fits a named wheelset, with its maker’s depths, widths and tyre sizes', async ({ page }) => {
+    await open(page);
+    await expect(choice(page, 'Wheelset', 'Plain rim Any depth')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('tyres')).toHaveCount(0); // nothing published to hold a tyre against
+    const plain = await picture(page);
+
+    await choice(page, 'Wheelset', 'ENVE SES 4.5 Pro').click();
+    await expect(depth(page, 'rear')).toHaveText('55');
+    await expect(depth(page, 'front')).toHaveText('49');
+    await expect(page.getByTestId('rim-facts')).toHaveText(/Rim 23\.5 inside 30\.8 outside · pair 1295 g/);
+    await expect(page.locator('.panel')).toContainText('claimed');
+    // a named rim's depth is its maker's: there is no ruler to drag
+    await expect(page.getByTestId('ruler-rear-rim-depth')).toHaveCount(0);
+    await expect(page.getByTestId('tyres')).toHaveText(
+      'Published tyre sizes show no conflict with a 28 mm tyre.',
+    );
+    expect(Buffer.compare(plain, await picture(page))).not.toBe(0);
+
+    // the published numbers can show a conflict
+    await choice(page, 'Tyre width', '25').click();
+    await expect(page.getByTestId('tyres')).toHaveText(
+      'ENVE’s narrowest tyre for this rim is 28 mm. A 25 is fitted.',
+    );
+    await expect(page.getByTestId('tyres')).toHaveClass(/flag/);
+
+    // back to a plain rim: the depths stay, and can be dialled again
+    await choice(page, 'Wheelset', 'Plain rim Any depth').click();
+    await expect(depth(page, 'rear')).toHaveText('55');
+    await expect(page.getByTestId('tyres')).toHaveCount(0);
+    await dragRuler(page, 'ruler-rear-rim-depth', 60, 20, 90);
+    await expect(depth(page, 'rear')).toHaveText('60');
+    await expect(depth(page, 'front')).toHaveText('54');
+  });
+
+  test('flags a tyre wider than the frame’s maker gives room for', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Bike').click();
+    await choice(page, 'Bike', 'Specialized S-Works Tarmac SL9').click();
+    await tab(page, 'Wheels').click();
+    await expect(page.getByTestId('tyres')).toHaveText(
+      'Published tyre sizes show no conflict with a 28 mm tyre.',
+    );
+    await choice(page, 'Tyre width', '35').click();
+    await expect(page.getByTestId('tyres')).toHaveText(
+      'Specialized’s widest tyre for this frame is 32 mm. A 35 is fitted.',
+    );
+    // a gravel rim on it, too: both makers' numbers are named
+    await choice(page, 'Wheelset', 'Zipp 303 XPLR SW').click();
+    await expect(page.getByTestId('tyres')).toHaveText(
+      'Zipp’s narrowest tyre for this rim is 40 mm, and Specialized’s widest tyre for this frame is 32 mm. A 35 is fitted.',
+    );
+    // and none of it says a part fits
+    await expect(page.locator('.app')).not.toContainText(/\bfits\b|will fit|compatible/i);
+  });
+
+  test('fits a groupset: its chainrings, its cassette, one ring or two', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Gears').click();
+    await expect(choice(page, 'Groupset', 'Plain Road 2×12')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('rings')).toHaveText('52/36');
+    await expect(page.getByTestId('cassette')).toHaveText('11–30');
+    await expect(page.getByTestId('gear-count')).toHaveText('2×12');
+    await expect(page.getByRole('group', { name: 'Chainrings' })).toHaveCount(0);
+    const plain = await picture(page);
+
+    await choice(page, 'Groupset', 'SRAM Red XPLR AXS').click();
+    await expect(page.getByTestId('rings')).toHaveText('42');
+    await expect(page.getByTestId('cassette')).toHaveText('10–46');
+    await expect(page.getByTestId('gear-count')).toHaveText('1×13');
+    await expect(page.getByTestId('gears-note')).toContainText('no front derailleur');
+    const single = await picture(page);
+    expect(Buffer.compare(plain, single)).not.toBe(0);
+    await choice(page, 'Chainrings', '46').click();
+    await expect(page.getByTestId('rings')).toHaveText('46');
+    expect(Buffer.compare(single, await picture(page))).not.toBe(0);
+
+    await choice(page, 'Groupset', 'Campagnolo Super Record 13').click();
+    await expect(page.getByTestId('gear-count')).toHaveText('2×13');
+    await expect(page.getByTestId('rings')).toHaveText('52/36');
+    await choice(page, 'Cassette', '11–36').click();
+    await expect(page.getByTestId('cassette')).toHaveText('11–36');
+    // seven pairs of rings do not fit the row: the last can still be reached
+    await choice(page, 'Chainrings', '45/29').click();
+    await expect(page.getByTestId('rings')).toHaveText('45/29');
+    await expect(choice(page, 'Chainrings', '45/29')).toBeInViewport();
+  });
+
+  test('says where every published number was read, and when', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Bike').click();
+    await choice(page, 'Bike', 'Canyon Aeroad CFR').click();
+    await tab(page, 'Wheels').click();
+    await choice(page, 'Wheelset', 'Zipp 303 S').click();
+    await page.getByRole('button', { name: 'Sources' }).click();
+
+    const sheet = page.getByRole('dialog', { name: 'Sources' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: 'Canyon Aeroad CFR, size S' })).toBeVisible();
+    await expect(sheet).toContainText('Stack 539 mm');
+    await expect(sheet).toContainText('Wheelbase 982 mm');
+    // a number the maker does not print is worked out, and says so
+    await expect(sheet).toContainText(/Fork offset [\d.]+ mm \(worked out\)/);
+    await expect(sheet.getByRole('heading', { name: 'Zipp 303 S' })).toBeVisible();
+    await expect(sheet).toContainText('Rim depth 45 mm');
+    await expect(sheet).toContainText('Read 22 Dec 2026 on');
+    await expect(sheet.getByRole('link', { name: 'canyon.com' }).first()).toHaveAttribute(
+      'href',
+      /^https:\/\/www\.canyon\.com\//,
+    );
+    for (const link of await sheet.getByRole('link').all()) {
+      await expect(link).toHaveAttribute('rel', /noreferrer/);
+      await expect(link).toHaveAttribute('target', '_blank');
+    }
+    await expect(sheet).toContainText('provisional');
+    await expect(sheet).toContainText('not affiliated');
+
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await page.getByRole('button', { name: 'Sources' }).click();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toBeHidden();
+  });
+
+  test('keeps the fullest panels inside the tray on the smallest phone', async ({ page }) => {
+    await open(page, PHONES[2]);
+    await tab(page, 'Bike').click();
+    await choice(page, 'Bike', 'Specialized S-Works Tarmac SL9').click();
+    expect(await spill(page), 'a real bike').toEqual([]);
+    await tab(page, 'Wheels').click();
+    await choice(page, 'Wheelset', 'Zipp 303 XPLR SW').click();
+    await choice(page, 'Tyre width', '35').click();
+    await expect(page.getByTestId('tyres')).toContainText('and Specialized’s widest');
+    expect(await spill(page), 'a wheelset with two conflicts').toEqual([]);
+    await tab(page, 'Gears').click();
+    await choice(page, 'Groupset', 'SRAM Red XPLR AXS').click();
+    expect(await spill(page), 'a groupset with a note').toEqual([]);
+    await choice(page, 'Groupset', 'Campagnolo Super Record 13').click();
+    expect(await spill(page), 'a groupset with seven ring pairs').toEqual([]);
+    const doc = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(doc).toBeLessThanOrEqual(PHONES[2].width);
+  });
+
   test('says when own-photo measuring is not built yet', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('status')).toBeHidden();
     await page.getByRole('button', { name: 'Use my bike' }).click();
-    await expect(page.getByRole('status')).toContainText('sample frame');
+    await expect(page.getByRole('status')).toContainText('pick a frame under Bike');
   });
 
   test('shows how long a frame takes when asked to', async ({ page }) => {
@@ -439,7 +658,17 @@ test.describe('screenshots @shots', () => {
       await choice(page, 'View', '3/4').click();
       await dragRuler(page, 'ruler-rear-rim-depth', 62, 20, 90);
       await page.waitForTimeout(600);
-      await page.screenshot({ path: `../../shots/${name}-front-62mm.png` });
+      await page.screenshot({ path: `../../shots/${name}-quarter-62mm.png` });
+
+      // a named build: a real frame, a named wheelset and a named groupset
+      await tab(page, 'Bike').click();
+      await choice(page, 'Bike', 'Cervélo S5').click();
+      await tab(page, 'Gears').click();
+      await choice(page, 'Groupset', 'Shimano Dura-Ace R9200').click();
+      await tab(page, 'Wheels').click();
+      await choice(page, 'Wheelset', 'ENVE SES 4.5 Pro').click();
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: `../../shots/${name}-named.png` });
     });
   }
 });

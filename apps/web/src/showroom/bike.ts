@@ -6,8 +6,21 @@ import { buildDrivetrain } from './parts/drivetrain.ts';
 import { buildExtras } from './parts/extras.ts';
 import { buildFrame } from './parts/frame.ts';
 import { buildSeat } from './parts/seat.ts';
+import { depthPrint, type RimPrint } from './parts/decal.ts';
 import { buildWheel } from './parts/wheel.ts';
-import { cockpitOf, sizeOf, tyreRadiusMm, type BikeSpec } from './spec.ts';
+import {
+  clearRadiusMm,
+  cockpitOf,
+  frameOf,
+  gearingOf,
+  rimWidthOf,
+  sizeOf,
+  spokesOf,
+  tyreRadiusMm,
+  wheelsetOf,
+  type BikeSpec,
+  type WheelName,
+} from './spec.ts';
 
 /*
  * The whole bike, kept in step with its spec. Parts are built in millimetres about the bottom
@@ -21,9 +34,14 @@ type Part = 'frame' | 'wheels' | 'cockpit' | 'seat' | 'drivetrain' | 'extras';
 
 /** Which parts of the bike each number of the spec shapes. */
 const SHAPES: Record<keyof BikeSpec, readonly Part[] | 'all' | 'material'> = {
+  bike: 'all',
   size: 'all',
   tyreWidthMm: 'all', // a taller tyre lifts the whole bike
+  wheelset: ['wheels'],
   rimDepthMm: ['wheels'],
+  groupset: ['drivetrain', 'wheels'], // the cassette rides on the rear wheel
+  chainrings: ['drivetrain'],
+  cassette: ['drivetrain', 'wheels'],
   spacersMm: ['cockpit'],
   stemLengthMm: ['cockpit'],
   stemAngleDeg: ['cockpit'],
@@ -47,6 +65,8 @@ export interface Landmarks {
   bar: Vector3;
   saddle: Vector3;
   triangle: Vector3;
+  /** Between the cranks and the cassette. */
+  drive: Vector3;
   /** The bike's length and height, tyre to tyre and floor to its highest point. */
   length: number;
   height: number;
@@ -104,7 +124,12 @@ export class Bike {
     this.materials.setSidewall(next.sidewall);
     if (!dirty.size) return false;
 
+    const frame = frameOf(next);
     const size = sizeOf(next);
+    const gearing = gearingOf(next);
+    const named = wheelsetOf(next);
+    const print = (wheel: WheelName): RimPrint =>
+      named ? { ...named.lettering, ticks: false } : depthPrint(next.rimDepthMm[wheel]);
     const s = frameSkeleton(size.geometry);
     this.skeleton = s;
     const cockpit = cockpitPosition(size.geometry, cockpitOf(next));
@@ -118,23 +143,30 @@ export class Bike {
       for (const g of Array.isArray(built) ? built : [built]) this.parts[part].add(g);
     };
 
-    rebuild('frame', () => buildFrame(s, m));
+    rebuild('frame', () => buildFrame(s, { family: frame.family, clearRadiusMm: clearRadiusMm(frame) }, m));
     rebuild('wheels', () => {
-      const rear = buildWheel(
-        { rear: true, rimDepthMm: next.rimDepthMm.rear, tyreWidthMm: next.tyreWidthMm },
-        m,
-      );
+      const wheel = (name: WheelName) =>
+        buildWheel(
+          {
+            rear: name === 'rear',
+            rimDepthMm: next.rimDepthMm[name],
+            rimWidth: rimWidthOf(next, name),
+            tyreWidthMm: next.tyreWidthMm,
+            print: print(name),
+            spokes: spokesOf(next, name),
+            cassette: gearing.cassette,
+          },
+          m,
+        );
+      const rear = wheel('rear');
       rear.position.set(s.rearAxle.x, s.rearAxle.y, 0);
-      const front = buildWheel(
-        { rear: false, rimDepthMm: next.rimDepthMm.front, tyreWidthMm: next.tyreWidthMm },
-        m,
-      );
+      const front = wheel('front');
       front.position.set(s.frontAxle.x, s.frontAxle.y, 0);
       return [rear, front];
     });
     rebuild('cockpit', () => buildCockpit(s, cockpit, next, m));
-    rebuild('seat', () => buildSeat(s, saddle, m));
-    rebuild('drivetrain', () => buildDrivetrain(s, size.crankMm, m));
+    rebuild('seat', () => buildSeat(s, saddle, frame.family, m));
+    rebuild('drivetrain', () => buildDrivetrain(s, size.crankMm, gearing, m));
     rebuild('extras', () => buildExtras(s, next, m));
 
     // Stand it on the floor, wheels' midpoint over the origin.
@@ -150,6 +182,7 @@ export class Bike {
       bar: world(cockpit.barClamp.x + 30, cockpit.barClamp.y - 70),
       saddle: world(saddle.x, saddle.y - 60),
       triangle: world(s.headTop.x * 0.42, s.headTop.y * 0.5),
+      drive: world(s.rearAxle.x * 0.5, s.rearAxle.y * 0.5 + 30),
       length: (s.wheelbaseMm + 2 * axleHeight) / 1000,
       height: top / 1000,
     };
