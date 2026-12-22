@@ -1,0 +1,160 @@
+import { Group, type BufferGeometry, type Mesh, Vector3 } from 'three';
+import { cockpitPosition, frameSkeleton, saddleTop, type FrameSkeleton } from '@fitting-room/core';
+import type { Materials } from './materials.ts';
+import { buildCockpit } from './parts/cockpit.ts';
+import { buildDrivetrain } from './parts/drivetrain.ts';
+import { buildExtras } from './parts/extras.ts';
+import { buildFrame } from './parts/frame.ts';
+import { buildSeat } from './parts/seat.ts';
+import { buildWheel } from './parts/wheel.ts';
+import { cockpitOf, sizeOf, tyreRadiusMm, type BikeSpec } from './spec.ts';
+
+/*
+ * The whole bike, kept in step with its spec. Parts are built in millimetres about the bottom
+ * bracket, then the bike is stood on the floor in metres, its wheels' midpoint over the origin.
+ *
+ * Only the parts a change touches are rebuilt, so dragging a rim deeper costs two rims, not a
+ * bicycle.
+ */
+
+type Part = 'frame' | 'wheels' | 'cockpit' | 'seat' | 'drivetrain' | 'extras';
+
+/** Which parts of the bike each number of the spec shapes. */
+const SHAPES: Record<keyof BikeSpec, readonly Part[] | 'all' | 'material'> = {
+  size: 'all',
+  tyreWidthMm: 'all', // a taller tyre lifts the whole bike
+  rimDepthMm: ['wheels'],
+  spacersMm: ['cockpit'],
+  stemLengthMm: ['cockpit'],
+  stemAngleDeg: ['cockpit'],
+  saddleHeightMm: ['seat'],
+  cages: ['extras'],
+  bottleMl: ['extras'],
+  sidewall: 'material',
+  saddle: 'material',
+  finish: 'material',
+  tape: 'material',
+};
+
+const ALL: readonly Part[] = ['frame', 'wheels', 'cockpit', 'seat', 'drivetrain', 'extras'];
+
+/** Places worth looking at, in the showroom's metres. */
+export interface Landmarks {
+  /** Middle of the bike, at about hub height and a half. */
+  centre: Vector3;
+  bar: Vector3;
+  saddle: Vector3;
+  triangle: Vector3;
+  /** The bike's length and height, tyre to tyre and floor to its highest point. */
+  length: number;
+  height: number;
+}
+
+function disposeGroup(group: Group) {
+  group.traverse((o) => {
+    const geometry = (o as Mesh).geometry as BufferGeometry | undefined;
+    geometry?.dispose();
+  });
+  group.clear();
+}
+
+export class Bike {
+  /** The bike, standing on the floor, in metres. */
+  readonly group = new Group();
+  landmarks!: Landmarks;
+  skeleton!: FrameSkeleton;
+
+  private readonly parts: Record<Part, Group> = {
+    frame: new Group(),
+    wheels: new Group(),
+    cockpit: new Group(),
+    seat: new Group(),
+    drivetrain: new Group(),
+    extras: new Group(),
+  };
+  private spec: BikeSpec | null = null;
+  private readonly materials: Materials;
+
+  constructor(materials: Materials) {
+    this.materials = materials;
+    this.group.scale.setScalar(0.001);
+    for (const part of ALL) {
+      this.parts[part].name = part;
+      this.group.add(this.parts[part]);
+    }
+  }
+
+  /** Brings the bike in line with a spec. Returns whether any shape changed. */
+  update(next: BikeSpec): boolean {
+    const dirty = new Set<Part>();
+    const before = this.spec;
+    for (const key of Object.keys(SHAPES) as (keyof BikeSpec)[]) {
+      const same = before && JSON.stringify(before[key]) === JSON.stringify(next[key]);
+      if (same) continue;
+      const shapes = SHAPES[key];
+      if (shapes === 'all') ALL.forEach((p) => dirty.add(p));
+      else if (shapes !== 'material') shapes.forEach((p) => dirty.add(p));
+    }
+    this.spec = structuredClone(next);
+    this.materials.setFinish(next.finish);
+    this.materials.setTape(next.tape);
+    this.materials.setSaddle(next.saddle);
+    this.materials.setSidewall(next.sidewall);
+    if (!dirty.size) return false;
+
+    const size = sizeOf(next);
+    const s = frameSkeleton(size.geometry);
+    this.skeleton = s;
+    const cockpit = cockpitPosition(size.geometry, cockpitOf(next));
+    const saddle = saddleTop(size.geometry, next.saddleHeightMm);
+    const m = this.materials;
+
+    const rebuild = (part: Part, build: () => Group | Group[]) => {
+      if (!dirty.has(part)) return;
+      disposeGroup(this.parts[part]);
+      const built = build();
+      for (const g of Array.isArray(built) ? built : [built]) this.parts[part].add(g);
+    };
+
+    rebuild('frame', () => buildFrame(s, m));
+    rebuild('wheels', () => {
+      const rear = buildWheel(
+        { rear: true, rimDepthMm: next.rimDepthMm.rear, tyreWidthMm: next.tyreWidthMm },
+        m,
+      );
+      rear.position.set(s.rearAxle.x, s.rearAxle.y, 0);
+      const front = buildWheel(
+        { rear: false, rimDepthMm: next.rimDepthMm.front, tyreWidthMm: next.tyreWidthMm },
+        m,
+      );
+      front.position.set(s.frontAxle.x, s.frontAxle.y, 0);
+      return [rear, front];
+    });
+    rebuild('cockpit', () => buildCockpit(s, cockpit, next, size.barWidthMm, m));
+    rebuild('seat', () => buildSeat(s, saddle, m));
+    rebuild('drivetrain', () => buildDrivetrain(s, size.crankMm, m));
+    rebuild('extras', () => buildExtras(s, next, m));
+
+    // Stand it on the floor, wheels' midpoint over the origin.
+    const axleHeight = tyreRadiusMm(next.tyreWidthMm);
+    const midX = (s.rearAxle.x + s.frontAxle.x) / 2;
+    const lift = axleHeight - s.rearAxle.y;
+    this.group.position.set(-midX / 1000, lift / 1000, 0);
+
+    const world = (x: number, y: number) => new Vector3((x - midX) / 1000, (y + lift) / 1000, 0);
+    const top = Math.max(saddle.y + 10, cockpit.barClamp.y + 70) + lift;
+    this.landmarks = {
+      centre: new Vector3(0, top / 2000, 0),
+      bar: world(cockpit.barClamp.x + 30, cockpit.barClamp.y - 70),
+      saddle: world(saddle.x, saddle.y - 60),
+      triangle: world(s.headTop.x * 0.42, s.headTop.y * 0.5),
+      length: (s.wheelbaseMm + 2 * axleHeight) / 1000,
+      height: top / 1000,
+    };
+    return true;
+  }
+
+  dispose() {
+    for (const part of ALL) disposeGroup(this.parts[part]);
+  }
+}

@@ -1,0 +1,634 @@
+/*
+ * The showroom's look, in Bonk's language: a dark world with a breath of green, a mechanical
+ * monospace for every label and number, a plain sans for sentences, glass for the controls that
+ * float over the bike, hairlines, and one accent: the Studio's green.
+ *
+ * Type sits on Departure Mono's 11 px grid (11, 13.75, 16.5, 22, 44), so the pixels stay crisp.
+ */
+:root {
+  --sky: #060907;
+  --ink: #f1ede4;
+  --ink-muted: #a8a399;
+  --ink-faint: rgb(241 237 228 / 0.16);
+  --green: #46e463;
+  --flag: #ee8bff; /* the logo's pink, lightened to read on the dark */
+  --glass-fill: rgb(14 18 15 / 0.56);
+  --glass-rim: rgb(255 255 255 / 0.12);
+  --glass-sheen: rgb(255 255 255 / 0.14);
+  --glass-drop: rgb(0 0 0 / 0.4);
+  --font-ui: 'Departure Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-body: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --gutter: 14px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--sky);
+  color: var(--ink);
+  font: 400 15px/1.4 var(--font-body);
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+[hidden] {
+  display: none !important;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The world: a pool of light behind the bike, a faint green glow from the top, a little grain. */
+.app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 38% at 50% 0%, rgb(70 228 99 / 0.07), transparent 70%),
+    radial-gradient(ellipse 88% 62% at 50% 40%, #2b342e 0%, #161c18 42%, var(--sky) 86%);
+}
+.app::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.showroom {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.showroom:active {
+  cursor: grabbing;
+}
+
+/* Glass: the page behind, blurred and deepened, with a lit hairline edge. */
+.tray,
+.pill,
+.notice,
+.segmented {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+}
+
+/* Header */
+.top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) var(--gutter) 8px;
+  pointer-events: none;
+}
+.top > * {
+  pointer-events: auto;
+}
+.mark {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.mark h1 {
+  margin: 0;
+  font: 400 16.5px/1 var(--font-ui);
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.mark span {
+  font: 400 11px/1 var(--font-ui);
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pill {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-rim);
+  box-shadow:
+    inset 0 1px 0 var(--glass-sheen),
+    0 8px 20px -10px var(--glass-drop);
+  font: 400 12.375px/1 var(--font-ui);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.pill.small {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+.pill[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--sky);
+}
+.pill:active {
+  transform: scale(0.97);
+}
+
+/* What the bike is, top left; where it is seen from, top right. */
+.hud {
+  position: absolute;
+  left: var(--gutter);
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+.hud > * {
+  pointer-events: auto;
+}
+.hud-note {
+  margin: 0;
+  font: 400 11px/1.3 var(--font-ui);
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+.hud-note b {
+  font-weight: 400;
+  color: var(--ink);
+}
+.views {
+  position: absolute;
+  right: var(--gutter);
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  display: flex;
+  gap: 6px;
+}
+
+/* The tray: parts under the thumb. */
+.tray {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--glass-rim);
+  box-shadow:
+    inset 0 1px 0 var(--glass-sheen),
+    0 -18px 40px -24px var(--glass-drop);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  height: 190px; /* the same for every tab, so the bike does not shift as tabs change */
+  padding: 12px var(--gutter) 8px;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-top: 1px solid var(--ink-faint);
+}
+.tab {
+  position: relative;
+  min-height: 48px;
+  font: 400 12.375px/1 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  transition: color var(--dur) var(--ease);
+}
+.tab[aria-current='true'] {
+  color: var(--ink);
+}
+.tab[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset: -1px 14% auto 14%;
+  height: 2px;
+  background: var(--green);
+}
+
+/* Measurements: a small label over tall numerals, in the chrome of Bonk's digits. */
+.readouts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+.readouts:has(.check) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-auto-flow: row;
+}
+.readout {
+  display: block;
+  text-align: left;
+  min-width: 0;
+  padding: 0 0 5px;
+  border-bottom: 1px solid var(--ink-faint);
+  transition: border-color var(--dur) var(--ease);
+}
+button.readout[aria-pressed='true'] {
+  border-bottom-color: var(--green);
+  box-shadow: 0 1px 0 var(--green);
+}
+.readout-label {
+  display: block;
+  font: 400 11px/1 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+button.readout[aria-pressed='true'] .readout-label {
+  color: var(--ink);
+}
+.readout-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+}
+.readout-value b {
+  font: 400 44px/0.82 var(--font-ui);
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #ffffff 8%, #d3d7de 42%, #8b9099 52%, #e8eaee 78%, #b9bdc5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.readout-value i {
+  font: normal 400 11px/1 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.readout-note {
+  display: block;
+  margin-top: 5px;
+  min-height: 11px;
+  font: 400 11px/1 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.readout-note em {
+  font-style: normal;
+  color: var(--flag);
+}
+.moves {
+  display: block;
+  margin-top: 4px;
+  font: 400 11px/1.55 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.moves b {
+  display: inline-block;
+  min-width: 3ch;
+  font: 400 16.5px/1 var(--font-ui);
+  color: var(--ink);
+}
+.check {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 9px;
+  font: 400 11px/1 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.check input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+/* The ruler: the slider. */
+.ruler {
+  position: relative;
+  height: 46px;
+  flex: none;
+  border-top: 1px solid var(--ink-faint);
+  touch-action: none;
+  cursor: ew-resize;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ruler svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.ruler line {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+  opacity: 0.55;
+}
+.ruler line.major {
+  opacity: 1;
+}
+.ruler text {
+  fill: var(--ink-muted);
+  font: 400 11px/1 var(--font-ui);
+  text-anchor: middle;
+}
+.ruler line.limit {
+  stroke: var(--flag);
+  stroke-dasharray: 2 3;
+  opacity: 1;
+}
+.ruler text.limit {
+  fill: var(--flag);
+  text-anchor: start;
+}
+.ruler-cursor {
+  position: absolute;
+  top: -1px;
+  bottom: 12px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--green);
+  box-shadow: 0 0 10px rgb(70 228 99 / 0.7);
+  pointer-events: none;
+}
+.ruler-cursor::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  bottom: -6px;
+  border: 5px solid transparent;
+  border-top-color: var(--green);
+}
+.ruler input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.ruler:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+/* A label and its choices on one line. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.row-label {
+  flex: none;
+  width: 44px;
+  font: 400 11px/1 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.segmented {
+  display: inline-flex;
+  min-width: 0;
+  border: 1px solid var(--glass-rim);
+  border-radius: 999px;
+  padding: 2px;
+}
+.segmented button {
+  min-width: 34px;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font: 400 11px/1 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--sky);
+}
+.panel .segmented {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.swatches {
+  display: flex;
+  gap: 8px;
+}
+.swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  transition: border-color var(--dur) var(--ease);
+}
+.swatch span {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 -3px 5px rgb(0 0 0 / 0.3),
+    0 0 0 1px rgb(255 255 255 / 0.14);
+}
+.swatch span[data-finish='chrome'] {
+  background: linear-gradient(
+    160deg,
+    #ffffff 0%,
+    #c3c8d2 34%,
+    #50545c 50%,
+    #dfe2e7 68%,
+    #8a8f98 100%
+  ) !important;
+}
+.swatch[aria-pressed='true'] {
+  border-color: var(--green);
+}
+.aside {
+  font: 400 11px/1.3 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.report {
+  margin: 0;
+  font: 400 11px/1.45 var(--font-ui);
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.report.flag {
+  color: var(--flag);
+}
+.fine {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+/* A short message that answers a tap, then leaves. */
+.notice {
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  top: calc(max(10px, env(safe-area-inset-top)) + 112px);
+  margin: 0 auto;
+  max-width: 460px;
+  padding: 12px 16px;
+  border: 1px solid var(--glass-rim);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 1px 0 var(--glass-sheen),
+    0 14px 30px -14px var(--glass-drop);
+  font-size: 14px;
+  z-index: 5;
+}
+.failed {
+  position: absolute;
+  inset: 40% var(--gutter) auto;
+  margin: 0 auto;
+  max-width: 420px;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+/* Wide screens: the tray stands beside the bike. */
+@media (min-width: 900px) and (min-height: 560px) {
+  :root {
+    --gutter: 28px;
+  }
+  .tray {
+    inset: 50% var(--gutter) auto auto;
+    transform: translateY(-50%);
+    width: 400px;
+    flex-direction: column-reverse;
+    border: 1px solid var(--glass-rim);
+    border-radius: 4px;
+    box-shadow:
+      inset 0 1px 0 var(--glass-sheen),
+      0 30px 60px -30px var(--glass-drop);
+    padding-bottom: 0;
+  }
+  .tabs {
+    border-top: 0;
+    border-bottom: 1px solid var(--ink-faint);
+  }
+  .tab[aria-current='true']::before {
+    inset: auto 14% -1px 14%;
+  }
+  .panel {
+    height: 232px;
+    gap: 14px;
+    padding: 20px 20px 18px;
+  }
+  .top {
+    padding-top: 18px;
+  }
+  .hud {
+    top: 86px;
+  }
+  .views {
+    right: auto;
+    left: var(--gutter);
+    top: auto;
+    bottom: 28px;
+  }
+  .notice {
+    left: var(--gutter);
+    right: auto;
+    top: auto;
+    bottom: 84px;
+    margin: 0;
+  }
+  .mark h1 {
+    font-size: 22px;
+  }
+}
+
+/* A phone lying down: the tray beside the bike too, slimmer. */
+@media (orientation: landscape) and (max-height: 559px) and (min-width: 640px) {
+  .tray {
+    inset: 0 0 0 auto;
+    width: min(46vw, 380px);
+    justify-content: center;
+    border-top: 0;
+    border-left: 1px solid var(--glass-rim);
+    padding-right: env(safe-area-inset-right);
+  }
+  .panel {
+    height: auto;
+    min-height: 176px;
+  }
+  .views {
+    right: auto;
+    left: var(--gutter);
+    top: auto;
+    bottom: 12px;
+  }
+  .hud-note {
+    display: none;
+  }
+  .notice {
+    right: calc(min(46vw, 380px) + var(--gutter));
+    top: 62px;
+  }
+}
