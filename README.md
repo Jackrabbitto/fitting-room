@@ -36,6 +36,7 @@ npm run prototype  # the original browser prototype
 | `apps/web`             | The app: React, Vite and three.js. `src/showroom` builds and lights the bike; `src/ui` and `src/App.tsx` are the controls.                               |
 | `packages/core`        | Plain TypeScript, no page code. The photo ruler and rim-depth morph ported from the prototype, and the skeleton that turns a geometry chart into points. |
 | `packages/catalogue`   | Real bikes, wheelsets and groupsets as numbers. Every number carries the page it was read on, the day, and whose number it is.                           |
+| `tools/photos`         | Fetches makers' product photos and cuts them into layers for the photo view. The photos are the makers' property and are never committed.                |
 | `packages/sample-bike` | The prototype's flat sample bike, kept to generate test photos for the ruler.                                                                            |
 | `prototype`            | The original browser prototype, unchanged. The core is checked against it.                                                                               |
 | `docs/STATUS.md`       | Where the build stands, what is known not to work yet, and what is waiting on the founder.                                                               |

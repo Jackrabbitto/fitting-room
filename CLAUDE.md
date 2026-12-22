@@ -20,16 +20,18 @@ from the prototype is kept underneath, in `packages/core`.
 
 1. **Geometry never comes from a generative model.** Parts are placed by `packages/core`'s
    skeleton from numbers in millimetres, and built in millimetres. Do not eyeball a position.
-2. **Brands.** The founder's direction, 22 December 2026: the product is about how real
-   products look on a rider's bike, so real designs are the aim: the makers' names, and their
-   decals, shapes and product photos wherever the app has the right to use them. Until an
-   image's source and the right to use it are settled with the founder, a named bike or part is
-   drawn in this app's own shapes and lettering on the maker's numbers, and the app says so.
-   Never draw a maker's logo or frame shape from memory: a likeness that is nearly right is the
-   worst of both. Makers' photos and logo files never go in a public repository. Names cleared by
-   the founder, by naming their products: Cervélo, Canyon, Specialized, ENVE, Zipp, Scope,
-   Shimano, Campagnolo, SRAM, and "a variety of brands" for wheels. The Sources sheet says the
-   app is not affiliated with any maker. The sample frame is a made-up geometry and says so.
+2. **Brands and makers' photos.** The founder's direction, 22 December 2026: the product is
+   about how real products look on a rider's bike, so real looks are the aim. The founder has
+   approved fetching makers' own product photos for the private preview, and riders bringing
+   their own photos. Makers' photos and logos are the makers' property: they are fetched by
+   `tools/photos` into `.cache/` and `apps/web/public/real/`, both ignored by git, and never
+   committed, never deployed to a public site, and shown only in the founder's private preview.
+   A public launch needs each maker's permission, or a dealer or affiliate agreement covering
+   its images: ask the founder before any such step. Never draw a maker's logo or frame shape
+   from memory. Where there is no photo, a named bike or part is drawn in this app's own shapes
+   and lettering on the maker's numbers, and the app says so. Names cleared by the founder:
+   Cervélo, Canyon, Specialized, ENVE, Zipp, Scope, Shimano, Campagnolo, SRAM, and "a variety of
+   brands" for wheels. The Sources sheet says the app is not affiliated with any maker.
 3. **Every number has a source.** A real bike or part joins `packages/catalogue` only as
    `Sourced` values: the number, its unit, the address of the page it was read on, the day, whose
    number it is (`claimed`, `measured`, `rider`, or `derived` when worked out from the maker's
@@ -109,6 +111,12 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 - `apps/web/src/showroom/readouts.ts`: every number and sentence shown beside the bike, and the
   list behind the Sources sheet.
 - `apps/web/src/App.tsx`, `apps/web/src/ui/`: the tray, tabs, rulers and readouts.
+- `apps/web/src/photo/`, `apps/web/src/ui/PhotoStage.tsx`: the photo view. A maker's photo of a
+  bike, cut into layers, with another maker's wheel photos laid in behind the frame at true scale.
+- `tools/photos/`: fetches the makers' photos listed in `sources.json` and cuts them
+  (`layers.py`, `build.py`; Python with OpenCV). It needs the makers' sites reachable. Look at the
+  sheets it writes to `.cache/photos/sheets` before showing anything. The checks drive the photo
+  view with stand-in drawings (`apps/web/e2e/photos.ts`), never with makers' photos.
 - `packages/core/src/skeleton.ts`: geometry chart in, points out.
 - `packages/core/src/{ruler,morph,find,rings,image}.ts`: the photo ruler, ported from the prototype.
 - `packages/core/test/`: unit checks, the wheel finder on generated photos, and the port checked

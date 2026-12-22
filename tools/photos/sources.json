@@ -1,0 +1,76 @@
+{
+  "note": "Where each maker's photo was found, and the day. The photos themselves are the makers' property: they are fetched into a cache, cut into layers for the private preview, and never committed.",
+  "readOn": "2026-12-22",
+  "bikes": [
+    {
+      "id": "cervelo-s5",
+      "maker": "Cervélo",
+      "shows": "S5 with Dura-Ace Di2, as Cervélo shot it",
+      "page": "https://www.cervelo.com/products/s5-frameset-2027",
+      "image": "https://www.cervelo.com/cdn/shop/files/0M0S5GDI1C_PROFILE-WEB-RESIZED_3e1a1f26-7fc4-4971-8820-fad817ce34b3.png",
+      "stockTyreMm": 29,
+      "sizes": { "48": 973, "51": 974, "54": 975, "56": 982, "58": 999, "61": 1013 }
+    },
+    {
+      "id": "canyon-aeroad-cfr",
+      "maker": "Canyon",
+      "shows": "Aeroad CFR AXS, as Canyon shot it",
+      "page": "https://www.canyon.com/en-us/road-bikes/aero-bikes/aeroad/cfr/aeroad-cfr-axs/4478.html",
+      "image": "https://dma.canyon.com/image/upload/f_png/v1780639888/2027_FULL_aeroad_cfr-axs_4478_R136_P01_d8ishu",
+      "stockTyreMm": 27,
+      "sizes": { "2XS": 975, "XS": 979, "S": 982, "M": 988, "L": 1003, "XL": 1029, "2XL": 1042 },
+      "size": "M",
+      "sizeNote": "Taken to be size M: the photo alone reads between S and M, and M gives the rim its maker's 55 mm."
+    },
+    {
+      "id": "canyon-grail-cfr",
+      "maker": "Canyon",
+      "shows": "Grail CFR AXS, as Canyon shot it",
+      "page": "https://www.canyon.com/en-us/gravel-bikes/race/grail/cfr/grail-cfr-axs/4510.html",
+      "image": "https://dma.canyon.com/image/upload/f_png/v1787294725/2027_FULL_grail_cfr-axs_4510_R141_P01_wprtgn",
+      "stockTyreMm": 45,
+      "sizes": { "2XS": 1034, "XS": 1037, "S": 1039, "M": 1062, "L": 1085, "XL": 1097, "2XL": 1123 }
+    }
+  ],
+  "wheels": [
+    {
+      "id": "enve-ses-4-5-pro",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/ses-4-5-pro",
+      "front": "https://enve.com/cdn/shop/files/ENVE-SES_Pro_45_Tadej_front_side_0afd1202-a278-4366-9af4-6b102b63928d.jpg",
+      "rear": "https://enve.com/cdn/shop/files/ENVE-SES_Pro_45_Tadej_rear_side_20c53404-0ecd-4d23-a792-7c1a9da83a7c.jpg"
+    },
+    {
+      "id": "enve-ses-6-7-pro",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/ses-6-7-pro",
+      "front": "https://enve.com/cdn/shop/files/ENVE_SES6.7PRO_Silver_Side_Front.jpg",
+      "rear": "https://enve.com/cdn/shop/files/ENVE_SES6.7PRO_Silver_Side_Rear_c0549663-8955-46fa-a1ef-0978ae503d1b.jpg"
+    },
+    {
+      "id": "enve-g-ses-6-7-pro",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/g-ses-6-7-pro",
+      "front": "https://enve.com/cdn/shop/files/ENVE_SES-6.7_Pro_Front_Silver_Stem_Up_Side-View_97230894-fb6a-4a4f-ad4e-da18cccbcb34.jpg",
+      "rear": "https://enve.com/cdn/shop/files/ENVE_SES-6.7_Pro_Rear_Silver_Stem_Up_Side-View_a3b14400-4598-49b3-9628-656bf0bfe663.jpg"
+    },
+    {
+      "id": "scope-artech-4",
+      "maker": "Scope",
+      "page": "https://www.scopecycling.com/product/artech-4/",
+      "both": "https://www.scopecycling.com/wp-content/uploads/2024/03/Scope_Artech_4_side.jpg"
+    },
+    {
+      "id": "scope-artech-6",
+      "maker": "Scope",
+      "page": "https://www.scopecycling.com/product/artech-6/",
+      "both": "https://www.scopecycling.com/wp-content/uploads/2024/03/Scope_Artech_6_side.jpg"
+    },
+    {
+      "id": "zipp-303-xplr-sw",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-303-xpsw-a1",
+      "both": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-303-xplr-sw-a1/productassets_wh-303-xpsw-a1_fg/wh-303-xpsw-dbcl-700r-xdr-12x142-std-a1-c-side-s.png"
+    }
+  ]
+}

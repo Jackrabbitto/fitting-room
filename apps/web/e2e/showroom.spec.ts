@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { photos } from './photos.ts';
 
 /*
  * The showroom, driven in Chrome: it opens at phone size with every control in reach, each
@@ -45,9 +46,12 @@ const spill = (page: Page) =>
       );
   });
 
-async function open(page: Page, size = PHONE, path = '/') {
+async function open(page: Page, size = PHONE, path = '/', withPhotos = false) {
+  // Makers' photos are not in the repository. Every check runs without them unless it asks for
+  // the stand-in drawings, so a machine that happens to hold real photos gives the same answers.
+  await photos(page, withPhotos);
   await page.setViewportSize(size);
-  await page.goto(path);
+  await page.goto(withPhotos ? `${path}${path.includes('?') ? '&' : '?'}photos` : path);
   await expect(depth(page, 'rear')).toHaveText('45');
   await expect(bike(page)).toBeVisible();
   await page.waitForTimeout(500); // the first frames
@@ -552,6 +556,96 @@ test.describe('the showroom', () => {
     expect(await spill(page), 'a groupset with seven ring pairs').toEqual([]);
     const doc = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(doc).toBeLessThanOrEqual(PHONES[2].width);
+  });
+
+  test('shows a maker’s photo of a bike, with another maker’s wheels put in', async ({ page }) => {
+    await open(page, PHONE, '/', true);
+    await tab(page, 'Bike').click();
+    await expect(choice(page, 'View', 'Photo')).toHaveCount(0); // the sample frame has no photo
+    await choice(page, 'Bike', 'Cervélo S5').click();
+
+    // the bike is shown as shot: the photo view, in the size that was photographed
+    await expect(choice(page, 'View', 'Photo')).toHaveAttribute('aria-pressed', 'true');
+    const photo = page.getByTestId('photo');
+    await expect(photo).toBeVisible();
+    await expect(photo).toHaveAttribute('data-drawn', 'frame.png|stock');
+    await expect(photo).toHaveAccessibleName(/Cervélo’s photo of the S5, as shot/);
+    await expect(bike(page)).toBeHidden();
+    await expect(page.getByTestId('size')).toHaveText('56');
+    await expect(page.getByTestId('credit')).toHaveText('Photo Cervélo · private preview');
+    const asShot = await photo.screenshot();
+
+    // another maker's wheels, put in behind the frame
+    await tab(page, 'Wheels').click();
+    await expect(depth(page, 'rear')).toHaveText('56'); // read off the photo
+    await choice(page, 'Wheelset', 'ENVE SES 4.5 Pro').click();
+    await expect(photo).toHaveAttribute('data-drawn', 'frame.png|wheel.png');
+    await expect(page.getByTestId('credit')).toHaveText('Photo Cervélo · wheels ENVE · private preview');
+    await expect(depth(page, 'rear')).toHaveText('55');
+    await expect(page.getByTestId('photo-note')).toContainText('Only the rims and spokes change');
+    const swapped = await photo.screenshot();
+    expect(Buffer.compare(asShot, swapped)).not.toBe(0);
+
+    // The red rim is in, and the blue frame still crosses in front of it: both colours are there,
+    // and the red was not there before.
+    const colours = (shot: Buffer) =>
+      page.evaluate(async (b64) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext('2d')!;
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let red = 0;
+        let blue = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i] > 170 && d[i + 1] < 70 && d[i + 2] < 70) red++;
+          if (d[i + 2] > 170 && d[i] < 60 && d[i + 1] < 110) blue++;
+        }
+        return { red, blue };
+      }, shot.toString('base64'));
+    const before = await colours(asShot);
+    const after = await colours(swapped);
+    expect(before.red).toBe(0);
+    expect(after.red).toBeGreaterThan(500);
+    expect(after.blue).toBeGreaterThan(500);
+    // the frame is whole: no less blue than before the wheels went in behind it
+    expect(after.blue).toBeGreaterThanOrEqual(before.blue * 0.98);
+
+    // sources name the photos and where they were found
+    await page.getByRole('button', { name: 'Sources' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Sources' });
+    await expect(sheet.getByRole('heading', { name: 'Photos' })).toBeVisible();
+    await expect(sheet).toContainText('shown in this private preview only');
+    await page.keyboard.press('Escape');
+
+    // wheels with no photo are drawn in 3D, and the page says so
+    await choice(page, 'Wheelset', 'Zipp 303 S').click();
+    await expect(photo).toHaveCount(0);
+    await expect(bike(page)).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('No photo of these wheels yet');
+    await choice(page, 'Wheelset', 'Plain rim Any depth').click();
+    await expect(photo).toHaveAttribute('data-drawn', 'frame.png|stock');
+
+    // another size than the one photographed is drawn in 3D too
+    await tab(page, 'Bike').click();
+    await choice(page, 'Frame size', '51').click();
+    await expect(photo).toHaveCount(0);
+    await expect(page.getByRole('status')).toContainText('The photo shows size 56');
+    await choice(page, 'View', 'Photo').click();
+    await expect(photo).toBeVisible();
+  });
+
+  test('has no photo view where the build carries no photos', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Bike').click();
+    await choice(page, 'Bike', 'Cervélo S5').click();
+    await expect(choice(page, 'View', 'Photo')).toHaveCount(0);
+    await expect(page.getByTestId('photo')).toHaveCount(0);
+    await expect(bike(page)).toBeVisible();
   });
 
   test('says when own-photo measuring is not built yet', async ({ page }) => {

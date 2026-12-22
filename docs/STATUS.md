@@ -18,9 +18,10 @@ licensed 3D models are not to be had, and asked how "use my bike" should work: s
 
 Then, seeing that named bikes and wheels were drawn in generic shapes with plain lettering, the
 founder said: use the real designs and visuals. Apart from geometry and fit, the whole goal is
-how real products look on your bike, or on a bike you have not bought yet. **That is not built.**
-What is built carries the makers' real numbers on this app's own shapes. See Next for the way to
-real looks, and Waiting on the founder for what it needs.
+how real products look on your bike, or on a bike you have not bought yet. Asked how, the founder
+chose: start from a photo with parts swapped in; fetch the makers' own photos for the private
+preview, bikes first; and let riders photograph their own bike. The first of these is built: see
+the photo view below. A rider's own photo is not built yet.
 
 ### Built
 
@@ -62,7 +63,16 @@ real looks, and Waiting on the founder for what it needs.
      the part being changed.
    - Sources: a sheet listing every published number on the bike shown, the page it was read on
      and the day.
-5. **Checks.** Format, lint and types; unit checks; the wheel finder on generated photos; the
+5. **The photo view.** A maker's own studio photo of a bike with another maker's wheels put in
+   at true scale: the rims and spokes are lifted out of the bike photo, the new wheels' photos
+   go in behind, and the bike's own frame, tyres, chain, cassette and rotors stay in front.
+   - Bikes: Cervélo S5, Canyon Aeroad CFR, Canyon Grail CFR. Wheels: ENVE SES 4.5 Pro, SES 6.7
+     Pro and G SES 6.7 Pro, Scope Artech 4 and 6, Zipp 303 XPLR SW.
+   - `tools/photos` fetches and cuts the photos. The makers' photos are not in the repository
+     and are not deployed: a build without them has no photo view.
+   - Each bike photo is measured by its own wheels. Its scale is set from the maker's wheelbase
+     chart, and a wheel is drawn so its rim is as deep as its maker publishes.
+6. **Checks.** Format, lint and types; unit checks; the wheel finder on generated photos; the
    catalogue's data check; the app driven in Chrome at phone and desktop sizes, served with its
    live headers. GitHub runs them on every push (`.github/workflows/checks.yml`).
 
@@ -95,6 +105,10 @@ real looks, and Waiting on the founder for what it needs.
   wheelbase. The other, the Crux 5 in size 49, draws 2 mm short: there the chart's own numbers
   disagree, and the app shows both. Canyon's 14 sizes match by construction, because their fork
   offset is worked out from the wheelbase, so this check says nothing about them.
+- **Real photos agree with published numbers.** Read by its wheels alone, Cervélo's S5 photo gives
+  a 981 mm wheelbase against the chart's 982 for size 56, and rims 63.4 and 56.5 mm deep against
+  the 64 and 57 their maker publishes. Canyon's Aeroad photo gives 55.6 mm rims against 55, and
+  the Grail's 50.2 against 50. These are the first real photos the ruler has been held to.
 - **The frames clear their tyres.** On every frame and size, with the widest tyre on offer, the
   seat tube and the fork crown are drawn 6 mm clear of the tyre.
 
@@ -113,6 +127,17 @@ Found while building. The first three are the prototype's too, since the port ma
 - These three are recorded as checks in `packages/core/test/finder/known-limits.test.ts`.
 - **No real photo and no real phone has been tested.** Generated photos are easier than real
   ones. On a phone, add `?perf` to the address to see how long each frame takes.
+- **The photo view's cut is automatic and not perfect.** Looked at closely: a few teeth of a
+  chainring or a short run of chain can go missing where they cross a rim, a fragment of an old
+  spoke can cling to a stay, and old spokes still show inside a brake rotor. A black frame over a
+  black rim is told apart by where it enters and leaves the wheel, not by colour, so its edge
+  there is approximate. Every bike and wheel pairing should be looked at before it is shown.
+- **The photo view is side-on only, and shows one size**: the one the maker photographed. Tyres,
+  cockpit, gears and colours do not change in it; those are drawn in 3D.
+- **A wheel photo taken from close looks 1 to 3.5 mm deeper than its maker says.** The app draws
+  the rim to the published depth where the cut leaves room, within 1.5 mm otherwise.
+- **Specialized's bikes have no photos yet**: its product photos are on a host the build session
+  cannot reach (`media.specialized.com`).
 - **Every catalogue number is provisional.** The makers' sites cannot be opened from the build
   session, so each number was read from a search engine's extract of the page, twice, and the
   two reads agreed. None was read from the page itself. The Sources sheet marks them
@@ -155,20 +180,17 @@ Each can be changed.
 
 ## Waiting on the founder
 
-1. **The repository is public.** The brief names the founder and sets out the business plan, so
-   no copy of it has been added. Say whether to add it as it is, add it with those parts left
-   out, or make the repository private first.
-2. **Real photos.** Three or four side-on photos of the founder's own bikes, location data
-   removed, to build "use my bike" against. See Next.
-3. **Reading the catalogue from the makers' own pages.** Either allow the makers' sites in the
-   session's network settings, or check the Sources sheet by hand.
-4. **Where real product images come from.** Real looks can only come from the makers' own
-   photos and logos. They cannot be reached from the build session, and they belong to the
-   makers. To decide: whether the build session may fetch them from the makers' sites for a
-   private prototype, whether the founder sends them, or whether riders bring their own in the
-   app. A public launch needs the makers' permission, or a dealer or affiliate agreement that
-   covers their images.
-5. **Netlify.** Nothing has been deployed. Say when to connect the repository.
+1. **Makers' permission before anything public.** The founder approved fetching makers' photos
+   for the private preview. They are the makers' property. A public launch needs each maker's
+   permission, or a dealer or affiliate agreement that covers its images.
+2. **The repository is public.** Makers' photos are kept out of it. The brief names the founder
+   and sets out the business plan, so no copy of it has been added either. Say whether to make
+   the repository private.
+3. **Real photos of the founder's own bikes**, side-on, location data removed, to build the
+   rider's-own-photo flow against.
+4. **Reading the catalogue from the makers' own pages.** The makers' sites can now be reached
+   from the "Fitting Room" environment, so this can be done on request.
+5. **Netlify.** Nothing has been deployed. A deploy from the repository would have no photo view.
 6. **From the brief, still open:** the name, the monthly spend cap for Develop, where saved
    photos live and for how long.
 
@@ -176,16 +198,16 @@ Each can be changed.
 
 Suggested order, for the founder to confirm or change.
 
-1. **Real looks, from photos.** A photo is the one source of a real product's look that does not
-   need a licensed 3D model.
-   - A bike: the rider's own photo, or the maker's studio photo of a bike not yet bought. The
-     photo ruler measures it from its wheels, so parts go onto it at true scale.
-   - A wheelset: the maker's straight-on photo of the wheel, unrolled into a skin for the rim.
-     The same skin goes on the 3D rim and onto the wheels in a photo, so decals and finish are
-     the real ones.
-   - The 3D showroom stays for what one photo cannot show: widths, the view from the front, and
-     turning the bike round.
-   - A paid image service could make the join seamless ("Develop" in the brief). It needs the
-     founder's say-so, a key and a spend cap, and a check that it has not moved anything.
-2. **Fix the ruler's two known weaknesses** (shallow rims, dark walls) against real photos.
-3. **Read the catalogue from the makers' pages**, and add more bikes and parts.
+1. **A rider's own photo.** Take or pick a side-on photo; the ruler measures it from its wheels;
+   real wheels go in. On a photo with a background the frame has to be told from the wheel
+   without a cut-out, which the maker photos did not need. Plan: change rim depth with the
+   prototype's morph, re-skin the rim with the new wheel's photo, and keep the rider's own spokes
+   and hub. The ruler's two known weaknesses (shallow rims, dark walls) need fixing against real
+   photos first.
+2. **More real looks**: Specialized's bikes, more wheelsets (ten more are researched, not yet
+   added), and other parts in the photo view: tyres, saddles, cockpits.
+3. **A cleaner cut**: the flaws listed under Known limits, and a second layer so spokes pass in
+   front of the rotor.
+4. **Read the catalogue from the makers' pages.**
+5. **A paid image service to make the join seamless** ("Develop" in the brief), if wanted: it
+   needs the founder's say-so, a key and a spend cap.

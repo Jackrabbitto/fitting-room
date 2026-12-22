@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GROUPSETS, WHEELSETS } from '@fitting-room/catalogue';
+import { loadManifest, type PhotoManifest } from './photo/manifest.ts';
 import { FINISHES, SADDLES, TAPES } from './showroom/materials.ts';
 import {
   barChange,
@@ -46,6 +47,7 @@ import {
 } from './showroom/spec.ts';
 import type { Backdrop, Insets, ViewId } from './showroom/stage.ts';
 import { Readout, Row, Segmented, Sheet, Strip, Swatches } from './ui/controls.tsx';
+import { PhotoStage } from './ui/PhotoStage.tsx';
 import { Ruler } from './ui/Ruler.tsx';
 import { ShowroomCanvas } from './ui/ShowroomCanvas.tsx';
 
@@ -69,7 +71,10 @@ const TABS = [
 ] as const satisfies readonly { id: string; label: string; view: ViewId }[];
 type TabId = (typeof TABS)[number]['id'];
 
-const VIEWS: readonly { id: ViewId; label: string }[] = [
+/** A view of the bike: one of the 3D camera's, or the maker's own photo. */
+type Look = ViewId | 'photo';
+
+const VIEWS: readonly { id: Look; label: string }[] = [
   { id: 'side', label: 'Side' },
   { id: 'quarter', label: '3/4' },
   { id: 'front', label: 'Front' },
@@ -111,7 +116,9 @@ export function App() {
   const [both, setBoth] = useState(true);
   const [cockpitPart, setCockpitPart] = useState<CockpitPart>('spacers');
   const [backdrop, setBackdrop] = useState<Backdrop>('showroom');
-  const [look, setLook] = useState<{ view: ViewId; nonce: number }>({ view: 'quarter', nonce: 0 });
+  const [look, setLook] = useState<{ view: Look; nonce: number }>({ view: 'quarter', nonce: 0 });
+  const [camera, setCamera] = useState<ViewId>('quarter'); // where the 3D camera was last sent
+  const [photos, setPhotos] = useState<PhotoManifest | null>(null);
   const [insets, setInsets] = useState<Insets>({ top: 56, right: 0, bottom: 300, left: 0 });
   const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -163,25 +170,67 @@ export function App() {
     return () => window.clearTimeout(turn);
   }, []);
 
+  // Makers' photos, where this build carries them.
+  useEffect(() => {
+    let gone = false;
+    void loadManifest().then((list) => {
+      if (!gone) setPhotos(list);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (!notice) return;
     const leave = window.setTimeout(() => setNotice(null), 4600);
     return () => window.clearTimeout(leave);
   }, [notice]);
 
-  const say = (text: string) => setNotice({ text, id: Date.now() });
+  const say = (text: string) => setNotice((was) => ({ text, id: (was?.id ?? 0) + 1 }));
   const change = (next: (s: BikeSpec) => BikeSpec) => {
     touched.current = true;
     setSpec(next);
   };
-  const lookFrom = (view: ViewId) => {
+  const lookFrom = (view: Look) => {
     touched.current = true;
+    if (view !== 'photo') setCamera(view);
     setLook((l) => ({ view, nonce: l.nonce + 1 }));
   };
+  /** Whether a bike and a wheelset can be shown as a photo: the bike has one, and so have the wheels, if named. */
+  const hasPhoto = (bikeId: string, wheelsetId: string | null) =>
+    !!photos?.bikes[bikeId] && (wheelsetId === null || !!photos.wheels[wheelsetId]);
   const openTab = (id: TabId) => {
     setTab(id);
+    if ((id === 'bike' || id === 'wheels') && hasPhoto(spec.bike, spec.wheelset)) return lookFrom('photo');
     // bar width only shows from the front
     lookFrom(id === 'cockpit' && cockpitPart === 'width' ? 'bars' : TABS.find((t) => t.id === id)!.view);
+  };
+  const pickBike = (id: string) => {
+    const shot = photos?.bikes[id];
+    change((s) => {
+      const moved = withBike(s, id);
+      // a bike with a photo is shown as shot: in the size the maker photographed
+      return shot?.size && frameOf(moved).sizes.some((z) => z.id === shot.size)
+        ? withSize(moved, shot.size)
+        : moved;
+    });
+    lookFrom(hasPhoto(id, spec.wheelset) ? 'photo' : 'side');
+  };
+  const pickSize = (id: string) => {
+    change((s) => withSize(s, id));
+    if (look.view === 'photo' && photos?.bikes[spec.bike]?.size !== id) {
+      lookFrom('side');
+      say(`The photo shows size ${photos?.bikes[spec.bike]?.size}. Other sizes are drawn in 3D.`);
+    }
+  };
+  const pickWheelset = (id: string | null) => {
+    change((s) => withWheelset(s, id));
+    if (hasPhoto(spec.bike, id)) lookFrom('photo');
+    else if (look.view === 'photo') {
+      lookFrom('side');
+      say('No photo of these wheels yet, so they are drawn in 3D.');
+    }
   };
   const pickCockpitPart = (part: CockpitPart) => {
     setCockpitPart(part);
@@ -201,6 +250,10 @@ export function App() {
   const gear = gears(spec);
   const sources = sourcesOf(spec);
   const title = frame.maker ? `${frame.maker} ${frame.name}` : 'Sample frame';
+  const shot = photos?.bikes[spec.bike] ?? null;
+  const shotWheels = spec.wheelset ? (photos?.wheels[spec.wheelset] ?? null) : null;
+  const inPhoto = look.view === 'photo' && shot !== null && (spec.wheelset === null || shotWheels !== null);
+  const views = shot ? [{ id: 'photo' as const, label: 'Photo' }, ...VIEWS] : VIEWS;
   const sourcesButton = (
     <button type="button" className="link" onClick={() => setSourcesOpen(true)}>
       Sources
@@ -209,16 +262,28 @@ export function App() {
 
   return (
     <div className="app" data-backdrop={backdrop}>
-      <ShowroomCanvas
-        spec={spec}
-        view={look.view}
-        viewNonce={look.nonce}
-        insets={insets}
-        backdrop={backdrop}
-        label={`A bike in three dimensions: ${title}, size ${size.label}. Rear rim ${spec.rimDepthMm.rear} millimetres deep, front rim ${spec.rimDepthMm.front}.`}
-        onFrame={showTimings ? setFrameMs : undefined}
-        onFail={setFailed}
-      />
+      <div className="stage" hidden={inPhoto}>
+        <ShowroomCanvas
+          spec={spec}
+          view={camera}
+          viewNonce={look.nonce}
+          insets={insets}
+          backdrop={backdrop}
+          label={`A bike in three dimensions: ${title}, size ${size.label}. Rear rim ${spec.rimDepthMm.rear} millimetres deep, front rim ${spec.rimDepthMm.front}.`}
+          onFrame={showTimings ? setFrameMs : undefined}
+          onFail={setFailed}
+        />
+      </div>
+      {inPhoto && shot && (
+        <PhotoStage
+          bike={shot}
+          wheels={shotWheels}
+          depthMm={named ? spec.rimDepthMm : null}
+          insets={insets}
+          backdrop={backdrop}
+          label={`${shot.maker}’s photo of the ${frame.name}${named ? `, with ${named.maker} ${named.name} wheels put in at true scale` : ', as shot'}.`}
+        />
+      )}
 
       <header className="top" ref={top}>
         <div className="mark">
@@ -241,18 +306,24 @@ export function App() {
           <span data-testid="bike-name">{title}</span> <b data-testid="size">{size.label}</b> · wheelbase{' '}
           <b data-testid="wheelbase">{wheelbase(spec)}</b> mm
         </p>
+        {inPhoto && shot && (
+          <p className="hud-note" data-testid="credit">
+            Photo {shot.maker}
+            {shotWheels && ` · wheels ${shotWheels.maker}`} · private preview
+          </p>
+        )}
         {showTimings && frameMs !== null && (
           <p className="hud-note" data-testid="timings">
             frame {frameMs.toFixed(1)} ms
           </p>
         )}
         <div className="views" role="group" aria-label="View">
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <button
               key={v.id}
               type="button"
               className="pill small"
-              aria-pressed={look.view === v.id}
+              aria-pressed={v.id === 'photo' ? inPhoto : !inPhoto && look.view === v.id}
               onClick={() => lookFrom(v.id)}
             >
               {v.label}
@@ -265,18 +336,13 @@ export function App() {
         <div className="panel" data-tab={tab}>
           {tab === 'bike' && (
             <>
-              <Strip
-                label="Bike"
-                options={BIKE_CHOICES}
-                value={spec.bike}
-                onChange={(id) => change((s) => withBike(s, id))}
-              />
+              <Strip label="Bike" options={BIKE_CHOICES} value={spec.bike} onChange={pickBike} />
               <Row label="Size">
                 <Segmented
                   label="Frame size"
                   options={frame.sizes.map((s) => s.id)}
                   value={spec.size}
-                  onChange={(id) => change((s) => withSize(s, id))}
+                  onChange={pickSize}
                 />
               </Row>
               <div className="readouts compact">
@@ -320,11 +386,23 @@ export function App() {
                 label="Wheelset"
                 options={WHEEL_CHOICES}
                 value={spec.wheelset ?? PLAIN}
-                onChange={(id) => change((s) => withWheelset(s, id === PLAIN ? null : id))}
+                onChange={(id) => pickWheelset(id === PLAIN ? null : id)}
               />
               <div className={named ? 'readouts compact' : 'readouts'}>
                 {(['rear', 'front'] as const).map((name) => {
                   const diff = spec.rimDepthMm[name] - start.rimDepthMm[name];
+                  if (inPhoto && shot && !named) {
+                    return (
+                      <Readout
+                        key={name}
+                        label={WHEEL_LABEL[name]}
+                        value={Math.round(shot.wheels[name].depthMm)}
+                        unit="mm"
+                        testId={`depth-${name}`}
+                        note="read off the photo"
+                      />
+                    );
+                  }
                   return (
                     <Readout
                       key={name}
@@ -348,14 +426,19 @@ export function App() {
                     />
                   );
                 })}
-                {!named && (
+                {!named && !inPhoto && (
                   <label className="check">
                     <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} />
                     <span>Both</span>
                   </label>
                 )}
               </div>
-              {named ? (
+              {inPhoto && shot && !named ? (
+                <p className="facts" data-testid="rim-facts">
+                  {shot.shows}. Size <b>{shot.size}</b>, wheelbase <b>{shot.wheelbaseMm}</b> mm. Pick a
+                  wheelset to see it on this bike. {sourcesButton}
+                </p>
+              ) : named ? (
                 <p className="facts" data-testid="rim-facts">
                   Rim <b>{rim.internalMm}</b> inside <b>{rim.externalMm}</b> outside · pair{' '}
                   <b>{named.weightG.value}</b> g {sourcesButton}
@@ -373,21 +456,28 @@ export function App() {
                   mark={uciApplies(spec) ? { value: UCI_LIMIT, label: 'UCI' } : undefined}
                 />
               )}
-              <Row label="Tyre">
-                <Segmented
-                  label="Tyre width"
-                  options={frame.tyreWidths}
-                  value={spec.tyreWidthMm}
-                  onChange={(mm) => change((s) => ({ ...s, tyreWidthMm: mm }))}
-                />
-                <Segmented
-                  label="Sidewall"
-                  options={['black', 'tan'] as const}
-                  value={spec.sidewall}
-                  onChange={(sidewall) => change((s) => ({ ...s, sidewall }))}
-                />
-              </Row>
-              {tyres && (
+              {inPhoto ? (
+                <p className="fine" data-testid="photo-note">
+                  Only the rims and spokes change. The frame, tyres, chain and brakes are the photo’s own;
+                  other tyres and sizes are drawn in 3D.
+                </p>
+              ) : (
+                <Row label="Tyre">
+                  <Segmented
+                    label="Tyre width"
+                    options={frame.tyreWidths}
+                    value={spec.tyreWidthMm}
+                    onChange={(mm) => change((s) => ({ ...s, tyreWidthMm: mm }))}
+                  />
+                  <Segmented
+                    label="Sidewall"
+                    options={['black', 'tan'] as const}
+                    value={spec.sidewall}
+                    onChange={(sidewall) => change((s) => ({ ...s, sidewall }))}
+                  />
+                </Row>
+              )}
+              {tyres && !inPhoto && (
                 <p className={tyres.flag ? 'report flag' : 'report quiet'} data-testid="tyres">
                   {tyres.text}
                 </p>
@@ -681,6 +771,37 @@ export function App() {
             {part.note && <p className="source-note">{part.note}</p>}
           </section>
         ))}
+        {shot && (
+          <section className="source">
+            <h3>Photos</h3>
+            <div className="source-page">
+              <p className="source-items">{shot.shows}</p>
+              <p className="source-from">
+                {shot.maker}’s photo, found {photos?.readOn} on{' '}
+                <a href={shot.page} target="_blank" rel="noreferrer noopener">
+                  {shot.page.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]}
+                </a>
+              </p>
+            </div>
+            {shotWheels && named && (
+              <div className="source-page">
+                <p className="source-items">
+                  {named.maker} {named.name}
+                </p>
+                <p className="source-from">
+                  {shotWheels.maker}’s photos, found {photos?.readOn} on{' '}
+                  <a href={shotWheels.page} target="_blank" rel="noreferrer noopener">
+                    {shotWheels.page.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]}
+                  </a>
+                </p>
+              </div>
+            )}
+            <p className="source-note">
+              The photos are the makers’ own and are shown in this private preview only. The scale is{' '}
+              {shot.scaleFrom}. {shot.sizeNote}
+            </p>
+          </section>
+        )}
         {sources.some((part) => part.pages.some((page) => page.how === 'extract')) && (
           <p>
             Provisional means the figure was read from a search engine’s extract of the page. It will be read

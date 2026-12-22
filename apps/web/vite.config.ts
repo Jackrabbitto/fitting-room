@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -16,8 +16,15 @@ function siteHeaders(): Record<string, string> {
   return headers;
 }
 
+/**
+ * Whether this build carries makers' photos. They are not in the repository, so most builds do
+ * not, and such a build does not go looking for them.
+ */
+const hasPhotos = existsSync(new URL('./public/real/manifest.json', import.meta.url));
+
 export default defineConfig({
   plugins: [react()],
+  define: { __HAS_PHOTOS__: JSON.stringify(hasPhotos) },
   build: { target: 'es2022' },
   server: { port: 5173 },
   preview: { port: 4173, strictPort: true, headers: siteHeaders() },

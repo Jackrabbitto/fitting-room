@@ -18,3 +18,9 @@ shots/
 .env.*
 !.env.example
 .netlify/
+
+# Makers' photos and what is cut from them: theirs, never committed.
+.cache/
+apps/web/public/real/
+.venv/
+__pycache__/
