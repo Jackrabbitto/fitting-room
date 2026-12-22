@@ -180,34 +180,64 @@ Each can be changed.
 
 ## Waiting on the founder
 
-1. **Makers' permission before anything public.** The founder approved fetching makers' photos
+1. **Direction.** Whether to stop the 3D bikes and return to the brief's try-on on the rider's
+   own photo (recommended), or to keep going for 3D. See "The 3D trial, and the question it
+   raised". Nothing else in Next should start until this is answered.
+2. **Makers' permission before anything public.** The founder approved fetching makers' photos
    for the private preview. They are the makers' property. A public launch needs each maker's
    permission, or a dealer or affiliate agreement that covers its images.
-2. **The repository is public.** Makers' photos are kept out of it. The brief names the founder
+3. **The repository is public.** Makers' photos are kept out of it. The brief names the founder
    and sets out the business plan, so no copy of it has been added either. Say whether to make
    the repository private.
-3. **Real photos of the founder's own bikes**, side-on, location data removed, to build the
-   rider's-own-photo flow against.
-4. **Reading the catalogue from the makers' own pages.** The makers' sites can now be reached
+4. **Real photos of the founder's own bikes**, side-on, location data removed: the brief asks
+   for twelve, in different light and backgrounds, three deliberately off-square. The ruler has
+   only been held to generated photos and makers' studio photos. Phone photos are the real test,
+   and the brief's stop rule says to fix the ruler on them before building anything else.
+5. **Reading the catalogue from the makers' own pages.** The makers' sites can now be reached
    from the "Fitting Room" environment, so this can be done on request.
-5. **Netlify.** Nothing has been deployed. A deploy from the repository would have no photo view.
-6. **From the brief, still open:** the name, the monthly spend cap for Develop, where saved
+6. **Netlify.** Nothing has been deployed. A deploy from the repository would have no photo view.
+7. **From the brief, still open:** the name, the monthly spend cap for Develop, where saved
    photos live and for how long.
 
-## The founder's latest direction, and a trial
+## The 3D trial, and the question it raised
 
 After seeing the photo view the founder said a static image takes away from the idea: the bikes
-need to be 3D, without going to the brands or the stores first. A trial answers how: a maker's
-side photo is made solid (its own outline, a reasoned thickness, parted round the wheels like a
-fork and stays) and worn by the 3D bike. Add `?relief` to the address and pick the Cervélo S5.
-From the side through three-quarter it reads as the real bike, turning. Dead-on from the front
-it does not: the bar and saddle have no width, because a side photo does not show it. The next
-step is to draw the bar, saddle and drivetrain as real 3D parts under the skin, and to wrap the
-3D rims in the makers' wheel photos.
+need to be 3D, without going to the brands or the stores first. A trial tried the one route that
+needs neither: a maker's side photo made solid (its own outline, a reasoned thickness, parted
+round the wheels like a fork and stays) and worn by the 3D bike. Add `?relief` to the address and
+pick the Cervélo S5.
+
+**It does not hold up, and the founder said so.** It is one side of the bike shown on both. From
+the non-drive side there is a second set of chainrings, chain, cassette and rear derailleur, the
+brake rotors show on both sides of each wheel, and the down-tube logo reads backwards. From the
+front the bar is a flat plate with one shifter and the saddle has no width. A side photo holds
+none of this, and the handful of other angles a maker publishes would not supply it: a model
+that is right from every side needs the maker's own 3D files or a scan of the bike itself. The
+trial stays in the code behind its switch. Do not build on it.
+
+The founder then asked the larger question: is this the best product to build, when anyone can
+mock up their bike with an AI image tool, and what problem is truly worth solving? Searches on
+22 December 2026 (search summaries, not every page read in full) found:
+
+- General AI image tools already put a chosen wheel on a photo of a car, and tools sold for that
+  exist. One published test reports a reference wheel copied closely. Nothing found promises the
+  size of what is drawn, and such tools redraw the picture, so details outside the part can drift.
+- Compatibility databases and build planners for bikes exist (Bike Matrix, Bikologi), and
+  geometry comparison is well served (99 Spokes and several calculators).
+- No bike tool was found that shows parts at true scale on a rider's own photo: the same result
+  as the brief's own search. A search cannot prove absence.
+
+The recommendation given to the founder: stop the 3D bikes and return to the brief. That is the
+rider's own photo, measured by the ruler, changed only where the part changes, with conflicts
+flagged from published numbers. The brief's own reading was that the defensible parts are the
+measured ones: the ruler, the verified catalogue and the fit rules. An image model then becomes
+the finishing step ("Develop" in the brief), painting the new part inside a mask with the ruler
+checking its work. **The founder has not decided yet.**
 
 ## Next
 
-Suggested order, for the founder to confirm or change.
+The direction is open: see "Waiting on the founder". The order below assumes the founder
+confirms the return to the rider's own photo.
 
 1. **A rider's own photo.** Take or pick a side-on photo; the ruler measures it from its wheels;
    real wheels go in. On a photo with a background the frame has to be told from the wheel
