@@ -129,7 +129,14 @@ export function App() {
   const tray = useRef<HTMLElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const showTimings = useMemo(() => new URLSearchParams(window.location.search).has('perf'), []);
-  const wantRelief = useMemo(() => new URLSearchParams(window.location.search).has('relief'), []);
+  // The 3D skin trial is asked for in the address (`?relief`), or by the page that carries the
+  // build (a `fr:trial` meta tag), which is how the private preview turns it on.
+  const wantRelief = useMemo(
+    () =>
+      new URLSearchParams(window.location.search).has('relief') ||
+      document.querySelector('meta[name="fr:trial"][content~="relief"]') !== null,
+    [],
+  );
   const start = useMemo(() => startingSpec(spec.size, spec.bike), [spec.size, spec.bike]);
   const frame = frameOf(spec);
   const size = sizeOf(spec);
