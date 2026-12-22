@@ -1,0 +1,137 @@
+:root{
+  /* Plan: a photo print lying on a cutting mat. A yellow tape measure is the one loud thing,
+     and tall ruler numerals carry the type. Left-aligned. One column on a phone, photo beside
+     the controls on a wide screen. Single theme on purpose: the mat is the page's world. */
+  --mat:#1c4840; --mat-deep:#143630; --mat-line:rgba(255,224,130,.10);
+  --chalk:#f2efe4; --chalk-dim:rgba(242,239,228,.72); --chalk-faint:rgba(242,239,228,.26);
+  --tape:#ffd23f; --on-tape:#16302b; --flag:#ffb199; --tape-flag:#b3361c;
+  --display:"Sofia Sans Extra Condensed","Arial Narrow","Roboto Condensed",sans-serif;
+  --body:"Sofia Sans","Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--mat-deep);color:var(--chalk);font:400 16px/1.4 var(--body);-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.app{min-height:100%;display:flex;flex-direction:column}
+
+/* Header */
+claude-header,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;
+  --claude-color:#f2efe4;--claude-background:transparent;--claude-font-family:"Sofia Sans","Helvetica Neue",Arial,sans-serif;--claude-height:38px;--claude-radius:3px}
+.brand{display:flex;align-items:baseline;gap:8px;min-width:0}
+.brand-name{font:700 27px/1 var(--display);letter-spacing:.015em;white-space:nowrap}
+.brand-tag{font-size:14px;color:var(--chalk-dim)}
+@media (max-width:540px){.app.two-actions .brand-tag{display:none}}
+.bar-actions{display:flex;gap:8px;align-items:center}
+
+/* Buttons */
+.btn{appearance:none;-webkit-appearance:none;border:1px solid var(--chalk-faint);background:transparent;color:var(--chalk);
+  font:600 15px/1 var(--body);padding:0 14px;min-height:44px;border-radius:3px;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.btn.slim{min-height:38px;padding:0 12px}
+.btn.primary{background:var(--tape);border-color:var(--tape);color:var(--on-tape)}
+.btn[aria-pressed="true"]{background:var(--chalk);border-color:var(--chalk);color:var(--on-tape)}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,.readout:focus-visible,.textbtn:focus-visible,.nudge:focus-visible,summary:focus-visible,
+label.btn:has(+ input:focus-visible){outline:2px solid var(--tape);outline-offset:2px}
+.textbtn{appearance:none;background:none;border:0;padding:6px 0;color:var(--chalk);font:400 15px/1.2 var(--body);
+  text-decoration:underline;text-decoration-color:var(--chalk-faint);text-underline-offset:4px;cursor:pointer}
+
+/* The mat and the print */
+.bench{flex:1;display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;padding:16px 16px 8px;display:flex;flex-direction:column;align-items:center;
+  background-color:var(--mat);
+  background-image:linear-gradient(var(--mat-line) 1px,transparent 1px),linear-gradient(90deg,var(--mat-line) 1px,transparent 1px);
+  background-size:24px 24px;background-position:-1px -1px}
+.print{width:100%;padding:5px;background:#f7f5ee;box-shadow:0 12px 26px rgba(3,16,13,.42)}
+.scene{position:relative;overflow:hidden;background:#d9d6cc;aspect-ratio:16/10;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.app[data-mode="pins"] .scene,.app[data-mode="rings"] .scene{touch-action:none;cursor:crosshair}
+.app[data-mode="rings"] .scene{cursor:grab}
+.zoomer{position:absolute;inset:0;transform-origin:0 0;transition:transform .32s cubic-bezier(.2,.7,.2,1)}
+.zoomer.dragging{transition:none}
+.zoomer canvas,.zoomer svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.plate{position:absolute;left:8px;top:8px;margin:0;padding:4px 8px;background:var(--mat-deep);color:var(--chalk);font-size:13px;border-radius:2px}
+
+/* Rings and pins drawn over the photo */
+#overlay .ring{fill:none;stroke:var(--tape);stroke-width:var(--sw,1.5px);vector-effect:non-scaling-stroke}
+#overlay .ring.shade{stroke:rgba(10,28,24,.75);stroke-width:calc(var(--sw,1.5px) * 2.6)}
+#overlay .cross{stroke:var(--tape);stroke-width:var(--sw,1.5px);vector-effect:non-scaling-stroke}
+#overlay .pin circle{fill:var(--tape);stroke:var(--on-tape);stroke-width:var(--sw,1.5px);vector-effect:non-scaling-stroke}
+#overlay .pin text{fill:var(--on-tape);font:700 1px var(--display);text-anchor:middle}
+
+/* The ruler under the photo, in real millimetres */
+.ruler{display:block;height:27px;margin-top:7px;overflow:visible}
+.ruler line{stroke:var(--chalk-dim);stroke-width:1}
+.ruler text{fill:var(--chalk-dim);font:700 15px/1 var(--display);letter-spacing:.02em}
+.ruler.off{visibility:hidden}
+
+/* Controls */
+.panel{padding:14px 16px 20px;display:flex;flex-direction:column;gap:14px}
+.readouts{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.readout{appearance:none;-webkit-appearance:none;background:none;border:0;border-bottom:3px solid var(--chalk-faint);
+  color:var(--chalk-dim);text-align:left;padding:0 0 5px;font:inherit;cursor:pointer;min-width:0;-webkit-tap-highlight-color:transparent}
+.readout[aria-pressed="true"]{border-bottom-color:var(--tape);color:var(--chalk)}
+.readout-label{display:block;font-size:15px}
+.readout-value{display:flex;align-items:baseline;gap:5px}
+.readout-value b{font:700 clamp(60px,18vw,88px)/.86 var(--display);display:inline-block;min-width:2ch}
+.readout-value i{font-style:normal;font-size:16px}
+.readout-note{display:block;font-size:14px;min-height:1.4em;color:var(--chalk-dim)}
+.together{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;color:var(--chalk-dim);padding-bottom:8px;cursor:pointer;text-align:center;line-height:1.15}
+.together input{width:24px;height:24px;margin:0;accent-color:var(--tape)}
+
+/* The tape measure: the slider */
+.tape{position:relative;height:60px;background:var(--tape);color:var(--on-tape);border-radius:2px;
+  touch-action:none;cursor:ew-resize;-webkit-user-select:none;user-select:none;box-shadow:inset 0 -3px 0 rgba(22,48,43,.16)}
+.tape svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tape line{stroke:var(--on-tape);stroke-width:1.4}
+.tape line.uci{stroke:var(--tape-flag);stroke-width:2;stroke-dasharray:3 3}
+.tape text{fill:var(--on-tape);font:700 25px/1 var(--display);text-anchor:middle}
+.tape text.uci{fill:var(--tape-flag);font:600 11px/1 var(--body);text-anchor:start}
+.tape-cursor{position:absolute;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:var(--on-tape);border-radius:1px;
+  box-shadow:0 0 0 2px var(--chalk);pointer-events:none}
+.tape input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.tape:focus-within{outline:2px solid var(--chalk);outline-offset:4px}
+.uci{margin:-4px 0 0;font-size:14px;color:var(--flag)}
+
+.actions{display:flex;gap:8px}
+.actions .btn{flex:1 1 0;min-width:0;padding:0 8px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0;font-size:14px;color:var(--chalk-dim)}
+.facts div{display:flex;gap:6px}
+.facts dd{margin:0;color:var(--chalk);font-variant-numeric:tabular-nums}
+.links{display:flex;flex-wrap:wrap;gap:2px 20px;margin-top:-8px}
+.fine{margin:0;font-size:13px;color:var(--chalk-dim);max-width:62ch}
+
+/* Steps */
+.step{margin:0;font:700 32px/1 var(--display);letter-spacing:.01em;text-wrap:balance}
+.help{margin:-6px 0 0;font-size:15px;color:var(--chalk-dim);max-width:60ch}
+.ringrow{display:grid;grid-template-columns:54px 44px 1fr 44px;gap:8px;align-items:center}
+.ringrow label{font-size:15px}
+.ringrow input[type=range]{width:100%;min-height:36px;margin:0;accent-color:var(--tape)}
+.nudge{appearance:none;-webkit-appearance:none;width:44px;height:40px;border:1px solid var(--chalk-faint);background:transparent;color:var(--chalk);
+  font:600 20px/1 var(--body);border-radius:3px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ringread{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;font-size:15px}
+.ringread b{font:700 26px/1 var(--display);margin-left:4px}
+.more summary{cursor:pointer;font-size:15px;color:var(--chalk-dim);padding:4px 0}
+.more .ringrow{margin-top:8px}
+
+.toast{position:fixed;left:16px;right:16px;bottom:16px;margin:0 auto;max-width:520px;padding:12px 14px;background:var(--chalk);color:var(--on-tape);
+  font-size:15px;border-radius:3px;box-shadow:0 10px 24px rgba(3,16,13,.45);z-index:5}
+
+/* Save sheet */
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(6,22,19,.9);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.sheet-card{width:100%;max-width:620px;display:flex;flex-direction:column;gap:14px}
+.sheet-card img{display:block;max-width:100%;height:auto;background:#20241f;border:5px solid #f7f5ee}
+
+/* Wide screens: photo beside the controls */
+@media (min-width:860px){
+  .app{height:100%}
+  claude-header,.bar{padding:14px 28px}
+  .bench{flex-direction:row}
+  .stage{flex:1 1 0;min-width:0;justify-content:center;padding:28px}
+  .panel{flex:0 0 400px;justify-content:center;padding:28px 28px 28px 24px;gap:18px;overflow:auto}
+  .readout-value b{font-size:96px}
+}

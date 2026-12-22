@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitting Room</title>
+<meta name="claude:search" content="A prototype that previews deeper or shallower wheel rims on a side-on photo of a bicycle, at true scale. Add a bike photo, tap both wheels so the page can measure them, then drag a tape measure to set front and rear rim depth in millimetres. Dark green cutting-mat look with a yellow tape and tall ruler numerals. A bike wheel visualizer, or virtual try-on for bike parts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600&family=Sofia+Sans+Extra+Condensed:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app" data-mode="try">
+
+  <claude-header class="bar">
+    <div class="brand">
+      <span class="brand-name">Fitting Room</span>
+      <span class="brand-tag">prototype</span>
+    </div>
+    <div class="bar-actions">
+      <button class="btn slim" id="btnSwitch" type="button" hidden>Sample bike</button>
+      <label class="btn slim primary" for="file" id="fileLabel">Use my bike</label>
+      <input class="visually-hidden" id="file" type="file" accept="image/*">
+    </div>
+  </claude-header>
+
+  <main class="bench">
+    <section class="stage" id="stage" aria-label="Bike photo">
+      <div class="print" id="print">
+        <div class="scene" id="scene">
+          <div class="zoomer" id="zoomer">
+            <canvas id="photo"></canvas>
+            <canvas id="spec"></canvas>
+            <svg id="overlay" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+          </div>
+          <p class="plate" id="plate" hidden>Original photo</p>
+        </div>
+      </div>
+      <svg class="ruler" id="ruler" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+    </section>
+
+    <!-- Try on -->
+    <section class="panel" id="panelTry" aria-label="Rim depth">
+      <div class="readouts">
+        <button class="readout" id="roRear" type="button" aria-pressed="true">
+          <span class="readout-label">Rear rim</span>
+          <span class="readout-value"><b id="valRear">45</b><i>mm</i></span>
+          <span class="readout-note" id="noteRear"></span>
+        </button>
+        <button class="readout" id="roFront" type="button" aria-pressed="false">
+          <span class="readout-label">Front rim</span>
+          <span class="readout-value"><b id="valFront">45</b><i>mm</i></span>
+          <span class="readout-note" id="noteFront"></span>
+        </button>
+        <label class="together" for="linked">
+          <input id="linked" type="checkbox" checked>
+          <span>Move both</span>
+        </label>
+      </div>
+
+      <div class="tape" id="tape">
+        <svg id="tapeFace" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+        <div class="tape-cursor" id="tapeCursor"></div>
+        <input id="depth" type="range" min="20" max="90" step="1" value="45" aria-label="Rim depth in millimetres">
+      </div>
+      <p class="uci" id="uci" hidden>Deeper than 65 mm is over the UCI limit for road races.</p>
+
+      <div class="actions">
+        <button class="btn" id="btnOriginal" type="button" aria-pressed="false">See original</button>
+        <button class="btn" id="btnLines" type="button" aria-pressed="false">Lines</button>
+        <button class="btn" id="btnSave" type="button">Save image</button>
+      </div>
+
+      <dl class="facts">
+        <div><dt>Wheelbase reads</dt><dd id="factWb"></dd></div>
+        <div><dt>Camera</dt><dd id="factSq"></dd></div>
+      </dl>
+      <div class="links">
+        <button class="textbtn" id="btnReset" type="button">Back to measured depth</button>
+        <button class="textbtn" id="btnRuler" type="button">Adjust the rings</button>
+      </div>
+      <p class="fine">This preview moves your own rim's pixels, so logos stretch with it, and a chain or crank that crosses the rim can bend. Swapping in a different wheel model is part of the full build.</p>
+    </section>
+
+    <!-- Step 1: taps -->
+    <section class="panel" id="panelPins" aria-label="Find the wheels" hidden>
+      <h2 class="step" id="pinsTitle">Tap the middle of the rear wheel</h2>
+      <p class="help" id="pinsHelp">Close is enough. The page finds the exact centre and the rim edges.</p>
+      <div class="actions">
+        <button class="btn" id="btnPinsCancel" type="button">Cancel</button>
+        <button class="btn" id="btnPinsRedo" type="button">Start the taps again</button>
+      </div>
+    </section>
+
+    <!-- Step 2: rings -->
+    <section class="panel" id="panelRings" aria-label="Check the rings" hidden>
+      <h2 class="step" id="ringsTitle">Rear wheel</h2>
+      <p class="help" id="ringsHelp"></p>
+      <div class="ringrow">
+        <label for="rOuter">Outer</label>
+        <button class="nudge" type="button" data-for="rOuter" data-d="-1" aria-label="Outer ring smaller">&minus;</button>
+        <input id="rOuter" type="range" step="0.25">
+        <button class="nudge" type="button" data-for="rOuter" data-d="1" aria-label="Outer ring larger">+</button>
+      </div>
+      <div class="ringrow">
+        <label for="rInner">Inner</label>
+        <button class="nudge" type="button" data-for="rInner" data-d="-1" aria-label="Inner ring smaller">&minus;</button>
+        <input id="rInner" type="range" step="0.25">
+        <button class="nudge" type="button" data-for="rInner" data-d="1" aria-label="Inner ring larger">+</button>
+      </div>
+      <div class="ringread">
+        <span>Rim depth reads <b id="ringDepth"></b></span>
+        <button class="textbtn" id="btnSnap" type="button">Snap rings to edges</button>
+      </div>
+      <details class="more">
+        <summary>Photo taken at an angle?</summary>
+        <div class="ringrow">
+          <label for="squeeze">Width</label>
+          <button class="nudge" type="button" data-for="squeeze" data-d="-1" aria-label="Make the rings narrower">&minus;</button>
+          <input id="squeeze" type="range" min="0.86" max="1.14" step="0.002" value="1">
+          <button class="nudge" type="button" data-for="squeeze" data-d="1" aria-label="Make the rings wider">+</button>
+        </div>
+      </details>
+      <div class="actions">
+        <button class="btn" id="btnRingsBack" type="button">Back</button>
+        <button class="btn primary" id="btnRingsNext" type="button">Looks right</button>
+      </div>
+    </section>
+  </main>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <h2 class="step" id="sheetTitle">Your preview</h2>
+    <img id="sheetImg" alt="The bike photo with the previewed rim depth and a caption strip">
+    <p class="help" id="sheetHelp">Press and hold the picture to save it.</p>
+    <div class="actions">
+      <button class="btn primary" id="btnDownload" type="button" hidden>Save to my device</button>
+      <button class="btn" id="btnSheetClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script src="sample.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

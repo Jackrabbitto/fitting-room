@@ -1,0 +1,6 @@
+{
+  "name": "fitting-room-prototype",
+  "private": true,
+  "description": "The browser prototype, kept as it was handed over. Its files are plain scripts, not modules.",
+  "type": "commonjs"
+}
