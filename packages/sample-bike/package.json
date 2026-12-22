@@ -1,0 +1,14 @@
+{
+  "name": "@fitting-room/sample-bike",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The sample bike: a side-on road bike drawn to scale. Opens the app, and generates test photos.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

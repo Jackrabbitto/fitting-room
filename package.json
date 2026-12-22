@@ -1,0 +1,42 @@
+{
+  "name": "fitting-room",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Try new parts on a photo of your own bike, at true scale.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @fitting-room/web",
+    "build": "npm run build -w @fitting-room/web",
+    "preview": "npm run preview -w @fitting-room/web",
+    "prototype": "vite prototype/app --host",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:full": "FR_FULL=1 vitest run",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "e2e": "npm run e2e -w @fitting-room/web",
+    "shots": "npm run shots -w @fitting-room/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

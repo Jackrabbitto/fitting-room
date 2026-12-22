@@ -1,0 +1,20 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+.DS_Store
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+
+# Screenshots taken while working (npm run shots)
+shots/
+
+# Local settings and secrets. Keys live in Netlify's environment settings, never here.
+.env
+.env.*
+!.env.example
+.netlify/
