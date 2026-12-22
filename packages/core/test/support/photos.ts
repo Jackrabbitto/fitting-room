@@ -19,6 +19,11 @@ export interface PhotoSpec {
   squeezeX?: number;
   /** Squeeze in height: 0.955 draws the bike 4.5% shorter, as from a tilted camera. */
   squeezeY?: number;
+  /**
+   * A squeeze at a slant, as real photos have: the bike is drawn `q` times as long along a
+   * direction `phiDeg` from across, and life size across that. Used in place of the two above.
+   */
+  slant?: { q: number; phiDeg: number };
   /** For the dark backdrop: how bright the wall is, 0 to 255. Default 75; the black tyre is 23. */
   wallLevel?: number;
   /** Rim depths drawn, in millimetres. Default 45 and 45. */
@@ -50,6 +55,10 @@ export interface TestPhoto {
     front: TruthWheel;
     /** Width over height of the drawn wheels. */
     sx: number;
+    /** The drawn wheels' shape: short axis over long, and which way the short axis points, in radians. */
+    shape: { q: number; phi: number };
+    /** What the radii above must be multiplied by to give pixels along the wheels' long axis. */
+    longOverTall: number;
     wheelbaseMm: number;
     rearDepthMm: number;
     frontDepthMm: number;
@@ -184,12 +193,23 @@ export async function makePhoto(spec: PhotoSpec, W = PHOTO_W, H = PHOTO_H): Prom
   const ctx = canvas.getContext('2d');
 
   // The bike is squeezed about the middle of the picture; the backdrop is not.
-  const mapX = (x: number) => W / 2 + (x - W / 2) * kx;
-  const mapY = (y: number) => H / 2 + (y - H / 2) * ky;
-  paintBackdrop(ctx, W, H, spec.backdrop, mapY(H * 0.865), rand, spec.wallLevel);
+  // As a matrix: [x', y'] = [a x + b y, c x + d y] about the middle.
+  let m = { a: kx, b: 0, c: 0, d: ky };
+  let shape = kx <= ky ? { q: kx / ky, phi: 0 } : { q: ky / kx, phi: Math.PI / 2 };
+  if (spec.slant) {
+    const phi = (spec.slant.phiDeg * Math.PI) / 180;
+    const c = Math.cos(phi);
+    const n = Math.sin(phi);
+    const k = spec.slant.q - 1;
+    m = { a: 1 + k * c * c, b: k * c * n, c: k * c * n, d: 1 + k * n * n };
+    shape = { q: spec.slant.q, phi };
+  }
+  const mapX = (x: number, y: number) => W / 2 + m.a * (x - W / 2) + m.b * (y - H / 2);
+  const mapY = (x: number, y: number) => H / 2 + m.c * (x - W / 2) + m.d * (y - H / 2);
+  paintBackdrop(ctx, W, H, spec.backdrop, mapY(W / 2, H * 0.865), rand, spec.wallLevel);
   ctx.save();
   ctx.translate(W / 2, H / 2);
-  ctx.scale(kx, ky);
+  ctx.transform(m.a, m.c, m.b, m.d, 0, 0);
   ctx.translate(-W / 2, -H / 2);
   const drawn = drawSampleBike(ctx as unknown as SampleContext, W, H, {
     backdrop: false,
@@ -223,12 +243,15 @@ export async function makePhoto(spec: PhotoSpec, W = PHOTO_W, H = PHOTO_H): Prom
     rgba = new Uint8ClampedArray(actx.getImageData(0, 0, W, H).data);
   }
 
+  // Radii are measured vertically, as the first finder reads them. A slanted wheel has no
+  // upright radius to speak of: its radii are given along its long axis, which is life size.
+  const tall = spec.slant ? 1 : ky;
   const wheel = (w: { cx: number; cy: number; ro: number; ri0: number; rt: number }) => ({
-    cx: mapX(w.cx),
-    cy: mapY(w.cy),
-    ro: w.ro * ky, // radii are measured vertically
-    ri0: w.ri0 * ky,
-    rt: w.rt * ky,
+    cx: mapX(w.cx, w.cy),
+    cy: mapY(w.cx, w.cy),
+    ro: w.ro * tall,
+    ri0: w.ri0 * tall,
+    rt: w.rt * tall,
   });
   const rear = wheel(drawn.rear);
   const front = wheel(drawn.front);
@@ -241,6 +264,8 @@ export async function makePhoto(spec: PhotoSpec, W = PHOTO_W, H = PHOTO_H): Prom
       rear,
       front,
       sx: kx / ky,
+      shape,
+      longOverTall: spec.slant ? 1 : Math.max(kx, ky) / ky,
       wheelbaseMm: drawn.truth.wheelbaseMm,
       rearDepthMm: drawn.truth.rearDepthMm,
       frontDepthMm: drawn.truth.frontDepthMm,

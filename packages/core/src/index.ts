@@ -34,3 +34,17 @@ export type { BikeFit, CentreGuess, EllipseFit } from './find.ts';
 
 export { barMove, cockpitPosition, frameSkeleton, saddleTop } from './skeleton.ts';
 export type { CockpitPosition, CockpitSetup, FrameGeometry, FrameSkeleton, Point } from './skeleton.ts';
+
+// Reading real photos: wheels as ellipses at a slant, each ring with its own centre.
+export { corrected, ROUND, shapeOf, shortening, tiltDeg, toPhoto, toRound } from './shape.ts';
+export type { Matrix2, Shape } from './shape.ts';
+export { locateWheels } from './locate.ts';
+export type { WheelSeed } from './locate.ts';
+export { ringField } from './field.ts';
+export type { RingField } from './field.ts';
+export { circleThrough, edgePoints, findRings, radiusAt, unwrap } from './trace.ts';
+export type { Circle, EdgePoint, Ring, RingSearch, Strip } from './trace.ts';
+export { readBike, readWheel } from './read.ts';
+export type { BikeReading, Known, RingReading, WheelReading, WheelTrace } from './read.ts';
+export { measureBike, tyreStandsMm } from './measure.ts';
+export type { BikeMeasure, KnownSizes, Ruler, WheelMeasure } from './measure.ts';

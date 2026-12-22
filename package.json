@@ -25,7 +25,8 @@
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
     "e2e": "npm run e2e -w @fitting-room/web",
-    "shots": "npm run shots -w @fitting-room/web"
+    "shots": "npm run shots -w @fitting-room/web",
+    "ruler": "node --experimental-strip-types --no-warnings packages/core/scripts/real-photos.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
