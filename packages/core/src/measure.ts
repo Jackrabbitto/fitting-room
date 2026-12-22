@@ -116,6 +116,38 @@ function agreedEdge(a: WheelReading, b: WheelReading, wantMm?: number): Agreed |
   return best;
 }
 
+/**
+ * Where tyre meets rim on one wheel, when the other wheel shows no ring that agrees with it: the
+ * clearest ring between rim and tyre on either wheel, if it is followed well round. Less sure
+ * than a pair, and still better than guessing the tyre: a gravel tyre stands twice as tall as a
+ * road one.
+ */
+function loneEdge(a: WheelReading, b: WheelReading, wantMm?: number): Agreed | null {
+  let best: { ring: RingReading; left: boolean; heightMm: number } | null = null;
+  for (const [wheel, left] of [
+    [a, true],
+    [b, false],
+  ] as const) {
+    for (const ring of wheel.between) {
+      const heightMm = standsOver(wheel, ring);
+      if (!(heightMm >= 15 && heightMm <= 62) || ring.support < 0.42) continue;
+      if (wantMm !== undefined && Math.abs(heightMm - wantMm) > 6) continue;
+      if (!best || ring.support > best.ring.support) best = { ring, left, heightMm };
+    }
+  }
+  if (!best) return null;
+  const { heightMm } = best;
+  // the other wheel's line is placed from its tyre, at the same height
+  const placed = (w: WheelReading): RingReading => ({
+    cx: w.inner.cx,
+    cy: w.inner.cy,
+    r: ((w.tyre?.r ?? 0) * RIM_EDGE_RADIUS_MM) / (RIM_EDGE_RADIUS_MM + heightMm),
+    support: 0,
+    strength: 0,
+  });
+  return { heightMm, left: best.left ? best.ring : placed(a), right: best.left ? placed(b) : best.ring };
+}
+
 /** One wheel's measures, with the tyre taken to stand a given height above the rim's edge. */
 function measureWheel(
   w: WheelReading,
@@ -153,7 +185,7 @@ function measureWheel(
     tyreStandsMm: tyreHeight,
     tiltDeg: tilt,
     edge,
-    edgeRead: read !== null,
+    edgeRead: read !== null && read.support > 0,
   };
 }
 
@@ -193,7 +225,8 @@ export function measureBike(bike: BikeReading, known?: KnownSizes): BikeMeasure 
   const tries: BikeMeasure[] = [];
   const agreed =
     agreedEdge(bike.left, bike.right, want) ??
-    (want !== undefined ? agreedEdge(bike.left, bike.right) : null);
+    (want !== undefined ? agreedEdge(bike.left, bike.right) : null) ??
+    (bike.left.tyre && bike.right.tyre ? loneEdge(bike.left, bike.right, want) : null);
   if (agreed) tries.push(withHeight(bike, agreed.heightMm, 'rim edge', agreed));
   if (want !== undefined) tries.push(withHeight(bike, want, 'tyre size'));
   if (!tries.length) tries.push(withHeight(bike, tyreStandsMm(TYPICAL_TYRE_MM), 'typical tyre'));

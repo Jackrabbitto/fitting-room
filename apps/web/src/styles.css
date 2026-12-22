@@ -215,6 +215,117 @@ button {
   display: block;
 }
 
+/* The photo screen: header, a line of readings, the photo, and the tray under the thumb. */
+.tryon {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tryon .top,
+.tryon .hud,
+.tryon .tray {
+  position: static;
+}
+.tryon .top,
+.tryon .hud {
+  pointer-events: auto;
+}
+.tryon .hud {
+  padding: 0 var(--gutter) 8px;
+  min-height: 44px;
+}
+/* The three rules of a photo the ruler can read, as the brief's pictograms will be. */
+.rules {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rule;
+}
+.rules li {
+  counter-increment: rule;
+  padding: 8px 10px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 4px;
+  font: 400 11px/1.3 var(--font-ui);
+  text-transform: uppercase;
+}
+.rules li::before {
+  content: counter(rule);
+  display: block;
+  margin-bottom: 4px;
+  color: var(--accent);
+}
+@media (max-width: 519px) {
+  .tryon .mark span,
+  .tryon .hud-note .name {
+    display: none;
+  }
+}
+/* Over the photo's corner, so that showing it moves nothing. */
+.compare {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 10px;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.badge {
+  bottom: auto;
+  top: 12px;
+}
+.tryon a.pill {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+.photo-stage-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.photo-view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stage-note,
+.badge {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 12px;
+  max-width: calc(100% - 2 * var(--gutter));
+  border: 1px solid var(--glass-rim);
+  border-radius: 4px;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  font: 400 11px/1.4 var(--font-ui);
+  text-transform: uppercase;
+  text-align: center;
+  pointer-events: none;
+}
+.stage-note {
+  top: 12px;
+}
+.badge {
+  bottom: 12px;
+  color: var(--accent);
+}
+
 /* What the bike is, on the left; where it is seen from, on the right. */
 .hud {
   position: absolute;
@@ -800,6 +911,31 @@ button.readout[aria-pressed='true'] .readout-label {
   :root {
     --gutter: 28px;
   }
+  .tryon {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    column-gap: var(--gutter);
+  }
+  .tryon .top {
+    grid-column: 1 / -1;
+  }
+  .tryon .hud,
+  .tryon .photo-stage-wrap {
+    grid-column: 1;
+  }
+  .tryon .tray {
+    grid-column: 2;
+    grid-row: 2 / 4;
+    align-self: center;
+    transform: none;
+    margin-right: var(--gutter);
+  }
+  .tryon .views {
+    position: static;
+  }
+  .tryon .photo-stage-wrap {
+    margin: 0 0 var(--gutter) var(--gutter);
+  }
   .tray {
     inset: 50% var(--gutter) auto auto;
     transform: translateY(-50%);
@@ -856,6 +992,22 @@ button.readout[aria-pressed='true'] .readout-label {
 
 /* A phone lying down: the tray beside the bike too, slimmer. */
 @media (orientation: landscape) and (max-height: 559px) and (min-width: 640px) {
+  .tryon {
+    grid-template-columns: minmax(0, 1fr) min(46vw, 380px);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .tryon .top,
+  .tryon .hud,
+  .tryon .photo-stage-wrap {
+    grid-column: 1;
+  }
+  .tryon .tray {
+    grid-column: 2;
+    grid-row: 1 / 4;
+  }
+  .tryon .views {
+    position: static;
+  }
   .tray {
     inset: 0 0 0 auto;
     width: min(46vw, 380px);

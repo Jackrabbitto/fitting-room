@@ -79,37 +79,50 @@ const quality = (ring: Ring) => ring.support * Math.sqrt(ring.strength);
 /**
  * Which ring is which.
  *
- * The rim and the tyre make one dark band. Its two sides are the wheel's clearest rings: the rim's
- * inner edge, and the tyre's outer edge. Inside the band there may be a fainter ring where tyre
- * meets rim.
+ * The rim and the tyre make one band, and the wall behind shows either side of it: through the
+ * spokes inside, and beyond the tyre outside. So the band's two sides are the first and the last
+ * ring met going outward. Rings in between are the band's own: lettering, a sheen on the tyre,
+ * and the line where tyre meets rim.
  *
+ *   The tyre's edge is the outermost ring, as long as it is followed nearly as far round as the
+ *   best ring out there: a mudguard or the tyre's shadow on a wall shows over less of the circle.
+ *
+ *   The rim's inner edge is the innermost ring that gets darker going outward, into the rim. A
+ *   ring just inside or outside a clearer one of the same kind is the same edge found twice,
+ *   and is not counted. Lettering that stops short of the rim's edge makes rings of its own
+ *   just outside it; they get lighter going outward, and are passed over.
  */
 function label(rings: Ring[], known?: Known): Labelled | null {
   const tyreOverEdge = known?.tyreOverEdge;
   // a rim 20 to 95 mm deep under a tyre 23 to 60 mm tall, unless the other wheel says more
   const [low, high] = known?.innerOverTyre ?? [0.58, 0.9];
-  // told where to look, a fainter ring will do: black rim on a dark wall shows only at its lettering
-  const told = known?.innerOverTyre !== undefined;
-  let best: Labelled | null = null;
-  let bestScore = 0;
-  for (const inner of rings) {
-    if (inner.support < (told ? 0.3 : 0.4)) continue;
-    for (const tyre of rings) {
-      if (tyre.support < (told ? 0.3 : 0.33)) continue;
-      const ratio = inner.r0 / tyre.r0;
-      if (ratio < low || ratio > high) continue;
-      // going out, a tyre gives way to something lighter far more often than not
-      const score = quality(inner) + quality(tyre) * (tyre.brighterOut ? 1 : 0.6);
-      if (score > bestScore) {
-        bestScore = score;
-        best = { inner, tyre, between: [] };
-      }
-    }
-  }
-  if (!best || !best.tyre) return null;
-  const { inner, tyre } = best;
+  const least = known?.innerOverTyre ? 0.3 : 0.33;
+  const usable = rings.filter((ring) => ring.support >= least);
+  if (usable.length < 2) return null;
+
+  const reach = Math.max(...usable.map((ring) => ring.r0));
+  const outer = usable.filter((ring) => ring.r0 >= reach * 0.8);
+  const best = Math.max(...outer.map(quality));
+  const tyre = outer.filter((ring) => quality(ring) >= 0.7 * best).reduce((p, q) => (q.r0 > p.r0 ? q : p));
+
+  const within = usable.filter(
+    (ring) => ring !== tyre && ring.r0 / tyre.r0 >= low && ring.r0 / tyre.r0 <= high,
+  );
+  // darker going outward, into a dark rim; if no ring does that, the rim is a light one
+  const into = within.some((ring) => !ring.brighterOut) ? within.filter((ring) => !ring.brighterOut) : within;
+  const whole = into.filter(
+    (ring) =>
+      !into.some(
+        (other) =>
+          other !== ring && quality(other) > quality(ring) && Math.abs(other.r0 - ring.r0) < 0.05 * ring.r0,
+      ),
+  );
+  if (!whole.length) return null;
+  const top = Math.max(...whole.map(quality));
+  const inner = whole.filter((ring) => quality(ring) >= 0.4 * top).reduce((p, q) => (q.r0 < p.r0 ? q : p));
+
   // where tyre meets rim: between the two, a tyre's height in from the tyre's edge
-  best.between = rings
+  const between = rings
     .filter(
       (ring) =>
         ring !== inner &&
@@ -121,7 +134,7 @@ function label(rings: Ring[], known?: Known): Labelled | null {
         (!tyreOverEdge || Math.abs(ring.r0 - tyre.r0 / tyreOverEdge) < 0.02 * tyre.r0),
     )
     .sort((p, q) => quality(q) - quality(p));
-  return best;
+  return { inner, tyre, between };
 }
 
 /** The ring's edge points, as offsets in a shape's round space about a fixed place in the photo. */
@@ -331,8 +344,11 @@ export function readWheel(
   if (!middle) return null;
 
   // Then about that centre, in that shape, every ring is a true circle, a little off-centre at most.
-  const lo = middle.r * 0.8;
-  const hi = middle.r * 1.78; // the tallest tyre over the deepest rim
+  // Looked for from well inside the deepest rim to just beyond the tyre, whatever the first pass
+  // took the rim's inner edge to be: it may have taken the line where tyre meets rim for it.
+  const tyreR = middle.r * (guess.tyre.r0 / guess.inner.r0);
+  const lo = tyreR * 0.52;
+  const hi = tyreR * 1.14;
   const strip = unwrap(g, W, H, middle.cx, middle.cy, trued, lo, hi, 0.5, 720);
   const rings = findRings(strip, edgePoints(strip, 2.5, 14), {
     rLo: lo + 3,

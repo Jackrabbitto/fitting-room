@@ -22,9 +22,12 @@ function siteHeaders(): Record<string, string> {
  */
 const hasPhotos = existsSync(new URL('./public/real/manifest.json', import.meta.url));
 
+/** Whether this build carries riders' sample photos, lent for a private preview. Likewise not in the repository. */
+const hasSamples = existsSync(new URL('./public/real/samples.json', import.meta.url));
+
 export default defineConfig({
   plugins: [react()],
-  define: { __HAS_PHOTOS__: JSON.stringify(hasPhotos) },
+  define: { __HAS_PHOTOS__: JSON.stringify(hasPhotos), __HAS_SAMPLES__: JSON.stringify(hasSamples) },
   build: { target: 'es2022' },
   server: { port: 5173 },
   preview: { port: 4173, strictPort: true, headers: siteHeaders() },

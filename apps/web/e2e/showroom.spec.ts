@@ -46,7 +46,12 @@ const spill = (page: Page) =>
       );
   });
 
+/** The showroom's address: the app opens on the photo screen, and the showroom is asked for. */
+const showroom = (path: string) =>
+  path.includes('?') ? path.replace('?', '?showroom&') : `${path}?showroom`;
+
 async function open(page: Page, size = PHONE, path = '/', withPhotos = false) {
+  path = showroom(path);
   // Makers' photos are not in the repository. Every check runs without them unless it asks for
   // the stand-in drawings, so a machine that happens to hold real photos gives the same answers.
   await photos(page, withPhotos);
@@ -83,7 +88,7 @@ test.describe('the showroom', () => {
     await open(page);
     await expect(page).toHaveTitle('Fitting Room');
     await expect(page.getByRole('heading', { name: 'Fitting Room' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Use my bike' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Use my photo' })).toBeVisible();
     await expect(depth(page, 'rear')).toHaveText('45');
     await expect(depth(page, 'front')).toHaveText('45');
     await expect(page.getByTestId('wheelbase')).toHaveText('981');
@@ -126,7 +131,7 @@ test.describe('the showroom', () => {
         );
       for (let i = 1; i < names.length; i++) expect(names[i][0] - names[i - 1][1]).toBeGreaterThanOrEqual(6);
       for (const control of [
-        page.getByRole('button', { name: 'Use my bike' }),
+        page.getByRole('link', { name: 'Use my photo' }),
         tab(page, 'Bike'),
         tab(page, 'Colour'),
       ]) {
@@ -648,11 +653,11 @@ test.describe('the showroom', () => {
     await expect(bike(page)).toBeVisible();
   });
 
-  test('says when own-photo measuring is not built yet', async ({ page }) => {
+  test('leads back to the photo screen', async ({ page }) => {
     await open(page);
-    await expect(page.getByRole('status')).toBeHidden();
-    await page.getByRole('button', { name: 'Use my bike' }).click();
-    await expect(page.getByRole('status')).toContainText('pick a frame under Bike');
+    await page.getByRole('link', { name: 'Use my photo' }).click();
+    await expect(page).not.toHaveURL(/showroom/);
+    await expect(page.getByRole('button', { name: 'Use my photo' })).toBeVisible();
   });
 
   test('shows how long a frame takes when asked to', async ({ page }) => {
@@ -665,7 +670,7 @@ test.describe('the showroom', () => {
 test.describe('the opening', () => {
   test('shows the bike from the front quarter, then turns it side on', async ({ page }) => {
     await page.setViewportSize(PHONE);
-    await page.goto('/');
+    await page.goto('/?showroom');
     // The turn comes 1.4 s after the page is up, which a slow machine may not catch in the act:
     // what can be relied on is where it ends. A machine that draws the scene in software can
     // take a long while to get there.

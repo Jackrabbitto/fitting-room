@@ -9,12 +9,13 @@ for it before planning work beyond what `docs/STATUS.md` lists.
 
 ## What this is
 
-A mobile web app that shows a rider new parts on their bike, at true scale, before they buy.
-Since 22 December 2026 the centrepiece is a 3D showroom: an original bike model, built to scale
-from geometry numbers, lit like a car in a studio, with the controls in Bonk's design language.
-Real bikes are drawn as generic frames on their makers' published geometry, and named wheelsets
-and groupsets bring their makers' published numbers, from `packages/catalogue`. The photo ruler
-from the prototype is kept underneath, in `packages/core`.
+A mobile web app that shows a rider new parts on a photo of their own bike, at true scale, before
+they buy. The first screen is the photo: it is measured by its own wheels, on the device, and its
+rims are redrawn deeper or shallower as a ruler is dragged. This is the brief's plan, confirmed by
+the founder on 22 December 2026 after a 3D showroom and makers' studio photos were both tried and
+set aside. Both are still in the code, behind the Photo tab's "3D showroom", and get no more work
+unless the founder asks. Real bikes and parts bring their makers' published numbers, from
+`packages/catalogue`.
 
 ## Hard rules
 
@@ -43,6 +44,9 @@ from the prototype is kept underneath, in `packages/core`.
 4. **Never say a part fits.** The app may say published numbers show a conflict, or show none.
    Cockpit numbers are labelled a preview, not a bike fit.
 5. **Privacy.** A rider's photo stays on the device until they press a button that sends it.
+   Riders' photos lent for testing, the founder's included, are never committed: they live in
+   `.cache/real-photos` and, for the private preview's samples, `apps/web/public/real`, both
+   ignored by git, with the camera's tags removed.
    Location data is stripped before any upload. Keys for outside services live only in server
    functions and Netlify's environment settings, never in the app or this repository.
    `apps/web/public/_headers` enforces the first of these: loosen its `connect-src` only on
@@ -72,6 +76,10 @@ design language, nothing cartoonish.
 
 - Write the check that decides a piece of work is done first, then the feature.
 - Keep `packages/core` free of page code. It is type-checked with no DOM and no Node types.
+- The ruler is held to real photos with `npm run ruler`, which reads them from
+  `.cache/real-photos` (see the top of `packages/core/scripts/real-photos.ts`). Run it after any
+  change to how a photo is read, and look at the rings it draws in `.cache/real-photos/read`
+  before trusting its numbers. A change that helps one photo often hurts another.
 - Look at a real screenshot at phone size before calling any screen done: `npm run shots` writes
   them to `shots/`. Sizes that matter: 390 by 760, 390 by 664 (an iPhone with Safari's bars
   showing), 360 by 640.
@@ -86,6 +94,7 @@ design language, nothing cartoonish.
 npm run dev        # the app on a local server
 npm run check      # format, lint, types, unit checks
 npm run e2e        # build, then drive the app in Chrome (Playwright)
+npm run ruler      # read the real photos in .cache/real-photos, if any are there
 npm run shots      # screenshots to shots/
 npm test           # unit checks only
 npm run test:watch
@@ -98,27 +107,27 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 
 ## Map
 
+- `apps/web/src/App.tsx`: opens the photo screen, or the 3D showroom when the address asks.
+- `apps/web/src/TryOn.tsx`, `apps/web/src/tryon/`: the photo screen. `photo.ts` takes a photo
+  in, `reading.ts` reads it, `PhotoView.tsx` draws it with its rims redrawn.
+- `packages/core/src/{locate,field,trace,read,measure,shape}.ts`: the ruler for real photos.
+  `read.ts` says how the steps fit together; `measure.ts` says which ruler gives millimetres.
+- `packages/core/src/rim.ts`: a rim made deeper or shallower on a real photo.
+- `packages/core/scripts/real-photos.ts`: holds the ruler to real photos kept outside git.
+- `packages/core/src/{ruler,morph,find,rings,image}.ts`: the first ruler and morph, ported from
+  the prototype and checked against it bit for bit. Generated photos only.
+- `packages/core/src/skeleton.ts`: geometry chart in, points out.
+- `packages/core/test/`: unit checks; `reader/` holds the new ruler to generated photos with no
+  taps, `finder/` the first one.
 - `packages/catalogue/src/{bikes,wheelsets,groupsets}.ts`: real bikes and parts, as sourced
   numbers. `sourced.ts` is the rule every number follows. To add a bike, add its chart's rows and
   the page they were read on; the check holds the chart against its own wheelbase.
-- `apps/web/src/showroom/spec.ts`: what a bike is, as numbers; the sample frames; the frames,
-  wheelsets and groupsets on offer; the options.
-- `apps/web/src/showroom/parts/`: one builder per part family, in millimetres about the bottom
-  bracket. `frame.ts` holds the three generic frame families and keeps each clear of its tyres.
-  `decal.ts` sets what is printed on a rim. `loft.ts` makes every tube.
-- `apps/web/src/showroom/bike.ts`: assembles the parts and rebuilds only what a change touches.
-- `apps/web/src/showroom/stage.ts`: renderer, floor, reflection, camera moves.
-- `apps/web/src/showroom/readouts.ts`: every number and sentence shown beside the bike, and the
-  list behind the Sources sheet.
-- `apps/web/src/App.tsx`, `apps/web/src/ui/`: the tray, tabs, rulers and readouts.
-- `apps/web/src/photo/`, `apps/web/src/ui/PhotoStage.tsx`: the photo view. A maker's photo of a
-  bike, cut into layers, with another maker's wheel photos laid in behind the frame at true scale.
-- `tools/photos/`: fetches the makers' photos listed in `sources.json` and cuts them
-  (`layers.py`, `build.py`; Python with OpenCV). It needs the makers' sites reachable. Look at the
-  sheets it writes to `.cache/photos/sheets` before showing anything. The checks drive the photo
-  view with stand-in drawings (`apps/web/e2e/photos.ts`), never with makers' photos.
-- `packages/core/src/skeleton.ts`: geometry chart in, points out.
-- `packages/core/src/{ruler,morph,find,rings,image}.ts`: the photo ruler, ported from the prototype.
-- `packages/core/test/`: unit checks, the wheel finder on generated photos, and the port checked
-  against the prototype bit for bit.
 - `packages/catalogue/test/`: the data check.
+- `apps/web/src/ui/`: the tray's controls and the ruler you drag, shared by both screens.
+- `apps/web/src/Showroom.tsx`, `apps/web/src/showroom/`: the 3D showroom. `spec.ts` is what a
+  bike is, as numbers; `parts/` has one builder per part family; `bike.ts` assembles them;
+  `stage.ts` is the renderer and camera; `readouts.ts` every number and sentence beside the bike.
+- `apps/web/src/photo/`, `apps/web/src/ui/PhotoStage.tsx`: the makers' photo view inside the
+  showroom. `tools/photos/` fetches and cuts the makers' photos (Python with OpenCV).
+- `apps/web/e2e/`: `tryon.spec.ts` drives the photo screen on drawings, `showroom.spec.ts` the
+  showroom. Neither uses a rider's or a maker's photo.

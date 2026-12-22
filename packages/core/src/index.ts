@@ -48,3 +48,5 @@ export { readBike, readWheel } from './read.ts';
 export type { BikeReading, Known, RingReading, WheelReading, WheelTrace } from './read.ts';
 export { measureBike, tyreStandsMm } from './measure.ts';
 export type { BikeMeasure, KnownSizes, Ruler, WheelMeasure } from './measure.ts';
+export { prepareRim, renderRim, rimLimits } from './rim.ts';
+export type { FrontMask, RimLayer, RimWheel } from './rim.ts';
