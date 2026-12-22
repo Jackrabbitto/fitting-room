@@ -313,7 +313,7 @@ export function Showroom() {
           <h1>Fitting Room</h1>
           <span>3D preview</span>
         </div>
-        <a className="pill" href={window.location.pathname}>
+        <a className="pill" href="#photo">
           Use my photo
         </a>
       </header>

@@ -253,7 +253,7 @@ test.describe('the photo screen', () => {
     await tab(page, 'Photo').click();
     await expect(page.getByTestId('photo-note')).toContainText('not sent anywhere');
     await page.getByRole('link', { name: '3D showroom' }).click();
-    await expect(page).toHaveURL(/showroom/);
+    await expect(page).toHaveURL(/#showroom$/);
     await expect(page.getByTestId('showroom')).toBeVisible({ timeout: 30_000 });
   });
 });

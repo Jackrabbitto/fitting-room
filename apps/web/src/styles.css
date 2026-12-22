@@ -278,7 +278,7 @@ button {
   bottom: auto;
   top: 12px;
 }
-.tryon a.pill {
+a.pill {
   display: inline-flex;
   align-items: center;
   text-decoration: none;

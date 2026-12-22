@@ -656,8 +656,9 @@ test.describe('the showroom', () => {
   test('leads back to the photo screen', async ({ page }) => {
     await open(page);
     await page.getByRole('link', { name: 'Use my photo' }).click();
-    await expect(page).not.toHaveURL(/showroom/);
+    await expect(page).toHaveURL(/#photo$/);
     await expect(page.getByRole('button', { name: 'Use my photo' })).toBeVisible();
+    await expect(bike(page)).toHaveCount(0);
   });
 
   test('shows how long a frame takes when asked to', async ({ page }) => {

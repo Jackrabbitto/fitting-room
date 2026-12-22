@@ -405,7 +405,7 @@ export function TryOn() {
                 <button type="button" className="pill small" onClick={() => picker.current?.click()}>
                   Take or choose
                 </button>
-                <a className="pill small" href="?showroom">
+                <a className="pill small" href="#showroom">
                   3D showroom
                 </a>
               </Row>
