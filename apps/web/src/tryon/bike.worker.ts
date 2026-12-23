@@ -23,7 +23,7 @@ import type { PhotoPixels } from './photo.ts';
  * unrolling the tyres so that they can be drawn at another width.
  *
  * All of it happens on the rider's device. The only things fetched are the segmentation model's
- * files, from this site, the first time a photo needs them.
+ * files, from this site, the first time a photo needs them or is about to.
  */
 
 interface Models {
@@ -33,6 +33,8 @@ interface Models {
 
 /** What the page asks for. Every question has a number, and its answer carries the same one. */
 export type Ask =
+  /** Only fetches the model, for a photo that is about to be chosen. */
+  | { do: 'warm'; models: Models }
   | { do: 'open'; photo: PhotoPixels; finer?: PhotoPixels; read: boolean }
   | { do: 'closer'; near?: { x: number; y: number }[]; models: Models }
   | {
@@ -95,11 +97,15 @@ async function fetchAll(urls: string[], step: (share: number) => void): Promise<
   );
 }
 
-function openModel(urls: Models, step: (share: number) => void) {
+/** Who is told how much of the model has been fetched: whoever waits for it now, if anyone does. */
+let hear: (share: number) => void = () => undefined;
+
+function openModel(urls: Models, step?: (share: number) => void) {
+  if (step) hear = step;
   model ??= (async () => {
     // one thread: more need the page to be cut off from every other site, which a preview is not
     ort.env.wasm.numThreads = 1;
-    const [look, ask] = await fetchAll([urls.look, urls.ask], step);
+    const [look, ask] = await fetchAll([urls.look, urls.ask], (share) => hear(share));
     return openSegmenter(ort, carriedModel(look), carriedModel(ask));
   })();
   model.catch(() => {
@@ -111,6 +117,10 @@ function openModel(urls: Models, step: (share: number) => void) {
 async function answer(id: number, ask: Ask): Promise<void> {
   const say = (a: Answer, give: Transferable[] = []) => self.postMessage({ id, ...a }, { transfer: give });
   switch (ask.do) {
+    case 'warm': {
+      await openModel(ask.models);
+      return;
+    }
     case 'open': {
       photo = ask.photo;
       finer = ask.finer;

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { NameBike } from '../tryon/NameBike.tsx';
 import { YOURS } from '../tryon/own.ts';
 import { PhotoView } from '../tryon/PhotoView.tsx';
@@ -32,7 +32,7 @@ import {
   type Side,
 } from './questions.ts';
 import { SideRow } from './SideRow.tsx';
-import { TakeAway } from './TakeAway.tsx';
+import { TakeAway, type Keepsake } from './TakeAway.tsx';
 import { usePictures } from './usePictures.ts';
 import { WheelPicker } from './WheelPicker.tsx';
 import { beforeYouBuy, factsOf, messageOf, type OnBike } from './words.ts';
@@ -112,7 +112,7 @@ export function Settle({ on }: { on: TheBike }) {
   const [close, setClose] = useState(false);
   /** What the rider was asked for while their photo was worked on, whether or not they said. */
   const [askedFor, setAskedFor] = useState<readonly string[]>([]);
-  const [keepsake, setKeepsake] = useState<string | null>(null);
+  const [keepsake, setKeepsake] = useState<Keepsake | null>(null);
   const { notice, say } = useNotice();
   const picker = useRef<HTMLInputElement>(null);
   const stack = useRef<HTMLDivElement>(null);
@@ -252,6 +252,11 @@ export function Settle({ on }: { on: TheBike }) {
     setWanted(null);
     setClose(false);
   };
+  /** Opens the phone's own way of taking or finding a photo, and gets ready for what comes back. */
+  const bring = () => {
+    on.warm();
+    picker.current?.click();
+  };
   const take = async (file: File) => {
     reset();
     if (!(await on.open(photoFromFile(file).then((p) => ({ key: ownKey(), photo: p })))))
@@ -287,7 +292,9 @@ export function Settle({ on }: { on: TheBike }) {
       return canvas ? [{ view: canvas, facts: factsOf(side, c, onBike), kept: side === last.kept }] : [];
     });
     const blob = await pictureOf(titleOf(round, c), answer.title, sides).catch(() => null);
-    if (blob) setKeepsake(URL.createObjectURL(blob));
+    if (!blob) return;
+    const file = new File([blob], 'fitting-room.jpg', { type: blob.type });
+    setKeepsake({ file, url: URL.createObjectURL(blob) });
   };
 
   // --- what it says ---
@@ -301,7 +308,7 @@ export function Settle({ on }: { on: TheBike }) {
    */
   const met = [...(round?.q === 'mine' ? [] : c.before), { duels: round?.duels.slice(0, -1) ?? [] }];
   const known = (side: Side) => side === YOURS || stage !== 'choosing' || seenIn(met).has(side);
-  const nameOf = (side: Side) => factsOf(side, c, onBike).name;
+  const nameOf = (side: Side) => factsOf(side, c, onBike).full;
 
   /** What led to the question: the wheels it starts from, or those the bike has. */
   const before = c.before.at(-1);
@@ -333,13 +340,6 @@ export function Settle({ on }: { on: TheBike }) {
   );
   const chosen = answer && answer.kept !== YOURS ? c.pool.find(({ id }) => id === answer.kept) : undefined;
   const after = stage === 'answered' ? begin(next, all) : null;
-  /** The pages the two wheels' numbers were read on. */
-  const sources = last
-    ? [last.a, last.b].flatMap((side) => {
-        const { name, source } = factsOf(side, c, onBike);
-        return source ? [{ name, source }] : [];
-      })
-    : [];
   const working =
     status === 'reading'
       ? 'Measuring by the wheels'
@@ -411,7 +411,7 @@ export function Settle({ on }: { on: TheBike }) {
     }
     if (lost)
       return (
-        <button type="button" className="main" onClick={() => picker.current?.click()} data-testid="main">
+        <button type="button" className="main" onClick={bring} data-testid="main">
           Choose another photo
         </button>
       );
@@ -452,6 +452,7 @@ export function Settle({ on }: { on: TheBike }) {
       letter={letterOf(side)}
       facts={known(side) ? factsOf(side, c, onBike) : null}
       state={inView === side && isDrawn(side) ? 'On the bike' : isDrawn(side) ? 'Tap to see' : 'Not on yet'}
+      picture={waits && !isDrawn(side) ? choices.find(({ set }) => set.id === side)?.card : undefined}
       brief={stage === 'answered'}
       showing={inView === side}
       kept={stage !== 'choosing' && last?.kept === side}
@@ -609,25 +610,15 @@ export function Settle({ on }: { on: TheBike }) {
                 {row(last.a)}
                 {row(last.b)}
               </div>
-              <ul className="checks" data-testid="checks">
-                {chosen &&
-                  beforeYouBuy(chosen, c, onBike).map(({ text, flag }) => (
+              {chosen && (
+                <ul className="checks" data-testid="checks">
+                  {beforeYouBuy(chosen, c, onBike).map(({ text, flag }) => (
                     <li key={text} className={flag ? 'flagged' : undefined}>
                       {text}
                     </li>
                   ))}
-                <li>
-                  Numbers from{' '}
-                  {sources.map(({ name, source }, i) => (
-                    <Fragment key={name}>
-                      {i > 0 && ' and '}
-                      <a className="link" href={source} target="_blank" rel="noreferrer noopener">
-                        {name}
-                      </a>
-                    </Fragment>
-                  ))}
-                </li>
-              </ul>
+                </ul>
+              )}
             </div>
             {after && (
               <button type="button" className="main" onClick={pressed(() => ask(next))} data-testid="main">
@@ -635,7 +626,7 @@ export function Settle({ on }: { on: TheBike }) {
               </button>
             )}
             <div className="ways">
-              <button type="button" className="pill small" onClick={() => picker.current?.click()}>
+              <button type="button" className="pill small" onClick={bring}>
                 My own photo
               </button>
               <button type="button" className="pill small" onClick={() => setAsking(true)}>
@@ -683,7 +674,7 @@ export function Settle({ on }: { on: TheBike }) {
         open={sheet === 'bikes'}
         own={own.id ? nameOf(YOURS) : own.depth ? 'Not named' : 'Not read yet'}
         onOpen={(id) => void goTo(id)}
-        onPhoto={() => picker.current?.click()}
+        onPhoto={bring}
         onName={() => setSheet('name')}
         onWheels={() => setSheet('own')}
         onForget={() => {
@@ -720,7 +711,7 @@ export function Settle({ on }: { on: TheBike }) {
         message={round && answer ? messageOf(round, c, onBike) : ''}
         onClose={() => {
           setSheet((was) => (was === 'take' ? null : was));
-          if (keepsake) URL.revokeObjectURL(keepsake);
+          if (keepsake) URL.revokeObjectURL(keepsake.url);
           setKeepsake(null);
         }}
       />

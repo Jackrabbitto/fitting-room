@@ -9,6 +9,7 @@ export function SideRow({
   letter,
   facts,
   state,
+  picture,
   showing,
   kept,
   brief = false,
@@ -19,9 +20,11 @@ export function SideRow({
   facts: Facts | null;
   /** What to say of it while they may not. */
   state: string;
+  /** Its maker's picture, for as long as it is not on the bike. */
+  picture?: string;
   showing: boolean;
   kept: boolean;
-  /** Its name, depth and weight on one line, for when there is more to say under it. */
+  /** On two lines and without its tyres, for when there is more to say under it. */
   brief?: boolean;
   onShow?: () => void;
 }) {
@@ -37,18 +40,18 @@ export function SideRow({
         type="button"
         className="side-show"
         aria-pressed={showing}
-        aria-label={`Show ${letter}${facts ? `, ${facts.maker} ${facts.name}` : ''}`}
+        aria-label={`Show ${letter}${facts ? `, ${facts.full}` : ''}`}
         disabled={!onShow}
         onClick={onShow}
       />
       <span className="side-letter" aria-hidden="true">
         {letter}
-        {kept && <i className={brief ? 'visually-hidden' : undefined}>Kept</i>}
+        {kept && <i>Kept</i>}
       </span>
       {facts ? (
         <>
           <span className="side-name">
-            {!brief && <small>{facts.maker}</small>}
+            <small>{facts.maker}</small>
             {facts.name}
             {!brief && facts.tyres && <small>{facts.tyres}</small>}
           </span>
@@ -65,7 +68,7 @@ export function SideRow({
             ) : (
               facts.source && <span>No weight given</span>
             )}
-            {!brief && facts.source && (
+            {facts.source && (
               <a className="link" href={facts.source} target="_blank" rel="noreferrer noopener">
                 Source
               </a>
@@ -73,7 +76,10 @@ export function SideRow({
           </span>
         </>
       ) : (
-        <span className="side-state">{state}</span>
+        <>
+          <span className="side-state">{state}</span>
+          {picture && <img src={picture} alt="" decoding="async" />}
+        </>
       )}
     </div>
   );

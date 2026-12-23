@@ -368,6 +368,8 @@ export function useBike() {
     /** How deep a rim was read to be, in millimetres. */
     asRead: (name: 'rear' | 'front') => (measure ? measure[sideOf(name, facesLeft)].rimDepthMm : 0),
     open,
+    /** Gets ready for a photo the rider is about to choose: finding one takes them less long than the model does. */
+    warm: () => (work.current ??= new BikeWork()).warm(),
     pointOut,
     /** Forgets a first tap whose second never came. */
     clearTaps: () => setTaps([]),

@@ -119,6 +119,8 @@ const DEEP_FROM_MM = 40;
 const USUAL_MM = 50;
 /** Two depths closer than this look the same. */
 const SAME_WITHIN_MM = 1.5;
+/** A pair deeper at one end and shallower at the other by less than this looks as deep. */
+const LEVEL_WITHIN_MM = 4;
 
 export const middling = ({ front, rear }: Depths): number => (front + rear) / 2;
 export const depthsOf = (set: Wheelset): Depths => ({
@@ -132,12 +134,12 @@ export const grams = (g: number): string => g.toLocaleString('en-GB');
 
 const find = (c: Case, side: Side): Wheelset | undefined => c.pool.find((w) => w.id === side);
 
-/** How deep a side is, in the middle of front and rear. */
-const depthAt = (c: Case, side: Side): number => {
+/** How deep a side is, front and rear, and in the middle of the two. */
+const depthsAt = (c: Case, side: Side): Depths => {
   const set = find(c, side);
-  if (set) return middling(depthsOf(set));
-  return c.own.depth ? middling(c.own.depth) : USUAL_MM;
+  return set ? depthsOf(set) : (c.own.depth ?? { front: USUAL_MM, rear: USUAL_MM });
 };
+const depthAt = (c: Case, side: Side): number => middling(depthsAt(c, side));
 const weightAt = (c: Case, side: Side): number | undefined =>
   side === YOURS ? c.own.weightG : find(c, side)?.weightG?.value;
 
@@ -236,8 +238,14 @@ const OPENING: Record<Asked, (c: Case) => Opening | null> = {
     const either = others.filter((w) => w.use === 'both');
     // where the maker of one gives its tyres, more can be said of it
     const known = either.filter((w) => tyresFor(w).from);
-    const second = nearest(known.length ? known : either, mm) ?? nearest(made.slice(1), mm);
-    return pair(nearest(made, mm)?.id, second?.id);
+    const first = nearest(made, mm);
+    const second =
+      nearest(known.length ? known : either, mm) ??
+      nearest(
+        made.filter((w) => w !== first),
+        mm,
+      );
+    return pair(first?.id, second?.id);
   },
   // From the wheel that was kept: whatever has not been on the bike yet, nearest it first.
   beat(c) {
@@ -326,23 +334,36 @@ export function titleOf(round: Pick<Round, 'q' | 'duels'>, c: Case): string {
 
 /** How two sides differ, in words, where they do: "6 mm deeper", "264 g heavier". */
 function differ(one: Side, other: Side, c: Case): { depth: string | null; weight: string | null } {
-  const mm = depthAt(c, one) - depthAt(c, other);
-  const [g, h] = [weightAt(c, one), weightAt(c, other)];
-  const more = g !== undefined && h !== undefined ? g - h : 0;
+  const [p, q] = [depthsAt(c, one), depthsAt(c, other)];
+  const [front, rear] = [p.front - q.front, p.rear - q.rear];
   // a depth read off a photo is not to the millimetre
   const read = [one, other].includes(YOURS) && !c.own.id;
-  const by = `${read ? 'about ' : ''}${Math.max(1, Math.round(Math.abs(mm)))}`;
+  const by = (mm: number) =>
+    `${read ? 'about ' : ''}${Math.max(1, Math.round(Math.abs(mm)))} mm ${mm > 0 ? 'deeper' : 'shallower'}`;
+  const crossed = front * rear < 0 && !read;
+  const most = crossed ? Math.max(Math.abs(front), Math.abs(rear)) : Math.abs(front + rear) / 2;
+  const [g, h] = [weightAt(c, one), weightAt(c, other)];
+  const more = g !== undefined && h !== undefined ? g - h : 0;
   return {
-    depth: Math.abs(mm) < SAME_WITHIN_MM ? null : `${by} mm ${mm > 0 ? 'deeper' : 'shallower'}`,
+    depth:
+      most < (crossed ? LEVEL_WITHIN_MM : SAME_WITHIN_MM)
+        ? null
+        : crossed
+          ? `${by(front)} in front and ${by(rear)} behind`
+          : by((front + rear) / 2),
     weight: Math.abs(more) < 10 ? null : `${grams(Math.abs(more))} g ${more > 0 ? 'heavier' : 'lighter'}`,
   };
 }
+
+/** Whether two sides are as deep as each other to the millimetre, front and rear. */
+const level = (one: Side, other: Side, c: Case): boolean =>
+  depthWords(depthsAt(c, one)) === depthWords(depthsAt(c, other));
 
 /** What a choice made by eye came to, in millimetres and grams. */
 export function wentFrom(kept: Side, other: Side, c: Case): string {
   const { depth, weight } = differ(kept, other, c);
   if (depth) return `You went ${depth}${weight ? `, and ${weight}` : ''}.`;
-  return weight ? `The same depth, and ${weight}.` : 'The same depth, near enough.';
+  return `${level(kept, other, c) ? 'The same' : 'About the same'} depth${weight ? `, and ${weight}` : ''}.`;
 }
 
 /** Words in a row, as they are said: a, b and c. */
@@ -368,11 +389,12 @@ export function answerTo(round: Pick<Round, 'q' | 'duels'>, c: Case): Answer {
   const passed = `You passed on ${listed(lost.map((side) => `the ${name(side)}`))}.`;
   const say = (title: string, text: string): Answer => ({ title, text, kept, best });
 
+  const alike = `${level(best, YOURS, c) ? '' : 'about '}as deep as yours`;
   const beside = differ(best, YOURS, c);
   const versus = [beside.depth && `${beside.depth} than yours`, beside.weight].filter(Boolean).join(', and ');
   const compared = versus
     ? `The ${name(best)} is ${versus}${beside.depth ? '' : ' than yours'}.`
-    : `The ${name(best)} is as deep as yours.`;
+    : `The ${name(best)} is ${alike}.`;
 
   if (kept === YOURS) {
     switch (round.q) {
@@ -429,7 +451,7 @@ export function answerTo(round: Pick<Round, 'q' | 'duels'>, c: Case): Answer {
       const from = champion(c);
       if (from === YOURS) {
         const saves = (weightAt(c, YOURS) ?? 0) - (weightAt(c, kept) ?? 0);
-        const depth = beside.depth ? `${beside.depth} than yours` : 'as deep as yours';
+        const depth = beside.depth ? `${beside.depth} than yours` : alike;
         return say(`Yes: ${grams(saves)} g lighter.`, `The ${name(kept)} is ${depth}.`);
       }
       const other = kept === from ? lost[0] : from;

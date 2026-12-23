@@ -164,7 +164,7 @@ test.describe('the question', () => {
     await steady(page);
     await page.getByRole('button', { name: 'Change to B' }).click();
     await next(page);
-    await expect(page.getByTestId('eyebrow')).toHaveText('Now against the 808 Firecrest');
+    await expect(page.getByTestId('eyebrow')).toHaveText('Now against the Zipp 808 Firecrest');
     await expect(tag(page).locator('b')).toHaveText('B');
     await bothOn(page);
     expect((await onBike(page)).colour).toBe('cyan');
@@ -176,7 +176,7 @@ test.describe('the question', () => {
     // the last to come is what is on the bike already, as it was photographed
     await next(page);
     await expect(page.getByTestId('eyebrow')).toHaveText('Now against what you own');
-    await expect(side(page, 'B')).toContainText(/On it now.*ENVE SES 4\.5 Pro.*49\/55 mm.*1,295 g/i);
+    await expect(side(page, 'B')).toContainText(/On it now: ENVE.*SES 4\.5 Pro.*49\/55 mm.*1,295 g/i);
     expect((await onBike(page)).colour).toBe('none');
     await expect(main(page)).toHaveText('Keep mine');
     await keep(page, 'B');
@@ -206,7 +206,11 @@ test.describe('the question', () => {
     const checks = page.getByTestId('checks');
     await expect(checks).toContainText('Zipp lists 28 to 35 mm tyres for it. Yours are 28 mm.');
     await expect(checks).toContainText('Not checked here: price, freehub and brake rotors. Ask the shop.');
-    await expect(checks.getByRole('link')).toHaveText(['404 Firecrest', 'ENVE SES 4.5 Pro']);
+    for (const letter of ['A', 'B'] as const)
+      await expect(side(page, letter).getByRole('link', { name: 'Source' })).toHaveAttribute(
+        'href',
+        /^https:\/\//,
+      );
 
     await page.getByRole('button', { name: 'Save or send' }).click();
     const sheet = page.getByRole('dialog', { name: 'Take it with you' });
@@ -218,6 +222,9 @@ test.describe('the question', () => {
       return img.naturalWidth;
     });
     expect(size).toBe(1080);
+    const saved = page.waitForEvent('download');
+    await sheet.getByRole('button', { name: 'Save the picture' }).click();
+    expect((await saved).suggestedFilename()).toBe('fitting-room.jpg');
     const message = sheet.getByTestId('message');
     await expect(message).toHaveValue(
       /^For my Cervélo S5, size 54, I’d go for the Zipp 404 Firecrest over the ENVE SES 4\.5 Pro on it now\./,
@@ -228,7 +235,7 @@ test.describe('the question', () => {
     // the next question starts from the wheel that was kept
     await expect(main(page)).toHaveText('Next Can I get 58 mm lighter?');
     await next(page);
-    await expect(page.getByTestId('eyebrow')).toHaveText('You kept the 404 Firecrest');
+    await expect(page.getByTestId('eyebrow')).toHaveText('You kept the Zipp 404 Firecrest');
     await expect(side(page, 'A')).toContainText('404 Firecrest');
     await bothOn(page);
     expect((await onBike(page)).colour).toBe('cyan');
@@ -270,6 +277,8 @@ test.describe('the question', () => {
     await page.getByRole('button', { name: 'Ask another' }).click();
     await page.getByRole('button', { name: 'Would gravel wheels suit it?' }).click();
     await keep(page, 'A');
+    await expect(side(page, 'A')).toContainText('G SES 6.7 Pro');
+    await expect(side(page, 'B')).toContainText('G23');
     await next(page);
     await keep(page, 'A');
     await expect(question(page)).toHaveText('On looks, gravel wheels suit it.');
@@ -354,13 +363,19 @@ test.describe('the next visit', () => {
       .getByRole('button', { name: 'Scope Artech 6' })
       .click();
     await expect(page.getByTestId('eyebrow')).toHaveText('On it now: Scope Artech 6, 65 mm');
+    // the two that are coming can be seen until they are on the bike, and are still not named
+    for (const letter of ['A', 'B'] as const) {
+      await expect(side(page, letter).locator('img')).toBeVisible();
+      await expect(side(page, letter)).not.toContainText(/firecrest/i);
+    }
     await bothOn(page);
+    await expect(page.locator('.side img')).toHaveCount(0);
     expect((await onBike(page)).colour).toBe('green');
     await keep(page, 'A');
     await next(page);
     await keep(page, 'B');
     await next(page);
-    await expect(side(page, 'B')).toContainText(/On it now.*Scope Artech 6/i);
+    await expect(side(page, 'B')).toContainText(/On it now: Scope.*Artech 6/i);
     await keep(page, 'A');
     await expect(question(page)).toHaveText('58 mm is your depth.');
     await page.close();
@@ -369,7 +384,7 @@ test.describe('the next visit', () => {
     watch(again);
     await visit(again);
     await expect(question(again)).toHaveText('Can I get 58 mm lighter?');
-    await expect(again.getByTestId('eyebrow')).toHaveText('You kept the 404 Firecrest');
+    await expect(again.getByTestId('eyebrow')).toHaveText('You kept the Zipp 404 Firecrest');
     // it was traced the last time: both wheels are on in a moment, with no word of help
     await expect(again.getByTestId('flip')).toBeVisible({ timeout: 20_000 });
     await expect(again.getByTestId('working')).toHaveCount(0);
@@ -391,15 +406,39 @@ test.describe('the next visit', () => {
     await expect(bikes.getByRole('button', { name: /^Your photo/ })).toHaveCount(0);
   });
 
+  test('has what traces a photo on its way as soon as a rider reaches for one', async ({ page }) => {
+    const fetched: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('mobile-sam-look')) fetched.push(r.url());
+    });
+    // the first bike cannot be traced here, so nothing that does it is there yet
+    await page.route('**/models/**', (route) => route.abort());
+    await visit(page);
+    await expect(page.getByTestId('line')).toContainText('could not be traced', { timeout: 60_000 });
+    await page.unroute('**/models/**');
+    const before = fetched.length;
+
+    await page.getByTestId('bikes').click();
+    const reached = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Take or choose a photo' }).click();
+    const chooser = await reached;
+    await expect.poll(() => fetched.length).toBe(before + 1);
+
+    // and it is fetched only the once: the photo that comes back is traced with it
+    await chooser.setFiles({ name: 'mine.png', mimeType: 'image/png', buffer: drawing('slanted') });
+    await expect(page.getByTestId('working')).toHaveText(/· (3[6-9]|[4-9]\d)%$/, { timeout: 60_000 });
+    expect(fetched).toHaveLength(before + 1);
+  });
+
   test('takes up a question that was left half way', async ({ page, context }) => {
     await visit(page);
     await keep(page, 'A');
     await next(page);
-    await expect(page.getByTestId('eyebrow')).toHaveText('Now against the 303 Firecrest');
+    await expect(page.getByTestId('eyebrow')).toHaveText('Now against the Zipp 303 Firecrest');
     await page.close();
     const again = await context.newPage();
     await visit(again);
-    await expect(again.getByTestId('eyebrow')).toHaveText('Now against the 303 Firecrest');
+    await expect(again.getByTestId('eyebrow')).toHaveText('Now against the Zipp 303 Firecrest');
     await expect(side(again, 'A')).toContainText('303 Firecrest');
     await bothOn(again);
     expect((await onBike(again)).colour).toBe('green');

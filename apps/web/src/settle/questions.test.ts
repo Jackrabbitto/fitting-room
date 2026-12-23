@@ -99,6 +99,40 @@ describe('every question', () => {
       });
 });
 
+describe('whatever wheels there are pictures of', () => {
+  /** The same numbers between 0 and 1 every time, so that what fails once fails again. */
+  const dice = (seed: number) => () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+
+  it('never sets a wheel against itself, or the rider’s own against the same under its maker’s name', () => {
+    const roll = dice(20261223);
+    let asked = 0;
+    for (const [name, bike] of Object.entries(BIKES))
+      for (let n = 0; n < 500; n++) {
+        const few = [...WHEELSETS].sort(() => roll() - 0.5).slice(0, 2 + Math.floor(roll() * 7));
+        let c: Case = { ...bike, pool: few };
+        // one question after another, as they come up, each from what the last one left
+        for (let k = 0; k < 4; k++) {
+          for (const q of EVERY) {
+            const first = begin(q, c);
+            if (!first) continue;
+            asked++;
+            const sides = [first.duels[0].a, first.duels[0].b, ...first.then];
+            expect(new Set(sides).size, `${q} on the ${name}: ${sides.join(', ')}`).toBe(sides.length);
+            expect(sides).not.toContain(c.own.id);
+          }
+          const q = nextQuestion(c);
+          if (!begin(q, c)) break;
+          const round = play(q, c, (a, b) => (roll() < 0.5 ? a : b));
+          c = { ...c, before: [...c.before, done(round, c)] };
+        }
+      }
+    expect(asked).toBeGreaterThan(5000);
+  });
+});
+
 describe('how deep is too deep', () => {
   it('opens on the shallow and the deep one of three alike, then brings the one in between', () => {
     const first = begin('deep', S5)!;
@@ -277,7 +311,24 @@ describe('what a choice says', () => {
     expect(went('zipp-454-nsw', 'zipp-404-firecrest')).toBe('The same depth, and 159 g lighter.');
     // a maker that gives no weight is not guessed at
     expect(went('bontrager-aeolus-rsl-75', 'bontrager-aeolus-rsl-51')).toBe('You went 24 mm deeper.');
-    expect(went('bontrager-aeolus-rsl-51', 'cadex-max-50')).toBe('The same depth, near enough.');
+    expect(went('bontrager-aeolus-rsl-51', 'cadex-max-50')).toBe('About the same depth.');
+  });
+
+  it('says front and rear apart where one is deeper and the other shallower', () => {
+    expect(wentFrom('roval-rapide-clx-iii', YOURS, S5)).toBe(
+      'You went 2 mm deeper in front and 7 mm shallower behind, and 10 g heavier.',
+    );
+    // a millimetre or two each way is no difference to the eye
+    expect(wentFrom('roval-rapide-clx-iii', 'cadex-max-50', S5)).toBe(
+      'About the same depth, and 15 g heavier.',
+    );
+    const round = play('loud', S5, preferring('roval-rapide-clx-iii'));
+    expect(answerTo(round, S5).text).toBe(
+      'The Rapide CLX III is 2 mm deeper in front and 7 mm shallower behind than yours, and 10 g heavier.',
+    );
+    // a depth read off a photo is not that sure: it is one number
+    const read: Case = { ...UNNAMED, own: { use: 'road', depth: { front: 49, rear: 55 } } };
+    expect(wentFrom('roval-rapide-clx-iii', YOURS, read)).toBe('You went about 3 mm shallower.');
   });
 
   it('does not weigh wheels nobody has named', () => {

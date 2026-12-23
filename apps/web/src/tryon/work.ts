@@ -61,6 +61,12 @@ export class BikeWork {
     });
   }
 
+  /** Fetches the model for a photo the rider is about to choose. Nobody waits for it. */
+  warm() {
+    this.worker ??= this.start();
+    this.worker.postMessage({ id: 0, do: 'warm', models: models() } satisfies Ask & { id: number });
+  }
+
   /** Hands a photo over and reads its wheels, or only hands it over when it has been read before. */
   async open(photo: WorkingPhoto, read = true): Promise<BikeReading | null> {
     // whatever was still being worked out was about another photo

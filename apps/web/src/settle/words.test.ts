@@ -29,6 +29,7 @@ describe('a wheel’s card', () => {
     expect(factsOf('zipp-404-firecrest', CASE, S5)).toEqual({
       maker: 'Zipp',
       name: '404 Firecrest',
+      full: 'Zipp 404 Firecrest',
       depth: '58',
       weight: '1,559',
       tyres: '28 to 35 mm tyres',
@@ -64,8 +65,9 @@ describe('a wheel’s card', () => {
 
   it('gives the rider’s own by name where they are named, and as they were read where not', () => {
     expect(factsOf(YOURS, CASE, S5)).toMatchObject({
-      maker: 'On it now',
-      name: 'ENVE SES 4.5 Pro',
+      maker: 'On it now: ENVE',
+      name: 'SES 4.5 Pro',
+      full: 'ENVE SES 4.5 Pro',
       depth: '49/55',
       weight: '1,295',
       tyres: '28 mm tyres and up',
@@ -74,6 +76,7 @@ describe('a wheel’s card', () => {
     expect(factsOf(YOURS, unnamed, S5)).toEqual({
       maker: 'On it now',
       name: 'Your own',
+      full: 'Your own',
       depth: 'About 46/47',
       weight: null,
       tyres: null,

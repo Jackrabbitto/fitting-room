@@ -73,6 +73,7 @@
   position: absolute;
   left: var(--gutter);
   top: 8px;
+  max-width: calc(100% - 2 * var(--gutter) - 78px); /* clear of "Closer" */
   display: flex;
   align-items: center;
   margin: 0;
@@ -84,6 +85,7 @@
   pointer-events: none;
 }
 .tag b {
+  flex: none;
   display: grid;
   place-items: center;
   width: 38px;
@@ -147,7 +149,8 @@
 }
 .side[data-brief='true'] {
   height: auto;
-  min-height: 42px;
+  min-height: 46px;
+  padding-block: 5px;
   gap: 8px;
 }
 .side[data-brief='true'] .side-letter {
@@ -155,9 +158,11 @@
   font-size: 16.5px;
 }
 .side[data-brief='true'] .side-numbers {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+  grid-template-columns: auto auto;
+  column-gap: 10px;
+}
+.side[data-brief='true'] .side-numbers .link {
+  grid-column: 1 / -1;
 }
 .side[data-kept='true'] .side-letter {
   color: var(--accent);
@@ -195,6 +200,14 @@
   margin-top: 4px;
   font: 400 11px/1 var(--font-ui);
   color: var(--accent);
+}
+/* A wheel that is still to come, as its maker shows it. */
+.side img {
+  width: 92px;
+  height: 100%;
+  margin: 0 -12px 0 auto;
+  object-fit: cover;
+  border-radius: 0 3px 3px 0;
 }
 .side-name {
   flex: 1 1 auto;
@@ -242,6 +255,11 @@
   font: 400 13.75px/1.25 var(--font-ui);
   text-wrap: balance;
   transition: opacity var(--dur) var(--ease);
+}
+.main.quiet {
+  border: 1px solid var(--glass-rim);
+  background: none;
+  color: var(--ink);
 }
 .main small {
   font-size: 11px;

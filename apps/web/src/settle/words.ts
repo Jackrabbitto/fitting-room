@@ -30,8 +30,11 @@ export interface OnBike {
 
 /** What a wheel's card says of it. */
 export interface Facts {
+  /** Its maker, after "On it now" where it is the rider's own. */
   maker: string;
   name: string;
+  /** Maker and name, for where it stands alone. */
+  full: string;
   /** Front and rear, or one number where they are the same: null while the rider's own have not been read. */
   depth: string | null;
   /** The pair's, in grams, where its maker gives one. */
@@ -68,6 +71,7 @@ export function factsOf(side: Side, c: Case, on: OnBike): Facts {
     return {
       maker: 'On it now',
       name: 'Your own',
+      full: 'Your own',
       depth: c.own.depth && `About ${depthWords(c.own.depth)}`,
       weight: null,
       tyres: null,
@@ -78,8 +82,9 @@ export function factsOf(side: Side, c: Case, on: OnBike): Facts {
   const narrowest = tyresFor(set).from?.mm;
   const tooWide = !own && on.widestMm !== undefined && narrowest !== undefined && narrowest > on.widestMm;
   return {
-    maker: own ? 'On it now' : set.maker,
-    name: own ? `${set.maker} ${set.name}` : set.name,
+    maker: own ? `On it now: ${set.maker}` : set.maker,
+    name: set.name,
+    full: `${set.maker} ${set.name}`,
     depth: depthWords(depthsOf(set)),
     weight: set.weightG ? grams(set.weightG.value) : null,
     tyres: tyreWords(set),
