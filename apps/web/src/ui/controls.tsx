@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 /* Small controls shared by the tray's panels. */
 
@@ -194,6 +194,7 @@ export function Sheet({
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useId();
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
@@ -204,7 +205,7 @@ export function Sheet({
     <dialog
       ref={dialog}
       className="sheet"
-      aria-labelledby="sheet-title"
+      aria-labelledby={heading}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === dialog.current) onClose();
@@ -212,7 +213,7 @@ export function Sheet({
     >
       <div className="sheet-inner">
         <header className="sheet-top">
-          <h2 id="sheet-title">{title}</h2>
+          <h2 id={heading}>{title}</h2>
           <button type="button" className="pill small" onClick={onClose}>
             Close
           </button>

@@ -159,6 +159,10 @@ button {
 .top > * {
   pointer-events: auto;
 }
+.top-pills {
+  display: flex;
+  gap: 6px;
+}
 .mark {
   display: flex;
   align-items: baseline;

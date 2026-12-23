@@ -7,8 +7,8 @@ import type { TyreReport } from './tyres.ts';
  */
 
 const grams = (n: number) => n.toLocaleString('en-GB');
-/** Two numbers as one where they are the same. */
-export const both = (rear: number, front: number) => (rear === front ? `${rear}` : `${rear}/${front}`);
+/** Front and rear as makers give them, or one number where they are the same. */
+export const both = (front: number, rear: number) => (rear === front ? `${rear}` : `${front}/${rear}`);
 
 export function WheelFacts({
   set,
@@ -31,7 +31,7 @@ export function WheelFacts({
     const [rear, front] = [set.rear[which]?.value, set.front[which]?.value];
     return rear && front ? (
       <>
-        <b>{both(rear, front)}</b> {words}
+        <b>{both(front, rear)}</b> {words}
       </>
     ) : null;
   };
@@ -40,10 +40,10 @@ export function WheelFacts({
   return (
     <div className="wheel-facts" data-testid="wheel-facts">
       <p>
-        <b>{both(set.rear.depthMm.value, set.front.depthMm.value)}</b> mm deep
+        <b>{both(set.front.depthMm.value, set.rear.depthMm.value)}</b> mm deep
         {yours && (
           <>
-            , yours about <b>{both(yours.rear, yours.front)}</b>
+            , yours about <b>{both(yours.front, yours.rear)}</b>
           </>
         )}
         {overLimit && <em> · over the UCI road limit</em>}

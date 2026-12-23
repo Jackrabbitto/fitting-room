@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Wheelset } from '@fitting-room/catalogue';
+import { YOURS } from './own.ts';
 import type { WheelChoice } from './pictures.ts';
 
 /*
@@ -7,8 +8,6 @@ import type { WheelChoice } from './pictures.ts';
  * looks. The first card is the rider's own. A wheel that will not take the tyres on the bike says
  * which it does.
  */
-
-export const YOURS = 'yours';
 
 export function WheelStrip({
   choices,

@@ -1,29 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BIKES, type Wheelset } from '@fitting-room/catalogue';
-import {
-  innerRadius,
-  measureBike,
-  tyreStandsMm,
-  tyreWidthMm,
-  type BikeReading,
-  type BikeStudy,
-  type ReadyPicture,
-  type Ruler as RulerName,
-} from '@fitting-room/core';
+import type { Wheelset } from '@fitting-room/catalogue';
+import { innerRadius, type Ruler as RulerName } from '@fitting-room/core';
 import { DEPTH_MAX, DEPTH_MIN, UCI_LIMIT } from './showroom/spec.ts';
+import { fittedOn, retyredFor, sideOf, type Pictures } from './tryon/fit.ts';
+import { NameBike } from './tryon/NameBike.tsx';
+import { YOURS } from './tryon/own.ts';
 import { PhotoView, type Fitted, type Retyred } from './tryon/PhotoView.tsx';
-import {
-  drawnSample,
-  loadSamples,
-  photoFrom,
-  photoFromFile,
-  sampleUrl,
-  type Sample,
-  type WorkingPhoto,
-} from './tryon/photo.ts';
-import { loadWheels, wheelPicture, type WheelChoice } from './tryon/pictures.ts';
-import { bikeBox, greyOf, read, rimWheel } from './tryon/reading.ts';
-import { unpackStudy, type SavedStudy } from './tryon/study.ts';
+import { photoFromFile } from './tryon/photo.ts';
+import { wheelPicture } from './tryon/pictures.ts';
+import { bikeBox, rimWheel } from './tryon/reading.ts';
 import { TyrePanel } from './tryon/TyrePanel.tsx';
 import {
   AS_IT_IS,
@@ -33,17 +18,19 @@ import {
   tagOf,
   tyreWords,
   wallsFor,
-  type OwnTyre,
   type TyreChoice,
 } from './tryon/tyres.ts';
+import { ownKey } from './settle/memory.ts';
+import { sampleOf, type TheBike } from './tryon/useBike.ts';
 import { both, WheelFacts } from './tryon/WheelFacts.tsx';
-import { WheelStrip, YOURS } from './tryon/WheelStrip.tsx';
-import { BikeWork, Overtaken, type ReadyWheels } from './tryon/work.ts';
-import { Readout, Row, Segmented, Sheet, Strip } from './ui/controls.tsx';
+import { WheelStrip } from './tryon/WheelStrip.tsx';
+import { Readout, Segmented, Strip } from './ui/controls.tsx';
 import { Ruler } from './ui/Ruler.tsx';
 
 /*
- * The first screen: a photo of a bike, and other wheels on it.
+ * The bench: a photo of a bike, and every wheel, tyre and depth to try on it, with no question asked.
+ * It is behind the question screen (Settle.tsx), and comes first only in a build with no pictures of
+ * wheels, where there is nothing to compare.
  *
  * Picking a wheel puts that wheel on: the maker's own picture of it, at its published depth, behind
  * the fork, the stays and the chain. The photo is measured by its own wheels so that all of it is
@@ -76,15 +63,6 @@ const isFor = (filter: string, set: Wheelset): boolean =>
   filter === set.maker ||
   (filter in FOR_USE && [FOR_USE[filter as keyof typeof FOR_USE], 'both'].includes(set.use));
 
-const NOT_NAMED = 'not-named';
-const BIKE_CHOICES = [
-  { id: NOT_NAMED, over: 'Bike', name: 'Not named' },
-  ...BIKES.map((b) => ({ id: b.id, over: b.maker, name: b.name })),
-];
-const TYRES = [0, 25, 28, 30, 32, 35, 38, 40, 45, 50, 55] as const;
-/** The widest tyre a frame that is not listed might be sold as taking. */
-const WIDEST = [0, 28, 30, 32, 34, 35, 38, 40, 45, 50, 55] as const;
-
 /** What each ruler means, in a sentence for the rider. */
 const BY: Record<RulerName, string> = {
   'rim edge': 'Scale read from the line where tyre meets rim: 317 mm from the hub on a 700c wheel.',
@@ -93,76 +71,29 @@ const BY: Record<RulerName, string> = {
   'typical tyre': 'Scale guessed from a typical 30 mm tyre. Naming your bike or tyre tightens it.',
 };
 
-/** How far the tracing of the bike in front of its wheels has got. */
-type Tracing = { state: 'idle' | 'done' | 'failed' } | { state: 'working'; share: number };
-
-/** A photo to open, with what was worked out about it beforehand, if anything was. */
-interface Opening {
-  photo: WorkingPhoto;
-  study?: BikeStudy;
-}
-
-/** A sample photo, with what is known about the bike in it. */
-async function sampleOf(sample: Sample): Promise<Opening> {
-  const saved: Promise<SavedStudy | null> = sample.study
-    ? fetch(sampleUrl(sample.study)).then(
-        (answer) => (answer.ok ? (answer.json() as Promise<SavedStudy>) : null),
-        () => null,
-      )
-    : Promise.resolve(null);
-  const [photo, study] = await Promise.all([photoFrom(sampleUrl(sample.image), sample.label), saved]);
-  return {
-    photo: { ...photo, known: { bike: sample.bike, size: sample.size, tyreMm: sample.tyreMm } },
-    // a study fits only the photo it was made of, at the size it was made at
-    study: study && study.W === photo.W && study.H === photo.H ? unpackStudy(study) : undefined,
-  };
-}
-
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
-export function TryOn() {
-  const [photo, setPhoto] = useState<WorkingPhoto | null>(null);
-  const [status, setStatus] = useState<'opening' | 'reading' | 'closer' | 'ready' | 'lost' | 'failed'>(
-    'opening',
-  );
-  /** How far a second, closer look for the wheels has got. */
-  const [looked, setLooked] = useState(0);
-  const [reading, setReading] = useState<BikeReading | null>(null);
-  const [study, setStudy] = useState<BikeStudy | null>(null);
-  const [tracing, setTracing] = useState<Tracing>({ state: 'idle' });
-  const [layers, setLayers] = useState<ReadyWheels | null>(null);
-  const work = useRef<BikeWork | null>(null);
-  /** Counts photos opened, so that work on an earlier one is dropped when it comes back. */
-  const turn = useRef(0);
-  /** Whether the frame has to be traced: for makers' wheels at once, and for tyres when they are looked at. */
-  const tracesFor = useRef(false);
-  const [taps, setTaps] = useState<{ x: number; y: number }[]>([]);
+export function TryOn({ on, toQuestion }: { on: TheBike; toQuestion: boolean }) {
+  const { photo, status, looked, reading, study, tracing, layers, measure, facesLeft, bare } = on;
+  const { samples, choices, taps, bike, size, ownTyre, asRead } = on;
+  const chart = size?.wheelbaseMm.value;
   const [tapping, setTapping] = useState(false);
-  const [samples, setSamples] = useState<Sample[]>([]);
-  const [choices, setChoices] = useState<WheelChoice[]>([]);
 
   const [wheelId, setWheelId] = useState<string>(YOURS);
   const [filter, setFilter] = useState<string>(EVERY_ONE);
-  const [pictures, setPictures] = useState<{ id: string; rear: ReadyPicture; front: ReadyPicture } | null>(
-    null,
-  );
+  const [pictures, setPictures] = useState<({ id: string } & Pictures) | null>(null);
   const [depth, setDepth] = useState<Record<WheelName, number | null>>({ rear: null, front: null });
   const [which, setWhich] = useState<WheelName>('rear');
   const [together, setTogether] = useState(true);
   /** What is picked on the Tyres tab. */
   const [tyre, setTyre] = useState<TyreChoice>(AS_IT_IS);
 
-  const [bikeId, setBikeId] = useState<string>(NOT_NAMED);
-  const [sizeId, setSizeId] = useState<string | null>(null);
-  /** The tyres on the bike in the photo, and the widest its frame is sold as taking: 0 where the rider has not said. */
-  const [tyreMm, setTyreMm] = useState(0);
-  const [widestMm, setWidestMm] = useState(0);
   const [naming, setNaming] = useState(false);
 
-  const [tab, setTab] = useState<Tab>('wheels');
+  const [picked, setTab] = useState<Tab | null>(null);
+  const tab = picked ?? (on.loaded && !choices.length ? 'depth' : 'wheels');
   const [held, setHeld] = useState(false);
   const [showRings, setShowRings] = useState(false);
-  const [flash, setFlash] = useState(false);
   const [whole, setWhole] = useState(false);
   const [notice, setNotice] = useState<{ text: string; id: number } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -174,160 +105,27 @@ export function TryOn() {
     return () => window.clearTimeout(leave);
   }, [notice]);
 
-  /** Shows the rings just found for a moment, so the rider sees what was measured. Not for those who asked for stillness. */
-  const showFound = () => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    setFlash(true);
-    window.setTimeout(() => setFlash(false), 2200);
-  };
-
-  /** Works out what stands in front of the wheels, which another wheel has to go in behind. */
-  const trace = (first: BikeReading, known: WorkingPhoto['known']) => {
-    const helper = work.current;
-    const mine = turn.current;
-    if (!helper) return;
-    setTracing({ state: 'working', share: 0 });
-    const named = BIKES.find((b) => b.id === known?.bike)?.sizes.find((s) => s.id === known?.size);
-    helper
-      .study(
-        first,
-        { tyreMm: known?.tyreMm || undefined, wheelbaseMm: named?.wheelbaseMm.value },
-        (share) => {
-          if (turn.current === mine) setTracing({ state: 'working', share });
-        },
-      )
-      .then((done) => {
-        if (turn.current !== mine) return;
-        setReading(done.bike);
-        setStudy(done);
-        setTracing({ state: 'done' });
-      })
-      .catch((why: unknown) => {
-        if (turn.current === mine && !(why instanceof Overtaken)) setTracing({ state: 'failed' });
-      });
-  };
-
-  /** Takes a photo in: shows it at once, then reads it, then traces the bike in it. */
-  const take = async (wait: Promise<Opening> | Opening) => {
-    const mine = ++turn.current;
-    const live = () => turn.current === mine;
-    setStatus((s) => (s === 'opening' ? s : 'reading'));
-    let next: Opening;
-    try {
-      next = await wait;
-    } catch {
-      if (live()) setStatus('failed');
-      return;
-    }
-    if (!live()) return;
-    const known = next.photo.known;
-    setPhoto(next.photo);
-    setReading(next.study?.bike ?? null);
-    setStudy(next.study ?? null);
-    setTracing({ state: next.study ? 'done' : 'idle' });
-    setLayers(null);
-    setTaps([]);
-    setTapping(false);
+  // Another photo, or the wheels found again in this one: what was set for the last one goes.
+  const [met, setMet] = useState({ opened: on.opened, found: on.found });
+  if (met.opened !== on.opened || met.found !== on.found) {
+    setMet({ opened: on.opened, found: on.found });
     setDepth({ rear: null, front: null });
-    setBikeId(known?.bike ?? NOT_NAMED);
-    setSizeId(known?.size ?? null);
-    setTyreMm(known?.tyreMm ?? 0);
-    setWidestMm(0);
-    setTyre(AS_IT_IS);
-    setWhole(false);
-    const helper = (work.current ??= new BikeWork());
-    if (next.study) {
-      setStatus('ready');
-      showFound();
-      helper.open(next.photo, false).catch(() => undefined);
-      return;
+    setTapping(false);
+    if (met.opened !== on.opened) {
+      setTyre(AS_IT_IS);
+      setWhole(false);
     }
-    setStatus('reading');
-    let found: BikeReading | null;
-    try {
-      found = await helper.open(next.photo);
-    } catch (why) {
-      if (why instanceof Overtaken || !live()) return;
-      // no worker to be had: read it here, and let the screen wait
-      const p = next.photo;
-      const finer = p.finer && { W: p.finer.W, H: p.finer.H, px: p.finer.pixels.data };
-      found = read(greyOf({ W: p.W, H: p.H, px: p.pixels.data }, finer));
-    }
-    if (!live()) return;
-    if (!found) {
-      // Not a bike seen from the side. Look again, slower: a photo from an angle takes more finding.
-      setLooked(0);
-      setStatus('closer');
-      try {
-        found = await helper.closer((share) => {
-          if (live()) setLooked(share);
-        });
-      } catch (why) {
-        if (why instanceof Overtaken) return;
-        found = null; // the model could not be fetched or run: the rider can still point the wheels out
-      }
-      if (!live()) return;
-    }
-    setReading(found);
-    setStatus(found ? 'ready' : 'lost');
-    if (!found) return;
-    showFound();
-    if (tracesFor.current) trace(found, known);
-  };
+  }
 
-  // On opening: a bike already there to try wheels on. A rider's own photo, where this build
-  // carries one; the drawn bike where it does not.
-  const opened = useRef(false);
+  /** The rings just found are shown for a moment, so the rider sees what was measured. Not for those who asked for stillness. */
+  const [still] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [flashed, setFlashed] = useState(on.found);
+  const flash = !still && flashed !== on.found;
   useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    void Promise.all([loadSamples(), loadWheels()]).then(([list, wheels]) => {
-      setSamples(list);
-      setChoices(wheels);
-      tracesFor.current = wheels.length > 0;
-      if (!wheels.length) setTab('depth');
-      void take(list[0] ? sampleOf(list[0]) : { photo: drawnSample() });
-    });
-  });
-  useEffect(
-    () => () => {
-      work.current?.close();
-      work.current = null;
-    },
-    [],
-  );
-
-  const bike = BIKES.find((b) => b.id === bikeId) ?? null;
-  const size = bike?.sizes.find((s) => s.id === sizeId) ?? null;
-  const chart = size?.wheelbaseMm.value;
-  const measure = useMemo(() => {
-    if (!reading) return null;
-    const named = BIKES.find((b) => b.id === bikeId)?.sizes.find((s) => s.id === sizeId);
-    return measureBike(reading, { tyreMm: tyreMm || undefined, wheelbaseMm: named?.wheelbaseMm.value });
-  }, [reading, tyreMm, bikeId, sizeId]);
-
-  // Which wheel is the rear: the left one in the usual drive-side photo.
-  const facesLeft = study?.facesLeft ?? false;
-  const sideOf = (name: WheelName) =>
-    ((name === 'rear') !== facesLeft ? 'left' : 'right') as 'left' | 'right';
-  const asRead = (name: WheelName) => (measure ? measure[sideOf(name)].rimDepthMm : 0);
-
-  // The old rims and spokes taken out, ready for another wheel: again whenever the scale changes.
-  useEffect(() => {
-    if (!study || !measure || !work.current) return;
-    let live = true;
-    work.current
-      .ready(study, measure)
-      .then((done) => {
-        if (live) setLayers(done);
-      })
-      .catch((why: unknown) => {
-        if (live && !(why instanceof Overtaken)) setTracing({ state: 'failed' });
-      });
-    return () => {
-      live = false;
-    };
-  }, [study, measure]);
+    if (!flash) return;
+    const leave = window.setTimeout(() => setFlashed(on.found), 2200);
+    return () => window.clearTimeout(leave);
+  }, [flash, on.found]);
 
   const chosen = choices.find((c) => c.set.id === wheelId) ?? null;
   // The chosen wheel's own pictures.
@@ -349,40 +147,15 @@ export function TryOn() {
   /** The wheel whose pictures are here: the one chosen, or the last one until those come. */
   const arrived = chosen && pictures ? (choices.find((c) => c.set.id === pictures.id)?.set ?? null) : null;
   /** That wheel, as the photo view needs it: once the bare wheels to put it on are there too. */
-  const fitted = useMemo((): Fitted[] | null => {
-    if (!arrived || !pictures || !layers || !measure) return null;
-    return (['rear', 'front'] as const).map((name) => {
-      const side = (name === 'rear') !== facesLeft ? 'left' : 'right';
-      const deep = arrived[name].depthMm.value;
-      return {
-        layer: layers[name].swap,
-        picture: pictures[name],
-        inner: innerRadius(measure[side], deep),
-      };
-    });
-  }, [arrived, layers, measure, pictures, facesLeft]);
-
-  /** The tyres on the bike in the photo: as the rider gave them, or as they were read. */
-  const stands = measure?.left.tyreStandsMm;
-  const onlyWider = measure?.angled ?? false;
-  const ownTyre = useMemo((): OwnTyre | null => {
-    if (tyreMm) return { mm: tyreMm, given: true, onlyWider };
-    return stands ? { mm: tyreWidthMm(stands), given: false, onlyWider } : null;
-  }, [tyreMm, stands, onlyWider]);
+  const fitted = useMemo(
+    (): Fitted[] | null => (arrived && pictures && bare ? fittedOn(arrived, pictures, bare) : null),
+    [arrived, pictures, bare],
+  );
   /** The tyres to draw. They go with the wheel that is drawn, which may still be the last one. */
-  const retyred = useMemo((): Retyred[] | null => {
-    if (!layers || !measure || !ownTyre) return null;
-    const { mm, tread } = shownOn(fitted && arrived, ownTyre, tyre);
-    if (mm === null && tread === 'own' && tyre.wall === 'own') return null;
-    return (['rear', 'front'] as const).flatMap((name) => {
-      const layer = layers[name].tyre;
-      if (!layer) return [];
-      const now = measure[(name === 'rear') !== facesLeft ? 'left' : 'right'].tyreStandsMm;
-      const more = mm === null || now === null ? 0 : tyreStandsMm(mm) - now;
-      const tall = layer.tall + more * layer.pxPerMm;
-      return [{ layer, look: { tall, tread, wall: tyre.wall, ownRim: !fitted } }];
-    });
-  }, [layers, measure, ownTyre, fitted, arrived, tyre, facesLeft]);
+  const retyred = useMemo(
+    (): Retyred[] | null => (bare && ownTyre ? retyredFor(fitted && arrived, ownTyre, tyre, bare) : null),
+    [bare, ownTyre, fitted, arrived, tyre],
+  );
 
   const own = useMemo(
     () =>
@@ -429,7 +202,7 @@ export function TryOn() {
   /** The tyres on the wheel that is picked, what is said of them, and the frame's widest. */
   const tyreOn = ownTyre && shownOn(set, ownTyre, tyre);
   const tyresNow = tyreOn && tyreWords(tyreOn.mm, tyre);
-  const widest = bike?.tyreMaxMm.value ?? (widestMm || undefined);
+  const widest = on.widestMm;
   const report = reportOf({
     set,
     bike,
@@ -462,67 +235,17 @@ export function TryOn() {
   /** Shows a tab. Tyres go in behind the frame, so the first look at them has it traced. */
   const openTab = (id: Tab) => {
     setTab(id);
-    if (id !== 'tyres') return;
-    tracesFor.current = true;
-    if (reading && status === 'ready' && tracing.state === 'idle') traceAgain();
-  };
-
-  const traceAgain = () => reading && trace(reading, { bike: bikeId, size: sizeId ?? undefined, tyreMm });
-
-  const pickBike = (id: string) => {
-    setBikeId(id);
-    const next = BIKES.find((b) => b.id === id);
-    if (!next) {
-      setSizeId(null);
-      return;
-    }
-    // The size whose chart wheelbase is nearest what the photo reads: a first guess to correct. A photo
-    // from an angle says nothing about the wheelbase, so there the guess is a middling size.
-    const blind = reading && measureBike(reading, { tyreMm: tyreMm || undefined });
-    const nearest =
-      blind && !blind.angled
-        ? next.sizes.reduce((p, q) =>
-            Math.abs(q.wheelbaseMm.value - blind.wheelbaseMm) <
-            Math.abs(p.wheelbaseMm.value - blind.wheelbaseMm)
-              ? q
-              : p,
-          )
-        : next.sizes[next.sizes.length >> 1];
-    setSizeId(nearest.id);
+    if (id === 'tyres' && reading && status === 'ready' && tracing.state === 'idle') on.traceNow();
   };
 
   const tapped = async (x: number, y: number) => {
-    const helper = work.current;
-    if (!photo || !helper) return;
-    const next = [...taps, { x, y }];
-    if (next.length < 2) {
-      setTaps(next);
-      return;
-    }
-    setTaps([]);
-    const mine = turn.current;
-    const before = status;
-    setLooked(0);
-    setStatus('closer');
-    const found = await helper
-      .closer((share) => {
-        if (turn.current === mine) setLooked(share);
-      }, next)
-      .catch(() => null);
-    if (turn.current !== mine) return;
-    if (!found) {
-      setStatus(before);
+    if ((await on.pointOut(x, y)) === 'nothing')
       say('No wheel could be made out there. Tap the middle of each wheel, one after the other.');
-      return;
-    }
-    setReading(found);
-    setStudy(null);
-    setLayers(null);
-    setStatus('ready');
-    setTapping(false);
-    setDepth({ rear: null, front: null });
-    showFound();
-    if (tracesFor.current) trace(found, { bike: bikeId, size: sizeId ?? undefined, tyreMm });
+  };
+
+  const take = async (file: File) => {
+    if (!(await on.open(photoFromFile(file).then((p) => ({ key: ownKey(), photo: p })))))
+      say('That file could not be opened as a photo.');
   };
 
   const askTaps = status === 'lost' || (tapping && status !== 'closer');
@@ -579,7 +302,7 @@ export function TryOn() {
   const noTrace = tracing.state === 'failed' && (
     <p className="report flag" data-testid="no-trace">
       Your frame could not be traced on this device, so nothing can go in behind it.{' '}
-      <button type="button" className="link" onClick={traceAgain}>
+      <button type="button" className="link" onClick={on.traceNow}>
         Try again
       </button>
     </p>
@@ -592,9 +315,16 @@ export function TryOn() {
           <h1>Fitting Room</h1>
           <span>Your bike, to scale</span>
         </div>
-        <button className="pill" type="button" onClick={() => picker.current?.click()}>
-          Use my photo
-        </button>
+        <div className="top-pills">
+          <button className="pill" type="button" onClick={() => picker.current?.click()}>
+            Use my photo
+          </button>
+          {toQuestion && (
+            <a className="pill" href="#">
+              Back
+            </a>
+          )}
+        </div>
         <input
           ref={picker}
           type="file"
@@ -606,7 +336,7 @@ export function TryOn() {
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
-            if (file) void take(photoFromFile(file).then((p) => ({ photo: p })));
+            if (file) void take(file);
           }}
         />
       </header>
@@ -617,7 +347,7 @@ export function TryOn() {
           {measure && (
             <>
               {' '}
-              · <span data-testid="depths">{both(shown('rear'), shown('front'))}</span> mm deep
+              · <span data-testid="depths">{both(shown('front'), shown('rear'))}</span> mm deep
             </>
           )}
           {tyresNow && (
@@ -865,7 +595,7 @@ export function TryOn() {
                   value={samples.find((sample) => sample.label === photo?.label)?.image ?? ''}
                   onChange={(image) => {
                     const next = samples.find((sample) => sample.image === image);
-                    if (next) void take(sampleOf(next));
+                    if (next) void on.open(sampleOf(next));
                   }}
                 />
               )}
@@ -913,7 +643,7 @@ export function TryOn() {
               <p className="fine" data-testid="ruler-note">
                 {measure ? (
                   <>
-                    {BY[measure[sideOf('rear')].ruler]} Taken from about{' '}
+                    {BY[measure[sideOf('rear', facesLeft)].ruler]} Taken from about{' '}
                     <span data-testid="tilt">{tilt}°</span> to one side{caution}
                   </>
                 ) : (
@@ -934,7 +664,7 @@ export function TryOn() {
                   className="pill small"
                   aria-pressed={tapping}
                   onClick={() => {
-                    setTaps([]);
+                    on.clearTaps();
                     setTapping((v) => !v);
                   }}
                 >
@@ -963,55 +693,7 @@ export function TryOn() {
         </nav>
       </section>
 
-      <Sheet title="Name your bike" open={naming} onClose={() => setNaming(false)}>
-        <p>
-          Optional. Its maker’s wheelbase steadies the scale, and its widest tyre is set beside the wheels you
-          try. Your tyre size says which wheels need another.
-        </p>
-        <Strip label="Bike" options={BIKE_CHOICES} value={bikeId} onChange={pickBike} />
-        {bike && (
-          <Row label="Size">
-            <Segmented
-              label="Frame size"
-              options={bike.sizes.map((s) => s.id)}
-              value={sizeId ?? bike.sizes[0].id}
-              onChange={setSizeId}
-            />
-          </Row>
-        )}
-        <Row label="Tyre">
-          <Segmented
-            label="Tyre width"
-            options={TYRES}
-            value={tyreMm as (typeof TYRES)[number]}
-            onChange={setTyreMm}
-            format={(mm) => (mm ? `${mm} mm` : 'Not sure')}
-          />
-        </Row>
-        {!bike && (
-          <Row label="Widest">
-            <Segmented
-              label="Widest tyre the frame is sold as taking"
-              options={WIDEST}
-              value={widestMm as (typeof WIDEST)[number]}
-              onChange={setWidestMm}
-              format={(mm) => (mm ? `${mm} mm` : 'Not sure')}
-            />
-          </Row>
-        )}
-        <p data-testid="bike-note">
-          {measure?.angled
-            ? 'From this angle a photo cannot say how far apart the hubs are, so your bike’s wheelbase is not used.'
-            : bike && size && measure
-              ? `${bike.maker} publishes ${size.wheelbaseMm.value} mm between the hubs of a size ${size.id}. Your photo reads ${Math.round(measure.wheelbaseMm)} mm.`
-              : measure
-                ? `Your photo reads ${Math.round(measure.wheelbaseMm)} mm between the hubs.`
-                : 'The photo has not been read yet.'}
-          {bike
-            ? ` ${bike.maker} lists ${bike.tyreMaxMm.value} mm as its widest tyre.`
-            : ' If your bike is not listed, give the widest tyre its maker lists for the frame.'}
-        </p>
-      </Sheet>
+      <NameBike on={on} open={naming} onClose={() => setNaming(false)} />
 
       <p className="notice" role="status" hidden={!notice}>
         {notice?.text}

@@ -85,10 +85,15 @@ export function rimWheel(reading: WheelReading, measure: WheelMeasure): RimWheel
   };
 }
 
-/** The part of the photo the bike takes up, with room round it, in photo pixels. */
+/**
+ * The part of the photo the bike takes up, with room round it, in photo pixels.
+ *
+ * @param room how much of it, in tyre radii: beside the wheels, and above the hubs
+ */
 export function bikeBox(
   photo: { W: number; H: number },
   bike: BikeReading,
+  room = { beside: 0.3, above: 3.1 },
 ): { x: number; y: number; w: number; h: number } {
   // Each wheel by its own size: from an angle the nearer one is drawn a good deal bigger. A saddle
   // and bars stand up to about three tyre radii above the hub they are over.
@@ -96,9 +101,9 @@ export function bikeBox(
     const r = tyre?.r ?? inner.r * 1.3;
     const across = r * Math.hypot(shape.q * Math.cos(shape.phi), Math.sin(shape.phi));
     return {
-      x0: inner.cx - across - 0.3 * r,
-      x1: inner.cx + across + 0.3 * r,
-      y0: inner.cy - 3.1 * r,
+      x0: inner.cx - across - room.beside * r,
+      x1: inner.cx + across + room.beside * r,
+      y0: inner.cy - room.above * r,
       y1: inner.cy + 1.3 * r,
     };
   });
@@ -107,6 +112,23 @@ export function bikeBox(
   const y0 = Math.max(0, Math.min(...reach.map((b) => b.y0)));
   const y1 = Math.min(photo.H, Math.max(...reach.map((b) => b.y1)));
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** The part of the photo one wheel takes up, with a little room round it. */
+export function wheelBox(
+  photo: { W: number; H: number },
+  { inner, tyre, shape }: WheelReading,
+): { x: number; y: number; w: number; h: number } {
+  const r = 1.08 * (tyre?.r ?? inner.r * 1.3);
+  const across = r * Math.hypot(shape.q * Math.cos(shape.phi), Math.sin(shape.phi));
+  const x0 = Math.max(0, inner.cx - across);
+  const y0 = Math.max(0, inner.cy - r);
+  return {
+    x: x0,
+    y: y0,
+    w: Math.min(photo.W, inner.cx + across) - x0,
+    h: Math.min(photo.H, inner.cy + r) - y0,
+  };
 }
 
 export type { BikeMeasure, BikeReading };

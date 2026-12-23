@@ -14,6 +14,17 @@ export interface PhotoPixels {
   px: Uint8ClampedArray;
 }
 
+/** What is known of a bike beyond what its photo shows: of a sample beforehand, of a rider's own as they say. */
+export interface Known {
+  bike?: string;
+  size?: string;
+  /** The tyres on it, and the widest its frame is sold as taking: 0 or nothing where nobody has said. */
+  tyreMm?: number;
+  widestMm?: number;
+  /** The wheels on it, by their id in the catalogue. */
+  wheels?: string;
+}
+
 export interface WorkingPhoto {
   W: number;
   H: number;
@@ -25,8 +36,6 @@ export interface WorkingPhoto {
   finer?: { W: number; H: number; pixels: ImageData };
   /** What to call it beside the picture. */
   label: string;
-  /** What is known about it beforehand, for a sample: the rider's own photo starts with nothing. */
-  known?: { bike?: string; size?: string; tyreMm?: number };
 }
 
 /**
@@ -90,15 +99,12 @@ export function drawnSample(): WorkingPhoto {
   return { W, H, pixels: c.getImageData(0, 0, W, H), label: 'A drawn sample' };
 }
 
-/** A sample photo a private build carries. */
-export interface Sample {
+/** A sample photo a private build carries, and what is known of the bike in it. */
+export interface Sample extends Known {
   image: string;
   /** What was worked out about it beforehand, so it opens ready to try wheels on. */
   study?: string;
   label: string;
-  bike?: string;
-  size?: string;
-  tyreMm?: number;
 }
 
 declare const __HAS_SAMPLES__: boolean;

@@ -146,11 +146,15 @@ const weightAt = (c: Case, side: Side): number | undefined =>
  * other kind of riding is a second pair, and says nothing of the first.
  */
 export const champion = (c: Case): Side => {
-  const kept = c.before.filter(({ q }) => q !== 'other').at(-1)?.duels.at(-1)?.kept;
+  const kept = c.before
+    .filter(({ q }) => q !== 'other')
+    .at(-1)
+    ?.duels.at(-1)?.kept;
   return kept && find(c, kept) && kept !== c.own.id ? kept : YOURS;
 };
 
-const seenIn = (settled: readonly { duels: readonly Duel[] }[]): Set<Side> =>
+/** Every side that met in some questions. */
+export const seenIn = (settled: readonly { duels: readonly Duel[] }[]): Set<Side> =>
   new Set(settled.flatMap(({ duels }) => duels.flatMap(({ a, b }) => [a, b])));
 
 /** The wheels that go with this bike's riding and are not the ones on it. */
@@ -341,7 +345,8 @@ export function wentFrom(kept: Side, other: Side, c: Case): string {
   return weight ? `The same depth, and ${weight}.` : 'The same depth, near enough.';
 }
 
-const listed = (words: readonly string[]): string =>
+/** Words in a row, as they are said: a, b and c. */
+export const listed = (words: readonly string[]): string =>
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 
 /** What a question came to: the answer to it, and what that means beside the rider's own wheels. */

@@ -24,11 +24,20 @@ export async function loadWheels(): Promise<WheelChoice[]> {
 }
 
 const ready = new Map<string, Promise<ReadyPicture>>();
+/**
+ * How many are kept ready: three pairs. Each takes some twenty-five megabytes, and a phone
+ * closes a page that keeps all of them.
+ */
+const KEPT_READY = 6;
 
-/** A wheel's picture, fetched and made ready once. */
+/** A wheel's picture, fetched and made ready, or as it was the last time it was asked for not long ago. */
 export function wheelPicture(photo: WheelPhoto): Promise<ReadyPicture> {
   let one = ready.get(photo.image);
-  if (!one) {
+  if (one) {
+    // the last asked for goes to the back of the queue to be let go
+    ready.delete(photo.image);
+    ready.set(photo.image, one);
+  } else {
     one = (async () => {
       const img = new Image();
       img.decoding = 'async';
@@ -53,6 +62,10 @@ export function wheelPicture(photo: WheelPhoto): Promise<ReadyPicture> {
     })();
     one.catch(() => ready.delete(photo.image)); // a dropped connection: the next pick tries again
     ready.set(photo.image, one);
+    for (const image of ready.keys()) {
+      if (ready.size <= KEPT_READY) break;
+      ready.delete(image);
+    }
   }
   return one;
 }
