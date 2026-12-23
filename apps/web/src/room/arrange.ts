@@ -1,3 +1,5 @@
+import { mostFor } from './row.ts';
+
 /*
  * Where everything on the screen goes: how large the bike is, where its photo ends, and how large the
  * wheels in the row under it are. The bike is as large as the screen allows, and its photo ends a little
@@ -41,6 +43,8 @@ export interface Room {
   short?: number;
   /** Whether that is no more than the bar, which a photo may go on behind where it would be small without. */
   bar?: boolean;
+  /** Whether the row stands elsewhere, and the photo has all the height. */
+  alone?: boolean;
 }
 
 export interface Arranged {
@@ -92,23 +96,26 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
   const full = W / bike.W;
   const beside = BESIDE + MORE_BESIDE * Math.max(0, W - PHONE);
   const widest = Math.max(full, (W - 2 * beside) / across);
-  const taken = foot + BUTTONS + OVER_ROW + UNDER_ROW;
+  const taken = foot + BUTTONS + (room.alone ? 0 : OVER_ROW + UNDER_ROW);
+  const [least, most, gives] = room.alone
+    ? [0, 0, 0]
+    : [ROW_LEAST, Math.min(ROW_MOST, mostFor(W)), ROW_GIVES];
 
   /** The bike's size and the row's, with so much of the screen above the photo, for one that shows from here down. */
   const sized = (above: number, from: number) => {
     const tall = edgeAt - from;
     let k = widest;
-    let wheel = Math.min(ROW_MOST, Math.max(ROW_LEAST, 2 * bike.rim * k));
+    let wheel = Math.min(most, Math.max(least, 2 * bike.rim * k));
     const over = above + k * tall + wheel + taken - H;
     if (over > 0) {
-      const give = BIKE_GIVES * k * tall + wheel - ROW_LEAST;
+      const give = BIKE_GIVES * k * tall + wheel - least;
       const share = Math.min(1, over / give);
       k *= 1 - BIKE_GIVES * share;
-      wheel -= (wheel - ROW_LEAST) * share;
+      wheel -= (wheel - least) * share;
       if (over > give) k = (H - above - wheel - taken) / tall;
       // a photo reaches both sides of the screen if the row can spare the height that takes
       const more = (full - k) * tall;
-      if (more > 0 && more <= wheel - ROW_LEAST + ROW_GIVES) {
+      if (more > 0 && more <= wheel - least + gives) {
         k = full;
         wheel -= more;
       }
@@ -125,7 +132,7 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
     let above = head;
     if (room.bar && k < full) {
       // up behind the bar, as far as it takes to reach both sides
-      above = Math.min(head, Math.max(0, H - taken - ROW_LEAST - full * (edgeAt - bike.top)));
+      above = Math.min(head, Math.max(0, H - taken - least - full * (edgeAt - bike.top)));
       ({ k, wheel, spare } = sized(above, bike.top));
     }
     edge = above + k * (edgeAt - bike.top);
@@ -134,7 +141,7 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
     spare -= wall;
   } else {
     // one that is too tall for the screen loses some of the wall above the bike before anything gets smaller
-    const tooTall = short + full * edgeAt + ROW_LEAST + taken - H;
+    const tooTall = short + full * edgeAt + least + taken - H;
     lost = Math.min(WALL_GIVES * bike.top, Math.max(0, tooTall / full));
     ({ k, wheel, spare } = sized(short, lost));
     if (room.bar && k < full) {
@@ -143,7 +150,7 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
     }
     edge = short + k * (edgeAt - lost);
   }
-  const more = Math.min(spare, ROW_MOST - wheel);
+  const more = Math.min(spare, most - wheel);
   if (more > 0) {
     wheel += more;
     spare -= more;
@@ -166,4 +173,11 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
     wheel,
     stand: edge + BUTTONS + OVER_ROW + spare / 2,
   };
+}
+
+/** The row where it stands beside the photo and over the words: its wheels' size, and where their top is. */
+export function rowBeside({ W, H, foot }: Pick<Room, 'W' | 'H' | 'foot'>): Pick<Arranged, 'wheel' | 'stand'> {
+  const free = H - foot;
+  const wheel = Math.min(0.27 * W, Math.max(60, free - 2 * UNDER_ROW));
+  return { wheel, stand: Math.max(8, (free - wheel) / 2) };
 }

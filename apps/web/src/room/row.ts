@@ -47,20 +47,37 @@ export function startOn(row: readonly Wheelset[], use: Riding, own?: string): st
 /** How large the other wheels of the row are, to the one in the middle. */
 export const ASIDE = 0.8;
 
+/** The least floor between two wheels, to how large the one in the middle is. */
+const GAP = 0.1;
+/** From this width on the row has an arrow at either end, and what those take up of it. */
+const ARROWS_FROM = 560;
+export const ARROW = 44;
+
+/** How many wheels stand between an arrow and the one in the middle: as many as fit there whole. */
+export const besideFor = (size: number, W: number): number =>
+  W < ARROWS_FROM ? Infinity : Math.floor((W / 2 - ARROW - size / 2) / ((ASIDE + GAP) * size) + 1e-6);
+
+/** The largest that the one in the middle may be, for two to fit there. */
+export const mostFor = (W: number): number =>
+  W < ARROWS_FROM ? Infinity : (W / 2 - ARROW) / (2 * (ASIDE + GAP) + 0.5);
+
 /** How far from the middle the wheel stands that is so many places from it, the one there being larger. */
 export const outFor = (places: number, step: number, size: number): number =>
   places * step + Math.max(-1, Math.min(1, places)) * ((1 - ASIDE) / 2) * size;
 
 /**
- * How far apart the wheels stand, from the middle of one to the middle of the next. The least that has the
- * edge of the screen go through one of them: a wheel that is plainly cut off says that there are more, and
- * one that just touches the edge looks like a mistake.
+ * How far apart the wheels stand, from the middle of one to the middle of the next. Between arrows, so that
+ * they take up all the room there is. On a phone, the least that has the edge of the screen go through one
+ * of them: a wheel that is plainly cut off says that there are more, and one that just touches the edge
+ * looks like a mistake.
  *
  * @param size how large the one in the middle is
  */
 export function stepFor(size: number, W: number): number {
+  const beside = besideFor(size, W);
+  if (beside < Infinity) return Math.floor((W / 2 - ARROW - size / 2) / beside);
   const aside = ASIDE * size;
-  const least = Math.ceil(aside + 0.1 * size);
+  const least = Math.ceil(aside + GAP * size);
   let best = { step: least, off: Infinity };
   for (let step = least; step <= aside + 0.72 * size; step++) {
     // the one whose middle is nearest that edge, and how much of it is on the screen

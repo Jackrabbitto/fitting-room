@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, type BikeIn, type Room } from './arrange.ts';
+import { arrange, rowBeside, type BikeIn, type Room } from './arrange.ts';
+import { mostFor } from './row.ts';
 
 /* Where everything on the screen goes, on every size of screen and for every kind of photo. */
 
@@ -68,8 +69,13 @@ const SCREENS: Record<string, Room> = {
   'the same, in another app': { W: 390, H: 610, head: 60, foot: 166, bar: true },
   'a pane': { W: 700, H: 800, head: 150, foot: 176 },
   // where the words stand beside the bike, its part of the screen
+  'a small laptop': { W: 614, H: 768, head: 24, foot: 48, short: 0 },
   'a desktop': { W: 768, H: 800, head: 24, foot: 48, short: 0 },
   'a large desktop': { W: 1152, H: 1080, head: 24, foot: 48, short: 0 },
+  // where the wheels do as well
+  'a phone on its side': { W: 473, H: 390, head: 64, foot: 8, alone: true },
+  'the same, the bike being the rider’s own': { W: 473, H: 340, head: 50, foot: 8, alone: true, bar: true },
+  'a small phone on its side': { W: 337, H: 330, head: 84, foot: 8, alone: true },
 };
 
 const each = Object.entries(SCREENS).flatMap(([screen, room]) =>
@@ -86,7 +92,7 @@ describe('arrange', () => {
     // the bike is on the screen, and under the words at the top, or at least on the screen where there are none
     expect(sx(left.cx - left.rx)).toBeGreaterThanOrEqual(-0.5);
     expect(sx(right.cx + right.rx)).toBeLessThanOrEqual(room.W + 0.5);
-    expect(sy(bike.top)).toBeGreaterThanOrEqual(room.bar || room.short === 0 ? 0 : room.head - 12.5);
+    expect(sy(bike.top)).toBeGreaterThanOrEqual(room.bar || room.short === 0 ? -0.5 : room.head - 12.5);
     // there is photo wherever photo is shown, and as much beside it on one side as on the other
     expect(at.x).toBeLessThanOrEqual(at.left + 0.5);
     expect(sx(bike.W)).toBeGreaterThanOrEqual(at.right - 0.5);
@@ -95,10 +101,15 @@ describe('arrange', () => {
     expect(sy(bike.H)).toBeGreaterThanOrEqual(at.edge - 0.5);
     // its sides are where a pixel of the screen begins, so that nothing shows past them
     for (const side of [at.from, at.edge, at.left, at.right]) expect(side).toBe(Math.round(side));
-    // the row of wheels stands clear of the two buttons on the photo's edge, and of the words under it
+    // the two buttons on the photo's edge are on the screen too
+    expect(at.edge + 18).toBeLessThanOrEqual(room.H - room.foot);
+    if (room.alone) return;
+    // the row of wheels stands clear of them, and of the words under it
     expect(at.stand).toBeGreaterThan(at.edge + 24);
     expect(at.stand + at.wheel).toBeLessThan(room.H - room.foot);
     expect(at.wheel).toBeGreaterThanOrEqual(70);
+    // and none of them is so large that a wide screen has fewer than five
+    expect(at.wheel).toBeLessThanOrEqual(mostFor(room.W));
   });
 
   it('makes the bike as wide as a phone, and shows the ground it stands on', () => {
@@ -158,8 +169,34 @@ describe('arrange', () => {
     for (const { screen, photo, room, bike } of each) {
       const at = arrange(room, bike);
       const name = `${photo}, on ${screen}`;
-      if (room.bar && !photo.includes('angle')) expect([at.left, at.right], name).toEqual([0, room.W]);
-      expect(at.left === 0 || at.left > 11, `${name}: ${at.left}`).toBe(true);
+      if (room.bar && !room.alone && !photo.includes('angle'))
+        expect([at.left, at.right], name).toEqual([0, room.W]);
+      if (!room.alone) expect(at.left === 0 || at.left > 11, `${name}: ${at.left}`).toBe(true);
+    }
+  });
+
+  it('has all the height for the bike where the wheels stand beside it', () => {
+    const room = SCREENS['a phone on its side'];
+    const bike = PHOTOS['upright, the front wheel nearer'];
+    const { k, edge } = arrange(room, bike);
+    expect(edge).toBe(390 - 8 - 18);
+    const [left, right] = bike.wheels;
+    expect((right.cx + right.rx - left.cx + left.rx) * k).toBeGreaterThan(473 * 0.6);
+
+    // and there the wheels are over the words, with floor over and under them
+    for (const [W, H, foot] of [
+      [371, 390, 200],
+      [330, 330, 200],
+      [371, 290, 200],
+      [440, 500, 200],
+    ]) {
+      const { wheel, stand } = rowBeside({ W, H, foot });
+      const what = `${W} by ${H}`;
+      expect(wheel, what).toBeGreaterThanOrEqual(60);
+      // no larger than leaves two others whole beside it
+      expect(wheel, what).toBeLessThanOrEqual(0.3 * W);
+      expect(stand, what).toBeGreaterThanOrEqual(8);
+      expect(H - foot - (stand + wheel), what).toBeGreaterThanOrEqual(8);
     }
   });
 

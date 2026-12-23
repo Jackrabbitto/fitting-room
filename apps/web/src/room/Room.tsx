@@ -3,7 +3,7 @@ import { photoFromFile } from '../tryon/photo.ts';
 import { ownOf, type TheBike } from '../tryon/useBike.ts';
 import { useNotice } from '../ui/useNotice.ts';
 import { AllWheels } from './AllWheels.tsx';
-import { arrange, type BikeIn } from './arrange.ts';
+import { arrange, rowBeside, type BikeIn, type Room as Space } from './arrange.ts';
 import { BikeSheet, calledBy, shortFor } from './BikeSheet.tsx';
 import { Details } from './Details.tsx';
 import { Facts } from './Facts.tsx';
@@ -31,10 +31,17 @@ import './room.css';
  * rider's own bike there.
  */
 
-/** From this size on, the words stand beside the bike and not over and under it. */
+/**
+ * On most screens the words stand over and under the bike and the row. From this size on they stand beside
+ * them; and on a low one, such as a phone on its side, the bike has one side and all else the other.
+ */
 const WIDE = { W: 900, H: 540 };
-/** How much of a wide screen the bike and its wheels have, and what is kept clear over and under them. */
-const PANEL = { share: 0.6, head: 24, foot: 48 };
+const LOW = { W: 560, across: 1.2 };
+/** How much of its width the bike has there, what the words need, and what is kept clear over and under it. */
+const BESIDE = {
+  wide: { share: 0.6, words: 360, head: 24, foot: 48 },
+  low: { share: 0.56, words: 330, foot: 8 },
+};
 /** A photo that is not here yet is taken to be an upright one, so that the screen has its shape at once. */
 const UPRIGHT = { W: 1350, H: 1800 };
 
@@ -63,12 +70,8 @@ const SAYS = {
  *
  * @param stated where the bike is, for a photo it was worked out for beforehand
  */
-function useLaid(
-  { photo, reading, measure, status }: TheBike,
-  stated: BikeIn | undefined,
-  room: { W: number; H: number; head: number; foot: number; short?: number; bar: boolean },
-) {
-  const { W, H, head, foot, short, bar } = room;
+function useLaid({ photo, reading, measure, status }: TheBike, stated: BikeIn | undefined, room: Space) {
+  const { W, H, head, foot, short, bar, alone } = room;
   const place = useMemo(() => {
     if (stated) return stated;
     if (photo && reading && measure) return bikeIn(photo, reading, measure);
@@ -76,8 +79,8 @@ function useLaid(
     return guessIn(photo ?? UPRIGHT, status === 'closer' || status === 'lost');
   }, [photo, reading, measure, stated, status]);
   const laid = useMemo(
-    () => arrange({ W, H, head, foot, short, bar }, place),
-    [W, H, head, foot, short, bar, place],
+    () => arrange({ W, H, head, foot, short, bar, alone }, place),
+    [W, H, head, foot, short, bar, alone, place],
   );
   return { place, laid };
 }
@@ -140,9 +143,12 @@ export function Room({ on }: { on: TheBike }) {
   const { w: W, h: H } = useBox(root);
   const overH = useBox(over).h;
   const underH = useBox(under).h;
-  const wide = W >= WIDE.W && H >= WIDE.H;
-  const panel = wide ? Math.round(W * PANEL.share) : W;
-  const [head, foot] = wide ? [PANEL.head, PANEL.foot] : [overH, underH];
+  const shape =
+    W >= WIDE.W && H >= WIDE.H ? 'wide' : W >= LOW.W && W > LOW.across * H ? 'low' : ('tall' as const);
+  const { share, words } = BESIDE[shape === 'low' ? 'low' : 'wide'];
+  const panel = shape === 'tall' ? W : Math.min(Math.round(W * share), W - words);
+  const head = shape === 'wide' ? BESIDE.wide.head : overH;
+  const foot = shape === 'tall' ? underH : BESIDE[shape].foot;
   const rings = useMemo(() => reading && ringsOf(reading), [reading]);
   const sample = on.samples.find((one) => one.image === key);
   const { place, laid } = useLaid(on, sample?.place, {
@@ -150,9 +156,11 @@ export function Room({ on }: { on: TheBike }) {
     H,
     head,
     foot,
-    short: wide ? 0 : undefined,
+    short: shape === 'wide' ? 0 : undefined,
     bar: mine,
+    alone: shape === 'low',
   });
+  const { wheel, stand } = shape === 'low' ? rowBeside({ W: W - panel, H, foot: underH }) : laid;
 
   // --- what is said ---
 
@@ -284,12 +292,12 @@ export function Room({ on }: { on: TheBike }) {
       ref={root}
       className="room"
       data-mine={mine}
-      data-wide={wide}
+      data-shape={shape}
       data-testid="room"
       style={{
         ['--edge' as string]: `${laid.edge}px`,
         ['--panel' as string]: `${panel}px`,
-        ['--stand' as string]: `${laid.stand}px`,
+        ['--stand' as string]: `${stand}px`,
         ['--head' as string]: `${head}px`,
       }}
     >
@@ -346,8 +354,8 @@ export function Room({ on }: { on: TheBike }) {
           row={row}
           picked={picked}
           own={own?.id}
-          size={laid.wheel}
-          W={panel}
+          size={wheel}
+          W={shape === 'low' ? W - panel : panel}
           retries={retries}
           onPick={pick}
         />

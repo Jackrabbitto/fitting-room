@@ -25,7 +25,9 @@
   --font-ui: 'Mona Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-body: var(--font-ui);
   position: fixed;
-  inset: 0;
+  /* clear of the camera of a phone on its side, with as dark a strip there as the camera */
+  inset: 0 0 0 env(safe-area-inset-left, 0px);
+  box-shadow: calc(-1 * env(safe-area-inset-left, 0px)) 0 #000;
   overflow: hidden;
   background: linear-gradient(#ffffff, #eceeef);
   color: var(--ink);
@@ -42,7 +44,7 @@
   background: linear-gradient(rgb(9 12 16 / 0.7), rgb(9 12 16 / 0.36) 62%, transparent);
   pointer-events: none;
 }
-.room[data-wide='true'] .room-scrim {
+.room[data-shape='wide'] .room-scrim {
   display: none;
 }
 
@@ -75,7 +77,7 @@
   height: 14px;
   background: linear-gradient(rgb(20 24 28 / 0.18), rgb(20 24 28 / 0.05) 50%, transparent);
 }
-.room[data-wide='true'] .stage-wall::after {
+.room:not([data-shape='tall']) .stage-wall::after {
   -webkit-mask: linear-gradient(90deg, #000 calc(100% - 60px), transparent);
   mask: linear-gradient(90deg, #000 calc(100% - 60px), transparent);
 }
@@ -246,21 +248,21 @@
   transform: rotate(90deg);
 }
 /* A sheet stands over all but the top of the screen: what is there would show as scraps. */
-.room[data-wide='false'] .over {
+.room:not([data-shape='wide']) .over {
   transition: opacity 200ms;
 }
-.room[data-wide='false']:has(.sheet[open]) .over {
+.room:not([data-shape='wide']):has(.sheet[open]) .over {
   opacity: 0;
 }
 @media (max-height: 699px) {
-  .room[data-mine='false'] .mark {
+  .room[data-mine='false']:not([data-shape='wide']) .mark {
     display: none;
   }
-  .room[data-mine='false'] .which {
+  .room[data-mine='false']:not([data-shape='wide']) .which {
     grid-area: 1 / 2;
     align-self: start;
   }
-  .room[data-mine='false'] .over h1 {
+  .room[data-mine='false']:not([data-shape='wide']) .over h1 {
     grid-area: 1 / 1 / 2 / 3;
     margin-top: 1px;
   }
@@ -338,50 +340,31 @@
   white-space: nowrap;
   transform: translateX(-50%);
 }
-/* For a mouse, which cannot swipe: at either end, where the row fades away. On a narrow screen the wheels
-   at the sides do as well. */
+/* On a wide screen, at either end of the wheels: a mouse cannot swipe, and no wheel is cut off there to say
+   that there are more. */
 .room .lineup-step {
-  display: none;
+  position: absolute;
+  top: calc(var(--size) * (1 - var(--least) / 2) - 22px);
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  transform: rotate(180deg);
+  transition: opacity 180ms;
 }
-@media (hover: hover) and (pointer: fine) and (min-width: 560px) {
-  .room .lineup-rail {
-    -webkit-mask: linear-gradient(
-      90deg,
-      transparent 56px,
-      #000 150px calc(100% - 150px),
-      transparent calc(100% - 56px)
-    );
-    mask: linear-gradient(
-      90deg,
-      transparent 56px,
-      #000 150px calc(100% - 150px),
-      transparent calc(100% - 56px)
-    );
-  }
-  .room .lineup-step {
-    position: absolute;
-    top: calc(var(--size) * (1 - var(--least) / 2) - 22px);
-    left: 16px;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    transform: rotate(180deg);
-    transition: opacity 180ms;
-  }
-  .room .lineup-step svg {
-    width: 28px;
-    height: 28px;
-  }
-  .room .lineup-step + .lineup-step {
-    right: 16px;
-    left: auto;
-    transform: none;
-  }
-  .room .lineup-step:disabled {
-    opacity: 0;
-  }
+.room .lineup-step svg {
+  width: 26px;
+  height: 26px;
+}
+.room .lineup-step + .lineup-step {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+.room .lineup-step:disabled {
+  opacity: 0;
 }
 
 /* The numbers of the one in the middle, and the one thing to press. */
@@ -498,36 +481,62 @@
 }
 
 /* Where there is room, the bike has the left of the floor and the words the right. */
-.room[data-wide='true'] .over {
+.room[data-shape='wide'] .over {
   left: var(--panel);
   color: var(--ink);
   padding: 30px clamp(28px, 3.4vw, 64px);
 }
-.room[data-wide='true'] .over h1 {
+.room[data-shape='wide'] .over h1 {
   margin-top: clamp(32px, 9vh, 104px);
   font-size: clamp(36px, 3.75vw, 72px);
 }
-.room[data-wide='true'] .under {
+.room[data-shape='wide'] .under {
   left: var(--panel);
   right: 0;
   width: auto;
   padding: 0 clamp(28px, 3.4vw, 64px) clamp(30px, 5vh, 56px);
   transform: none;
 }
-.room[data-wide='true'] .spec h2 {
+.room[data-shape='wide'] .spec h2 {
   --size: clamp(24px, 2.1vw, 34px);
   line-height: 1.2;
 }
-.room[data-wide='true'] .spec dl {
+.room[data-shape='wide'] .spec dl {
   margin-top: 18px;
 }
-.room[data-wide='true'] .spec dd {
+.room[data-shape='wide'] .spec dd {
   font-size: 20px;
 }
-.room[data-wide='true'] .note {
+.room[data-shape='wide'] .note {
   min-height: 48px;
   margin-top: 8px;
   font-size: 15px;
+}
+
+/* On a low screen, such as a phone on its side, the bike has the left of it, and the wheels and the words
+   the right. */
+.room[data-shape='low'] .over {
+  right: auto;
+  width: var(--panel);
+}
+.room[data-mine='false'][data-shape='low'] .over h1 {
+  grid-column: 1;
+  text-wrap: balance;
+}
+.room[data-shape='low'] .over h1 br {
+  display: none;
+}
+.room[data-shape='low'] .lineup {
+  left: var(--panel);
+  right: 0;
+  width: auto;
+}
+.room[data-shape='low'] .under {
+  left: var(--panel);
+  right: 0;
+  width: auto;
+  padding-right: max(var(--gutter), env(safe-area-inset-right));
+  transform: none;
 }
 
 /* What is being done to a photo, on its edge, where the two buttons come when it is ready. */

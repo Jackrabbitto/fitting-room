@@ -116,7 +116,8 @@ The first screen (`apps/web/src/room/room.css`, all of it under `.room`):
 - One typeface, Mona Sans, set wide where it is large. Its tabular figures come with slashed zeros:
   leave them off. Nothing under 13 px, nothing in capitals.
 - A filled or outlined capsule is something to do or to choose. Words with a small arrow head open more.
-- The one in the middle leads: the other wheels are smaller and paler, and grow as they come there.
+- The one in the middle leads: the other wheels are smaller and paler, and grow as they come there. On a
+  phone the edge of the screen cuts through one; anything wider has arrows, and only whole ones between.
 - Motion is short and answers a touch, but for the line that sweeps across as the page opens.
   Everything has a still version for Reduce Motion.
 
@@ -137,7 +138,7 @@ page asks no other site for anything.
   change to the tracing or the swap on every photo in `.cache/real-photos`, enlarged.
 - Look at a real screenshot at phone size before calling any screen done: `npm run shots` writes
   them to `shots/`. Sizes that matter: 390 by 664 (an iPhone with Safari's bars showing), 390 by 610 (the
-  same in another app's page), 390 by 760, 360 by 640.
+  same in another app's page), 390 by 760, 360 by 640, and 844 by 390 (a phone on its side).
 - A change is done when `npm run check` and `npm run e2e` pass and the screenshots have been
   looked at.
 - Commit in small steps with messages that say what changed and why. `main` is what gets

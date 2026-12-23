@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent 
 import type { WheelChoice } from '../tryon/pictures.ts';
 import { Chevron } from './icons.tsx';
 import { isStill, moves } from './motion.ts';
-import { ASIDE, stepFor, turnOf } from './row.ts';
+import { ASIDE, besideFor, stepFor, turnOf } from './row.ts';
 import { WheelImage } from './WheelImage.tsx';
 import { called } from './words.ts';
 
@@ -36,6 +36,8 @@ interface Props {
 export const LineUp = memo(function LineUp({ row, picked, own, size, W, retries, onPick }: Props) {
   const rail = useRef<HTMLDivElement>(null);
   const step = stepFor(size, W);
+  /** How many are seen to either side, where there are arrows at the ends. */
+  const beside = besideFor(size, W);
   const at = Math.max(
     0,
     row.findIndex(({ set }) => set.id === picked),
@@ -45,21 +47,23 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, retries,
   const there = useRef<string | undefined>(undefined);
   /** Whether it is going there by itself, so that the wheels it passes are not picked on the way. */
   const going = useRef(false);
-  const state = useRef({ row, picked, step, size, x: 0, t: 0, frame: 0, rest: 0 });
+  const state = useRef({ row, picked, step, size, beside, x: 0, t: 0, frame: 0, rest: 0 });
   useLayoutEffect(() => {
-    Object.assign(state.current, { row, picked, step, size });
+    Object.assign(state.current, { row, picked, step, size, beside });
   });
 
   const roll = () => {
     const el = rail.current;
     if (!el) return;
-    const { step, size } = state.current;
+    const { step, size, beside } = state.current;
     for (const wheel of el.querySelectorAll<HTMLElement>('[data-i]')) {
       const off = Number(wheel.dataset.i) * step - el.scrollLeft;
       const side = Math.max(-1, Math.min(1, off / step));
       wheel.style.setProperty('--turn', `${turnOf(off, ASIDE * size).toFixed(3)}rad`);
       wheel.style.setProperty('--side', side.toFixed(3));
       wheel.style.setProperty('--aside', Math.abs(side).toFixed(3));
+      // one that goes past an arrow is gone by the time it is behind it
+      wheel.style.opacity = String(Math.max(0, Math.min(1, 1 + beside - Math.abs(off / step))));
     }
   };
 
@@ -192,24 +196,28 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, retries,
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        className="lineup-step"
-        aria-label="The wheel before"
-        disabled={at === 0}
-        onClick={() => choose(at - 1)}
-      >
-        <Chevron />
-      </button>
-      <button
-        type="button"
-        className="lineup-step"
-        aria-label="The next wheel"
-        disabled={at === row.length - 1}
-        onClick={() => choose(at + 1)}
-      >
-        <Chevron />
-      </button>
+      {beside < Infinity && (
+        <>
+          <button
+            type="button"
+            className="lineup-step"
+            aria-label="The wheel before"
+            disabled={at === 0}
+            onClick={() => choose(at - 1)}
+          >
+            <Chevron />
+          </button>
+          <button
+            type="button"
+            className="lineup-step"
+            aria-label="The next wheel"
+            disabled={at === row.length - 1}
+            onClick={() => choose(at + 1)}
+          >
+            <Chevron />
+          </button>
+        </>
+      )}
     </div>
   );
 });

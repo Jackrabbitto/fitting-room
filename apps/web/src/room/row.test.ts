@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WHEELSETS } from '@fitting-room/catalogue';
-import { ASIDE, depthOf, outFor, rowOf, startOn, stepFor, turnOf } from './row.ts';
+import { ARROW, ASIDE, besideFor, depthOf, mostFor, outFor, rowOf, startOn, stepFor, turnOf } from './row.ts';
 
 /* Which wheels stand in the row, in which order, and which of them is in the middle at first. */
 
@@ -54,8 +54,8 @@ describe('the row of wheels', () => {
     expect(startOn([], 'road')).toBeUndefined();
   });
 
-  it('cuts the wheel at the edge of the screen well across, so that it shows there are more', () => {
-    for (const W of [320, 360, 390, 430, 700, 1024, 1280, 1920])
+  it('cuts the wheel at the edge of a phone well across, so that it shows there are more', () => {
+    for (const W of [320, 360, 390, 430, 540])
       // a wheel in the row is never larger than one on the bike, and two of those go across a screen
       for (let size = 70; size <= Math.min(184, 0.42 * W); size += 3) {
         const step = stepFor(size, W);
@@ -73,6 +73,28 @@ describe('the row of wheels', () => {
         expect(seen[0], what).toBeGreaterThan(0.12);
         expect(seen[0], what).toBeLessThan(0.88);
       }
+  });
+
+  it('stands between two arrows on anything wider: whole wheels, two or more to either side', () => {
+    for (const W of [560, 614, 700, 768, 820, 864, 907, 1024, 1152, 1536])
+      for (let size = 84; size <= Math.min(184, mostFor(W)); size += 2) {
+        const step = stepFor(size, W);
+        const beside = besideFor(size, W);
+        const what = `${size} wide on ${W}`;
+        const aside = ASIDE * size;
+        /** From the outer edge of the wheel that is so many places out to where the arrow begins. */
+        const clear = (n: number) => W / 2 - ARROW - (outFor(n, step, size) + aside / 2);
+        expect(beside, what).toBeGreaterThanOrEqual(2);
+        expect(clear(beside), what).toBeGreaterThanOrEqual(0);
+        // the last of them stands right at the arrow, and no more would fit
+        expect(clear(beside), what).toBeLessThan(beside);
+        expect(clear(beside + 1), what).toBeLessThan(0);
+        expect(step - aside, what).toBeGreaterThan(0.1 * size - 1);
+        expect(step - aside, what).toBeLessThan(0.6 * size);
+      }
+    // on a phone there are none: a finger moves the row, and a wheel that is cut off shows that it does
+    expect(besideFor(118, 390)).toBe(Infinity);
+    expect(mostFor(390)).toBe(Infinity);
   });
 
   it('turns a wheel by as much as it has rolled', () => {

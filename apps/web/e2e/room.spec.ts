@@ -26,6 +26,9 @@ const SCREENS = [
   { width: 700, height: 800 },
   { width: 1024, height: 768 },
   { width: 1280, height: 800 },
+  // a phone on its side
+  { width: 844, height: 390 },
+  { width: 667, height: 331 },
 ];
 /** How long the frame may take to be traced, which the real samples have had done beforehand. */
 const TRACED = { timeout: process.env.CI ? 150_000 : 60_000 };
@@ -335,12 +338,14 @@ test.describe('wheels on the bike', () => {
       expect(await muddled(page), 'on the example').toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
 
-      // the bike has the most of it, and the row stands on the floor in front of its photo
+      // the bike has the most of it, and the row stands on the floor in front of its photo, or beside it
       const bike = (await stage(page).boundingBox())!;
-      expect(bike.height).toBeGreaterThan(size.height * 0.4);
+      const low = size.height < 540 && size.width > size.height;
+      expect(bike.height).toBeGreaterThan(size.height * (low ? 0.9 : 0.4));
       const chosen = (await page.getByRole('radio', { checked: true }).boundingBox())!;
-      expect(chosen.width).toBeGreaterThanOrEqual(70);
-      expect(chosen.y).toBeGreaterThan(bike.y + bike.height);
+      expect(chosen.width).toBeGreaterThanOrEqual(low ? 60 : 70);
+      if (low) expect(chosen.x).toBeGreaterThan(bike.x + bike.width);
+      else expect(chosen.y).toBeGreaterThan(bike.y + bike.height);
 
       // nothing moves from wheel to wheel, the one with the longest name included
       if (size.width >= 360)
@@ -404,6 +409,44 @@ test.describe('moving', () => {
       (await inTheMiddle(page)) ===
       (await page.getByRole('radio', { checked: true }).getAttribute('data-wheel'));
     await expect.poll(rests).toBe(true);
+  });
+});
+
+test.describe('a mouse', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('has an arrow at either end of the wheels, and none there is cut off', async ({ page }) => {
+    await visit(page, { width: 1280, height: 800 });
+    await wheelsOn(page);
+    const [before, next] = ['The wheel before', 'The next wheel'].map((what) =>
+      page.getByRole('button', { name: what }),
+    );
+    const was = await inTheMiddle(page);
+    await next.click();
+    await expect.poll(() => inTheMiddle(page)).not.toBe(was);
+    await wheelsOn(page);
+    await before.click();
+    await expect.poll(() => inTheMiddle(page)).toBe(was);
+
+    const from = (await before.boundingBox())!;
+    const to = (await next.boundingBox())!;
+    const seen = await page.getByRole('radio').evaluateAll((all) =>
+      all
+        .filter((one) => getComputedStyle(one).opacity !== '0')
+        .map((one) => one.querySelector('.wheel-body')!.getBoundingClientRect())
+        .map(({ left, right }) => [left, right]),
+    );
+    expect(seen.length).toBeGreaterThanOrEqual(5);
+    for (const [left, right] of seen) {
+      expect(left).toBeGreaterThanOrEqual(from.x + from.width - 1);
+      expect(right).toBeLessThanOrEqual(to.x + 1);
+    }
+
+    // at the end of the row there is none to go on to
+    await page.getByRole('radio', { checked: true }).press('End');
+    await expect(next).toBeDisabled();
+    await before.click();
+    await expect(next).toBeEnabled();
   });
 });
 

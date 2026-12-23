@@ -78,7 +78,9 @@ How it came to this, over 22 and 23 December 2026:
      rider left is offered again, and one the browser has dropped is asked for again.
    - The photo is as large as the screen allows (`arrange.ts`). Where a rider's photo is too narrow for
      the screen, what is round it is the same photo out of focus. From 900 pixels wide the words stand
-     beside the bike and not under it.
+     beside the bike and not under it, and on a phone turned on its side the row does as well.
+   - On a phone the edge of the screen cuts through a wheel, which says that there are more. Anything
+     wider has an arrow at either end of the row, and five whole wheels or more between them.
 2. **The bench** (`apps/web/src/TryOn.tsx`): the five tabs that were the first screen until
    23 December. It is behind the bike's name at the top, under "Other tyres and depths".
    - Wheels: every wheel there is a picture of, as picture cards, all together or by road, gravel
@@ -286,9 +288,9 @@ How it came to this, over 22 and 23 December 2026:
   lower one stands at its own height; a wider one goes behind the frame, the derailleur, a petal
   and the grass; lettering on the old tyre is covered; knobs come out the size of a real knob's;
   ground drawn in behind a much lower tyre is as sharp as the ground beside it.
-- **Where everything goes on the screen**: on nine screens, from a small phone to a wide desktop, with
-  photos of seven shapes, the bike is on the screen, the photo's sides are on whole pixels, and nothing
-  lies over anything else.
+- **Where everything goes on the screen**: on thirteen screens, from a small phone, upright or on its
+  side, to a wide desktop, with photos of seven shapes, the bike is on the screen, the photo's sides are
+  on whole pixels, and nothing lies over anything else.
 - **Which wheels stand in the row, and what is said of them**: the right ones for road and gravel,
   shallow to deep, seldom two of one maker together; how a wheel differs is told in the makers' own
   millimetres and grams; published numbers at odds are flagged and the call is left to the rider; and
@@ -409,7 +411,7 @@ The try-on screen:
   been tried on a real iPhone.
 - **How soon it is there.** On a processor held to a quarter of its speed and an ordinary 4G connection:
   the words in half a second, the bike out of focus and the first wheel in 0.8, the photo itself in 1.7
-  and the wheels on it in 3.6. The first bike's photo is 500 KB, so a slow connection takes longer.
+  and the wheels on it in 3.6. The first bike's photo is 800 KB, so a slow connection takes longer.
 
 The bench, the ruler and the wheel swap:
 
