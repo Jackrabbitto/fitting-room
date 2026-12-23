@@ -93,6 +93,26 @@ export function treadFor(ownMm: number, drawn: number | null): Tread {
   return gravel ? 'knobs' : 'slick';
 }
 
+/** The tyres as they are drawn with a wheel on: how wide, or null for the photo's own, and which tread. */
+export function shownOn(
+  set: Wheelset | null,
+  own: OwnTyre,
+  choice: TyreChoice,
+): { mm: number | null; tread: Tread } {
+  const width = drawnWidth(set, own, choice.width);
+  return { mm: width, tread: choice.tread ?? treadFor(own.mm, width) };
+}
+
+/**
+ * What is left of the rider's choice when another wheel goes on: all of it, unless the width picked by
+ * hand is one this wheel will not take. Then the wheel brings its own again.
+ */
+export function carriedOver(choice: TyreChoice, set: Wheelset | null, own: OwnTyre | null): TyreChoice {
+  if (choice.width === 'auto' || !set || !own) return choice;
+  const picked = choice.width === 'own' ? own : { mm: choice.width, given: true };
+  return needed(set, picked) ? { ...choice, width: 'auto', tread: null } : choice;
+}
+
 /** What a wheel's card says of tyres: which it needs, if not the rider's, and if that is over the frame's widest. */
 export function tagOf(
   set: Wheelset,
@@ -105,6 +125,17 @@ export function tagOf(
   if (over) return { text: `${from.mm}+ tyre`, flag: true };
   if (!need) return null;
   return { text: need.end === 'narrowest' ? `${need.mm}+ tyre` : `to ${need.mm} tyre`, flag: false };
+}
+
+/** The tyres shown, in a few words, or nothing for the ones in the photo as they are. */
+export function tyreWords(drawn: number | null, choice: TyreChoice): string | null {
+  const words = [
+    drawn !== null && mm(drawn),
+    choice.wall !== 'own' && `${choice.wall}-wall`,
+    choice.tread === 'slick' && 'slick',
+    choice.tread === 'knobs' && 'knobbly',
+  ].filter(Boolean);
+  return words.length ? `${words.join(' ')} tyres` : null;
 }
 
 /** A width in words, without a string of decimals. */

@@ -309,6 +309,61 @@ button {
   font-style: normal;
   color: var(--flag);
 }
+/* Which tyres a wheel takes, on its picture's corner, where the rider's own are not among them. */
+.wheel-card {
+  position: relative;
+}
+.wheel-tag {
+  position: absolute;
+  top: 49px;
+  left: 4px;
+  padding: 3px 5px 2px;
+  border-radius: 2px;
+  font: inherit;
+  font-style: normal;
+  line-height: 1;
+  color: var(--ink);
+  background: rgb(8 13 10 / 0.86);
+}
+.wheel-tag.flag,
+.fine .flagged {
+  color: var(--flag);
+}
+/* What a photo from the side cannot show: the tyre's width against the frame's, and what is published. */
+.tyre-facts {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-height: 0;
+}
+.tyre-facts p {
+  margin: 0 0 4px;
+}
+.gauge {
+  flex: none;
+  width: 90px;
+  height: 96px;
+}
+.gauge-tyre {
+  fill: rgb(238 238 230 / 0.13);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+.gauge-over {
+  fill: color-mix(in srgb, var(--flag) 38%, transparent);
+  stroke: var(--flag);
+  stroke-width: 0.8;
+}
+.gauge-own {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 0.7;
+  stroke-dasharray: 2 2;
+}
+.gauge-line {
+  stroke: var(--accent);
+  stroke-width: 0.8;
+}
 /* Real wheels near a depth found on the ruler: one row, that scrolls. */
 .near {
   display: flex;

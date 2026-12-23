@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { BIKES, WHEELSETS, type Wheelset } from '@fitting-room/catalogue';
-import { drawnWidth, needed, reportOf, tagOf, treadFor, tyresFor, widthsFor, type OwnTyre } from './tyres.ts';
+import {
+  AS_IT_IS,
+  carriedOver,
+  drawnWidth,
+  needed,
+  reportOf,
+  shownOn,
+  tagOf,
+  treadFor,
+  tyresFor,
+  tyreWords,
+  widthsFor,
+  type OwnTyre,
+} from './tyres.ts';
 
 /*
  * Which tyre a wheel is shown on, and what is said about it. A gravel wheel will not take a road
@@ -93,6 +106,36 @@ describe('the tyre a wheel is shown on', () => {
     expect(treadFor(28, 32)).toBe('own');
     expect(treadFor(45, 40)).toBe('own');
     expect(treadFor(32, null)).toBe('own');
+  });
+});
+
+describe('the tyres shown, in a few words', () => {
+  it('says what was changed, and nothing of the tyres in the photo as they are', () => {
+    expect(tyreWords(null, AS_IT_IS)).toBeNull();
+    expect(tyreWords(44, AS_IT_IS)).toBe('44 mm tyres');
+    expect(tyreWords(null, { ...AS_IT_IS, wall: 'tan' })).toBe('tan-wall tyres');
+    expect(tyreWords(40, { width: 40, wall: 'tan', tread: 'slick' })).toBe('40 mm tan-wall slick tyres');
+  });
+});
+
+describe('a tyre picked by hand', () => {
+  const picked = (width: number | 'own') => ({ width, wall: 'tan', tread: 'slick' }) as const;
+
+  it('is drawn as picked, with the tread that goes with it unless one is picked too', () => {
+    expect(shownOn(null, given(32), { ...AS_IT_IS, width: 45 })).toEqual({ mm: 45, tread: 'knobs' });
+    expect(shownOn(null, given(32), picked(45))).toEqual({ mm: 45, tread: 'slick' });
+    expect(shownOn(GRAVEL, given(32), AS_IT_IS)).toEqual({ mm: 44, tread: 'knobs' });
+    expect(shownOn(GRAVEL, given(50), AS_IT_IS)).toEqual({ mm: null, tread: 'own' });
+  });
+
+  it('stays on when another wheel takes it, and gives way when the wheel will not', () => {
+    expect(carriedOver(picked(45), GRAVEL, given(32))).toEqual(picked(45));
+    // its side walls stay the rider's choice
+    expect(carriedOver(picked(28), GRAVEL, given(32))).toEqual({ width: 'auto', wall: 'tan', tread: null });
+    expect(carriedOver(picked('own'), GRAVEL, given(32)).width).toBe('auto');
+    expect(carriedOver(picked('own'), ROAD, given(32)).width).toBe('own');
+    // and the rider's own wheels take whatever is picked
+    expect(carriedOver(picked(28), null, given(32))).toEqual(picked(28));
   });
 });
 

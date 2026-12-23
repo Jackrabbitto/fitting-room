@@ -608,6 +608,47 @@ def cut_bike(path, hints=None, debug=None):
 # ---------------------------------------------------------------------------------------------
 # A wheel on its own
 
+def backdrop(bgr, colour):
+    """
+    The backdrop's colour behind every pixel. A white one is white all over. A grey one is not quite
+    even: it is lit from one side, and a retoucher may have left the gaps between two spokes a shade
+    off, too little to see on the maker's page and plain to see on another photo. So each plain
+    patch is taken to be backdrop of its own shade, and a pixel near none takes after the nearest.
+    """
+    if colour.min() >= 250:
+        return np.broadcast_to(colour, bgr.shape)
+    grey = cv2.GaussianBlur(bgr.mean(axis=2), (3, 3), 0)
+    near = np.abs(bgr - colour).max(axis=2) < 34
+    even = cv2.morphologyEx(grey, cv2.MORPH_GRADIENT, np.ones((3, 3))) < 5
+    plain = cv2.erode((near & even).astype(np.uint8), np.ones((3, 3)))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(plain, connectivity=4)
+    big = stats[:, cv2.CC_STAT_AREA] > plain.size * 2e-4
+    big[0] = False
+    labels = np.where(big[labels], labels, 0).astype(np.int32)
+    out = np.empty_like(bgr)
+    out[:] = colour
+    if not big.any():
+        return out
+    # every pixel's nearest patch
+    _, nearest = cv2.distanceTransformWithLabels((labels == 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    of = np.zeros(nearest.max() + 1, np.int32)
+    of[nearest[labels > 0]] = labels[labels > 0]
+    owner = of[nearest]
+    for k in np.flatnonzero(big):
+        mine = owner == k
+        y, x = np.nonzero(mine)
+        y0, y1, x0, x1 = y.min(), y.max() + 1, x.min(), x.max() + 1
+        there = (labels[y0:y1, x0:x1] == k).astype(np.float32)
+        size = (0, 0)
+        weight = cv2.GaussianBlur(there, size, 20)
+        shade = cv2.GaussianBlur(bgr[y0:y1, x0:x1] * there[..., None], size, 20) / np.maximum(weight, 1e-4)[..., None]
+        usual = np.median(bgr[y0:y1, x0:x1][there > 0], axis=0)
+        shade = np.where(weight[..., None] > 1e-3, shade, usual)
+        box = out[y0:y1, x0:x1]
+        box[mine[y0:y1, x0:x1]] = shade[mine[y0:y1, x0:x1]]
+    return out
+
+
 def cut_wheel(path, hints=None):
     """
     A wheel photographed square-on, on a plain background or already cut out: lift it off its
@@ -630,7 +671,7 @@ def cut_wheel(path, hints=None):
         bgr = im[:, :, :3].astype(np.float32)
         c = max(8, min(H, W) // 40)
         corners = np.concatenate([bgr[:c, :c].reshape(-1, 3), bgr[:c, -c:].reshape(-1, 3), bgr[-c:, :c].reshape(-1, 3), bgr[-c:, -c:].reshape(-1, 3)])
-        ground = np.median(corners, axis=0)             # the backdrop's colour
+        ground = backdrop(bgr, np.median(corners, axis=0))
         away = np.abs(bgr - ground).max(axis=2)         # how far from the backdrop
         solid = (away > 40).astype(np.uint8)
         solid = cv2.morphologyEx(solid, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))

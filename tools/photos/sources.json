@@ -233,6 +233,141 @@
       "page": "https://www.specialized.com/us/en/roval-rapide-clx-iii/p/1000256237",
       "front": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DJxnQiiV8oISyguHUmsuATekeC/30026-650_WHL_RAPIDE-CLX-III-700C-FRONT-GLOSS-CARBON-GLOSS_FRONT-SIDE_DARK.webp",
       "rear": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DJxnyQGQqlwWMTwhFUfOub1Ddp/30026-650_WHL_RAPIDE-CLX-III-700C-FRONT-GLOSS-CARBON-GLOSS_REAR-SIDE_DARK.webp"
+    },
+    {
+      "id": "cadex-max-50",
+      "maker": "Cadex",
+      "page": "https://www.cadex-cycling.com/us/cadex-max-50-2025",
+      "readOn": "2026-12-23",
+      "front": "https://images2.giant-bicycles.com/b_white%2Cc_pad%2Ch_2000%2Cq_80/lbfo0ks79pvkzdaglabw/CADEX-Max-50-WheelSystem-350000440350000443-2.jpg",
+      "rear": "https://images2.giant-bicycles.com/b_white%2Cc_pad%2Ch_2000%2Cq_80/w3b0ieqmjeos9otvh0nj/CADEX-Max-50-WheelSystem-350000440350000443-1.jpg"
+    },
+    {
+      "id": "cadex-ultra-50",
+      "maker": "Cadex",
+      "page": "https://www.cadex-cycling.com/us/cadex-ultra-50-disc-tubeless",
+      "readOn": "2026-12-23",
+      "front": "https://images2.giant-bicycles.com/b_white%2Cc_pad%2Ch_2000%2Cq_80/qqn5ewyvtf8yxcpvlm84/CADEX-50HL-DB-FW@350000329-2.jpg",
+      "rear": "https://images2.giant-bicycles.com/b_white%2Cc_pad%2Ch_2000%2Cq_80/w2b5yimm97hwl8d2sqe9/CADEX-50HL-DB-RW@350000331;350000332;350000339-2.jpg"
+    },
+    {
+      "id": "cadex-max-gxr",
+      "maker": "Cadex",
+      "page": "https://www.cadex-cycling.com/us/cadex-max-gxr-wheelsystem-2026",
+      "readOn": "2026-12-23",
+      "front": "https://images2.giant-bicycles.com/b_white%2Cc_pad%2Ch_2000%2Cq_80/eqgi3xocenrjbkqgliso/CADEX-Max-GXR-350000457350000459-1.jpg",
+      "rear": "https://images2.giant-bicycles.com/b_white%2Cc_pad%2Ch_2000%2Cq_80/n7rib2rvsqyzolaqebba/CADEX-Max-GXR-350000457350000459-2.jpg"
+    },
+    {
+      "id": "cadex-ar-35",
+      "maker": "Cadex",
+      "page": "https://www.cadex-cycling.com/us/cadex-ar-35-wheelsystem",
+      "readOn": "2026-12-23",
+      "front": "https://images2.giant-bicycles.com/b_white%2Cc_pad%2Ch_2000%2Cq_80/qo66pgizvkyqyvwcr3pe/_44A1144.jpg",
+      "rear": "https://images2.giant-bicycles.com/b_white%2Cc_pad%2Ch_2000%2Cq_80/esdplqfgewyaposa3fcu/_44A1129-1.jpg"
+    },
+    {
+      "id": "bontrager-aeolus-rsl-51",
+      "maker": "Bontrager",
+      "page": "https://www.trekbikes.com/us/en_US/equipment/cycling-components/bike-wheels/road-bike-wheels/bontrager-aeolus-rsl-51-tlr-disc-road-wheel/p/34500/",
+      "readOn": "2026-12-23",
+      "front": "https://media.trekbikes.com/image/upload/f_auto,fl_progressive:semi,q_auto/BontragerAeolusRSL51TLRDisc_34500_A_Primary",
+      "rear": "https://media.trekbikes.com/image/upload/f_auto,fl_progressive:semi,q_auto/BontragerAeolusRSL51TLRDisc_34500_B_Primary"
+    },
+    {
+      "id": "bontrager-aeolus-rsl-75",
+      "maker": "Bontrager",
+      "page": "https://www.trekbikes.com/us/en_US/equipment/cycling-components/bike-wheels/road-bike-wheels/bontrager-aeolus-rsl-75-tlr-disc-road-wheel/p/34502/",
+      "readOn": "2026-12-23",
+      "front": "https://media.trekbikes.com/image/upload/f_auto,fl_progressive:semi,q_auto/BontragerAeolusRSL75TLRDisc_34502_A_Primary",
+      "rear": "https://media.trekbikes.com/image/upload/f_auto,fl_progressive:semi,q_auto/BontragerAeolusRSL75TLRDisc_34502_B_Primary"
+    },
+    {
+      "id": "bontrager-aeolus-rsl-37v",
+      "maker": "Bontrager",
+      "page": "https://www.trekbikes.com/us/en_US/equipment/cycling-components/bike-wheels/road-bike-wheels/bontrager-aeolus-rsl-37v-tlr-disc-road-wheel/p/33732/",
+      "readOn": "2026-12-23",
+      "front": "https://media.trekbikes.com/image/upload/f_auto,fl_progressive:semi,q_auto/BontragerAeolusRSL37VTLRDisc_33732_A_Primary",
+      "rear": "https://media.trekbikes.com/image/upload/f_auto,fl_progressive:semi,q_auto/BontragerAeolusRSL37VTLRDisc_33732_B_Primary"
+    },
+    {
+      "id": "bontrager-aeolus-pro-37v",
+      "maker": "Bontrager",
+      "page": "https://www.trekbikes.com/us/en_US/equipment/cycling-components/bike-wheels/road-bike-wheels/bontrager-aeolus-pro-37v-disc-tlr-road-wheel/p/44492/",
+      "readOn": "2026-12-23",
+      "front": "https://media.trekbikes.com/image/upload/f_auto,fl_progressive:semi,q_auto/BontragerAeolusPro37VTLRDisc-44492-A-Primary",
+      "rear": "https://media.trekbikes.com/image/upload/f_auto,fl_progressive:semi,q_auto/BontragerAeolusPro37VTLRDisc-44492-B-Primary"
+    },
+    {
+      "id": "roval-terra-clx-iii",
+      "maker": "Roval",
+      "page": "https://www.specialized.com/us/en/roval-terra-clx-iii/p/1000256343",
+      "readOn": "2026-12-23",
+      "front": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DJxjrY9dfxAYvG7OhEVIHfLR8k/30026-551_WHL_TERRA-CLX-III-700C-FRONT-SATIN-CARBON-GLOSS_FRONT-SIDE_DARK.webp",
+      "rear": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DJxkCbf4h24GlCiylm0nTN8d6M/30026-551_WHL_TERRA-CLX-III-700C-FRONT-SATIN-CARBON-GLOSS_REAR-SIDE_DARK.webp"
+    },
+    {
+      "id": "roval-terra-cl-iii",
+      "maker": "Roval",
+      "page": "https://www.specialized.com/us/en/roval-terra-cl-iii/p/1000256366",
+      "readOn": "2026-12-23",
+      "front": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DvFgRnbZ4iq7vTCh91RnBa0XTD/30026-520_WHL_TERRA-CL-III-700C-FRONT-SATIN-CARBON-SATIN_FRONT-SIDE.webp",
+      "rear": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DvFgmK8Vla7MmYIzTPP1f82qq7/30026-520_WHL_TERRA-CL-III-700C-FRONT-SATIN-CARBON-SATIN_REAR-SIDE.webp"
+    },
+    {
+      "id": "roval-terra-aero-clx",
+      "maker": "Roval",
+      "page": "https://www.specialized.com/us/en/roval-terra-aero-clx/p/1000256274",
+      "readOn": "2026-12-23",
+      "front": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DJxmDN3Qj1wq68FL1lu3LWESXb/30026-621_WHL_TERRA-AERO-CLX-700C-FRONT-SATIN-CARBON-GLOSS_FRONT-SIDE_DARK.webp",
+      "rear": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DJxmYuGPUhWMlftbAyPkSVdQkS/30026-621_WHL_TERRA-AERO-CLX-700C-FRONT-SATIN-CARBON-GLOSS_REAR-SIDE_DARK.webp"
+    },
+    {
+      "id": "roval-terra-aero-cl",
+      "maker": "Roval",
+      "page": "https://www.specialized.com/us/en/roval-terra-aero-cl/p/1000256302",
+      "readOn": "2026-12-23",
+      "front": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3IVcohfioPu2Tkips2qsgjQeUhV/30026-610_WHL_TERRA-AERO-CL-700C-FRONT-SATIN-CARBON-SATIN_FRONT-SIDE.webp",
+      "rear": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DvFgKi9o3BtSJ1Sj32sx1MDgOW/30026-610_WHL_TERRA-AERO-CL-700C-FRONT-SATIN-CARBON-SATIN_REAR-SIDE.webp"
+    },
+    {
+      "id": "enve-g23",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/g23",
+      "readOn": "2026-12-23",
+      "front": "https://enve.com/cdn/shop/files/G23_front_side.jpg",
+      "rear": "https://enve.com/cdn/shop/files/G23_Rear_side.jpg"
+    },
+    {
+      "id": "enve-g-ses-4-5",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/g-ses-4-5",
+      "readOn": "2026-12-23",
+      "front": "https://enve.com/cdn/shop/files/ENVE_SES-4.5_Front_White_Stem_Up_Side-View.jpg",
+      "rear": "https://enve.com/cdn/shop/files/ENVE_SES-4.5_Rear_White_Stem_Down_Side-View.jpg"
+    },
+    {
+      "id": "enve-g-ses-4-5-pro",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/g-ses-4-5-pro",
+      "readOn": "2026-12-23",
+      "front": "https://enve.com/cdn/shop/files/ENVE_SES-4.5_Pro_Front_Silver_Stem_Up_Side-View.jpg",
+      "rear": "https://enve.com/cdn/shop/files/ENVE_SES-4.5_Pro_Rear_Silver_Stem_Up_Side-View.jpg"
+    },
+    {
+      "id": "enve-ar40",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/ar40",
+      "readOn": "2026-12-23",
+      "front": "https://enve.com/cdn/shop/files/ENVE-AR40-Wheel-Low-Res-White-4436.jpg",
+      "rear": "https://enve.com/cdn/shop/files/ENVE-AR40-Wheel-Low-Res-White-4435.jpg"
+    },
+    {
+      "id": "scope-r4g",
+      "maker": "Scope",
+      "page": "https://www.scopecycling.com/product/r4-g/",
+      "readOn": "2026-12-23",
+      "both": "https://www.scopecycling.com/wp-content/uploads/2025/09/FOD5C01.jpg"
     }
   ]
 }

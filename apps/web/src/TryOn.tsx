@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BIKES } from '@fitting-room/catalogue';
+import { BIKES, type Wheelset } from '@fitting-room/catalogue';
 import {
   innerRadius,
   measureBike,
@@ -27,14 +27,15 @@ import { unpackStudy, type SavedStudy } from './tryon/study.ts';
 import { TyrePanel } from './tryon/TyrePanel.tsx';
 import {
   AS_IT_IS,
-  drawnWidth,
-  needed,
+  carriedOver,
   reportOf,
+  shownOn,
   tagOf,
-  treadFor,
+  tyreWords,
   type OwnTyre,
   type TyreChoice,
 } from './tryon/tyres.ts';
+import { both, WheelFacts } from './tryon/WheelFacts.tsx';
 import { WheelStrip, YOURS } from './tryon/WheelStrip.tsx';
 import { BikeWork, Overtaken, type ReadyWheels } from './tryon/work.ts';
 import { Readout, Row, Segmented, Sheet, Strip } from './ui/controls.tsx';
@@ -117,9 +118,6 @@ async function sampleOf(sample: Sample): Promise<Opening> {
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
-const grams = (n: number) => n.toLocaleString('en-GB');
-/** Two numbers as one where they are the same. */
-const both = (rear: number, front: number) => (rear === front ? `${rear}` : `${rear}/${front}`);
 
 export function TryOn() {
   const [photo, setPhoto] = useState<WorkingPhoto | null>(null);
@@ -347,19 +345,41 @@ export function TryOn() {
     };
   }, [chosen]);
 
-  /** The chosen wheel, as the photo view needs it: once its picture and the bare wheels are both there. */
+  /** The wheel whose pictures are here: the one chosen, or the last one until those come. */
+  const arrived = chosen && pictures ? (choices.find((c) => c.set.id === pictures.id)?.set ?? null) : null;
+  /** That wheel, as the photo view needs it: once the bare wheels to put it on are there too. */
   const fitted = useMemo((): Fitted[] | null => {
-    if (!chosen || !layers || !measure || pictures?.id !== chosen.set.id) return null;
+    if (!arrived || !pictures || !layers || !measure) return null;
     return (['rear', 'front'] as const).map((name) => {
       const side = (name === 'rear') !== facesLeft ? 'left' : 'right';
-      const deep = chosen.set[name].depthMm.value;
+      const deep = arrived[name].depthMm.value;
       return {
         layer: layers[name].swap,
         picture: pictures[name],
         inner: innerRadius(measure[side], deep),
       };
     });
-  }, [chosen, layers, measure, pictures, facesLeft]);
+  }, [arrived, layers, measure, pictures, facesLeft]);
+
+  /** The tyres on the bike in the photo: as the rider gave them, or as they were read. */
+  const stands = measure?.left.tyreStandsMm;
+  const ownTyre = useMemo((): OwnTyre | null => {
+    if (tyreMm) return { mm: tyreMm, given: true };
+    return stands ? { mm: tyreWidthMm(stands), given: false } : null;
+  }, [tyreMm, stands]);
+  /** The tyres to draw. They go with the wheel that is drawn, which may still be the last one. */
+  const retyred = useMemo((): Retyred[] | null => {
+    if (!layers || !measure || !ownTyre) return null;
+    const { mm, tread } = shownOn(fitted && arrived, ownTyre, tyre);
+    if (mm === null && tread === 'own' && tyre.wall === 'own') return null;
+    return (['rear', 'front'] as const).flatMap((name) => {
+      const layer = layers[name].tyre;
+      if (!layer) return [];
+      const now = measure[(name === 'rear') !== facesLeft ? 'left' : 'right'].tyreStandsMm;
+      const more = mm === null || now === null ? 0 : tyreStandsMm(mm) - now;
+      return [{ layer, look: { tall: layer.tall + more * layer.pxPerMm, tread, wall: tyre.wall } }];
+    });
+  }, [layers, measure, ownTyre, fitted, arrived, tyre, facesLeft]);
 
   const own = useMemo(
     () =>
@@ -401,8 +421,19 @@ export function TryOn() {
   const shown = (name: WheelName) =>
     set ? set[name].depthMm.value : (depth[name] ?? Math.round(asRead(name)));
   const reshaped = !set && (depth.rear !== null || depth.front !== null);
-  const changed = reshaped || fitted !== null;
+  const changed = reshaped || fitted !== null || retyred !== null;
   const gravel = bike?.family === 'gravel' || set?.use === 'gravel';
+  /** The tyres on the wheel that is picked, what is said of them, and the frame's widest. */
+  const tyreOn = ownTyre && shownOn(set, ownTyre, tyre);
+  const tyresNow = tyreOn && tyreWords(tyreOn.mm, tyre);
+  const widest = bike?.tyreMaxMm.value ?? (widestMm || undefined);
+  const report = reportOf({
+    set,
+    bike,
+    own: ownTyre ?? { mm: 0, given: false },
+    pick: ownTyre ? tyre.width : 'own',
+    widestMm: widest,
+  });
 
   const setRim = (mm: number) => {
     setWheelId(YOURS);
@@ -421,7 +452,19 @@ export function TryOn() {
   const pickWheel = (id: string) => {
     setWheelId(id);
     setDepth({ rear: null, front: null });
+    const next = choices.find((c) => c.set.id === id)?.set ?? null;
+    setTyre((was) => carriedOver(was, next, ownTyre));
   };
+
+  /** Shows a tab. Tyres go in behind the frame, so the first look at them has it traced. */
+  const openTab = (id: Tab) => {
+    setTab(id);
+    if (id !== 'tyres') return;
+    tracesFor.current = true;
+    if (reading && status === 'ready' && tracing.state === 'idle') traceAgain();
+  };
+
+  const traceAgain = () => reading && trace(reading, { bike: bikeId, size: sizeId ?? undefined, tyreMm });
 
   const pickBike = (id: string) => {
     setBikeId(id);
@@ -476,13 +519,12 @@ export function TryOn() {
     setTapping(false);
     setDepth({ rear: null, front: null });
     showFound();
-    if (choices.length) trace(found, { bike: bikeId, size: sizeId ?? undefined, tyreMm });
+    if (tracesFor.current) trace(found, { bike: bikeId, size: sizeId ?? undefined, tyreMm });
   };
 
   const askTaps = status === 'lost' || (tapping && status !== 'closer');
   // A ring followed under half-way round a wheel is a reading to hold loosely.
   const faint = reading ? Math.min(reading.left.inner.support, reading.right.inner.support) < 0.5 : false;
-  const report = set && tyreMm ? tyreReport(set, tyreMm) : null;
   const tilt = measure ? Math.round(measure.tiltDeg) : 0;
   const caution = measure?.angled
     ? ', so each wheel is measured on its own: allow up to 8 mm on a rim’s depth.'
@@ -494,8 +536,9 @@ export function TryOn() {
           ? ', and a rim’s edge was hard to follow: allow several millimetres.'
           : '.';
 
-  const makes = [EVERY_MAKE, ...new Set(choices.map((c) => c.set.maker))];
-  const offered = make === EVERY_MAKE ? choices : choices.filter((c) => c.set.maker === make);
+  const uses = Object.keys(FOR_USE).filter((use) => choices.some((c) => isFor(use, c.set)));
+  const filters = [EVERY_ONE, ...(uses.length > 1 ? uses : []), ...new Set(choices.map((c) => c.set.maker))];
+  const offered = choices.filter((c) => isFor(filter, c.set));
   /** Real wheels nearest the depth on the ruler: somewhere to go once a depth is liked. */
   const near = choices
     .map((c) => ({
@@ -509,7 +552,7 @@ export function TryOn() {
     .map(({ c }) => c.set);
 
   const waiting =
-    set && !fitted && status === 'ready' && tracing.state !== 'failed'
+    set && !(fitted && arrived === set) && status === 'ready' && tracing.state !== 'failed'
       ? tracing.state === 'working'
         ? `Tracing your frame, so the wheel goes in behind it · ${Math.round(tracing.share * 100)}%`
         : `Fitting the ${set.name}`
@@ -517,9 +560,21 @@ export function TryOn() {
         ? `Tracing your frame · ${Math.round(tracing.share * 100)}%`
         : null;
   const onNow = set ? `${set.maker} ${set.name}` : reshaped ? 'Your rims, redrawn' : 'Your own wheels';
-  const tabs: Tab[] = choices.length
-    ? ['wheels', 'depth', 'photo', 'measure']
-    : ['depth', 'photo', 'measure'];
+  const tabs: Tab[] = [
+    ...(choices.length ? (['wheels'] as const) : []),
+    'tyres',
+    'depth',
+    'photo',
+    'measure',
+  ];
+  const noTrace = tracing.state === 'failed' && (
+    <p className="report flag" data-testid="no-trace">
+      Your frame could not be traced on this device, so nothing can go in behind it.{' '}
+      <button type="button" className="link" onClick={traceAgain}>
+        Try again
+      </button>
+    </p>
+  );
 
   return (
     <div className="app tryon">
@@ -556,6 +611,12 @@ export function TryOn() {
               · <span data-testid="depths">{both(shown('rear'), shown('front'))}</span> mm deep
             </>
           )}
+          {tyresNow && (
+            <>
+              {' '}
+              · <span data-testid="tyres-now">{tyresNow}</span>
+            </>
+          )}
         </p>
       </div>
 
@@ -567,6 +628,7 @@ export function TryOn() {
             wheels={own}
             fronts={fronts}
             inner={inner}
+            tyres={retyred}
             original={asTaken}
             rings={rings}
             frame={frame}
@@ -575,7 +637,7 @@ export function TryOn() {
             onHold={setHeld}
             label={
               measure
-                ? `${photo.label}. ${onNow}: rear rim ${shown('rear')} millimetres deep, front rim ${shown('front')}.`
+                ? `${photo.label}. ${onNow}: rear rim ${shown('rear')} millimetres deep, front rim ${shown('front')}${tyresNow ? `, ${tyresNow}` : ''}.`
                 : photo.label
             }
           />
@@ -640,67 +702,61 @@ export function TryOn() {
         <div className="panel" data-tab={tab}>
           {tab === 'wheels' && (
             <>
-              <Segmented label="Make" options={makes} value={make} onChange={setMake} />
-              <WheelStrip choices={offered} value={wheelId} onChange={pickWheel} />
-              {tracing.state === 'failed' ? (
-                <p className="report flag" data-testid="no-trace">
-                  Your frame could not be traced on this device, so a wheel cannot go in behind it.{' '}
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() =>
-                      reading && trace(reading, { bike: bikeId, size: sizeId ?? undefined, tyreMm })
+              <Segmented label="Kind of wheel" options={filters} value={filter} onChange={setFilter} />
+              <WheelStrip
+                choices={offered}
+                value={wheelId}
+                tagOf={(one) => ownTyre && tagOf(one, ownTyre, widest)}
+                onChange={pickWheel}
+              />
+              {noTrace ||
+                (set ? (
+                  <WheelFacts
+                    set={set}
+                    yours={
+                      measure && { rear: Math.round(asRead('rear')), front: Math.round(asRead('front')) }
                     }
-                  >
-                    Try again
-                  </button>
-                </p>
-              ) : set ? (
-                <div className="wheel-facts" data-testid="wheel-facts">
-                  <p>
-                    <b>{both(set.rear.depthMm.value, set.front.depthMm.value)}</b> mm deep
-                    {measure && (
-                      <>
-                        , yours about <b>{both(Math.round(asRead('rear')), Math.round(asRead('front')))}</b>
-                      </>
-                    )}
-                    {!gravel && Math.max(set.rear.depthMm.value, set.front.depthMm.value) > UCI_LIMIT && (
-                      <em> · over the UCI road limit</em>
-                    )}
+                    overLimit={
+                      !gravel && Math.max(set.rear.depthMm.value, set.front.depthMm.value) > UCI_LIMIT
+                    }
+                    report={report}
+                    onName={() => setNaming(true)}
+                  />
+                ) : (
+                  <p className="fine" data-testid="wheels-note">
+                    Pick a wheel to see it on this bike: the maker’s own picture of it, at its published
+                    depth, behind the frame.
                   </p>
-                  <p>
-                    <b>{both(set.rear.externalMm.value, set.front.externalMm.value)}</b> mm wide,{' '}
-                    <b>{both(set.rear.internalMm.value, set.front.internalMm.value)}</b> inside
-                    {set.weightG && (
-                      <>
-                        {' '}
-                        · <b>{grams(set.weightG.value)}</b> g
-                      </>
-                    )}{' '}
-                    ·{' '}
-                    <a
-                      className="link"
-                      href={set.rear.depthMm.source}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                    >
-                      Source
-                    </a>
-                  </p>
-                  {report?.flag && (
-                    <p className="flagged" data-testid="tyres">
-                      {report.text}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="fine" data-testid="wheels-note">
-                  Pick a wheel to see it on this bike: the maker’s own picture of it, at its published depth,
-                  behind the frame.
-                </p>
-              )}
+                ))}
             </>
           )}
+
+          {tab === 'tyres' &&
+            (noTrace ||
+              (ownTyre && tyreOn && !(layers && !layers.rear.tyre && !layers.front.tyre) ? (
+                <TyrePanel
+                  own={ownTyre}
+                  drawn={tyreOn.mm}
+                  choice={tyre}
+                  tread={tyreOn.tread}
+                  pale={!!(layers?.rear.tyre?.pale || layers?.front.tyre?.pale)}
+                  rimMm={
+                    set?.rear.externalMm &&
+                    set.front.externalMm &&
+                    Math.max(set.rear.externalMm.value, set.front.externalMm.value)
+                  }
+                  widestMm={widest}
+                  report={report}
+                  onChange={(next) => setTyre((was) => ({ ...was, ...next }))}
+                  onName={() => setNaming(true)}
+                />
+              ) : (
+                <p className="fine" data-testid="no-tyres">
+                  {measure
+                    ? 'The edge of your tyres could not be made out in this photo, so others cannot be drawn in their place.'
+                    : 'The photo has not been read yet.'}
+                </p>
+              )))}
 
           {tab === 'depth' && (
             <>
@@ -766,7 +822,7 @@ export function TryOn() {
                       type="button"
                       className="pill small"
                       onClick={() => {
-                        setMake(EVERY_MAKE);
+                        setFilter(EVERY_ONE);
                         pickWheel(w.id);
                         setTab('wheels');
                       }}
@@ -887,7 +943,7 @@ export function TryOn() {
               type="button"
               className="tab"
               aria-current={tab === id ? 'true' : undefined}
-              onClick={() => setTab(id)}
+              onClick={() => openTab(id)}
             >
               {TAB_LABEL[id]}
             </button>
@@ -897,9 +953,8 @@ export function TryOn() {
 
       <Sheet title="Name your bike" open={naming} onClose={() => setNaming(false)}>
         <p>
-          Optional, and it changes nothing in the picture. If your bike is listed, its maker’s wheelbase shows
-          how true the reading is and steadies the scale. Your tyre size lets each wheel’s published limits be
-          checked.
+          Optional. Its maker’s wheelbase steadies the scale, and its widest tyre is set beside the wheels you
+          try. Your tyre size says which wheels need another.
         </p>
         <Strip label="Bike" options={BIKE_CHOICES} value={bikeId} onChange={pickBike} />
         {bike && (
@@ -921,6 +976,17 @@ export function TryOn() {
             format={(mm) => (mm ? `${mm} mm` : 'Not sure')}
           />
         </Row>
+        {!bike && (
+          <Row label="Widest">
+            <Segmented
+              label="Widest tyre the frame is sold as taking"
+              options={WIDEST}
+              value={widestMm as (typeof WIDEST)[number]}
+              onChange={setWidestMm}
+              format={(mm) => (mm ? `${mm} mm` : 'Not sure')}
+            />
+          </Row>
+        )}
         <p data-testid="bike-note">
           {measure?.angled
             ? 'From this angle a photo cannot say how far apart the hubs are, so your bike’s wheelbase is not used.'
@@ -929,7 +995,9 @@ export function TryOn() {
               : measure
                 ? `Your photo reads ${Math.round(measure.wheelbaseMm)} mm between the hubs.`
                 : 'The photo has not been read yet.'}
-          {set && tyreMm ? ` ${tyreReport(set, tyreMm)?.text ?? ''}` : ''}
+          {bike
+            ? ` It lists ${bike.tyreMaxMm.value} mm as the widest tyre.`
+            : ' If your bike is not listed, give the widest tyre its maker lists for the frame.'}
         </p>
       </Sheet>
 
