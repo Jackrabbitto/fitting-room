@@ -77,6 +77,9 @@ How it came to this, over 22 and 23 December 2026:
    - `gaps.ts` finds anything else in front of a wheel: a flower, grass, a post, a bottle. Rim and
      tyre are one ring, so wherever the ring is broken something stands in front of it, and the
      model is asked what.
+   - `print.ts` tells what is printed on the old rim from what stands in front of it. A coloured
+     badge breaks the ring as a petal does, but a word is long and low, and where there is one petal
+     there are more. So badges and lettering go with the old wheel.
    - `beside.ts` traces the frame, bars and crank past each tyre's edge, so that a wider tyre goes
      behind them.
    - The model draws nothing and moves nothing. It only says which pixels are what.
@@ -96,6 +99,13 @@ How it came to this, over 22 and 23 December 2026:
    whites are carried to what black and white came out as on the old rim, and the old rim's light
    is laid on the new one. Whatever stands in front, and everything outside the rim, stays as
    photographed.
+   - `spokes.ts` finds the old spokes from the holes in the old rim. A rim is drilled evenly, so the
+     holes are counted first, and each spoke is looked for from its own hole towards the hub. The
+     valve is looked for between two holes. Where no even drilling can be read, as on a wheel laced in
+     threes, each spoke has to show for itself.
+   - What was behind a spoke is drawn in from its two sides. Where they go together they are joined, so
+     the edge of a door, the seam between two boards or the rib of a leaf runs on. Where they do not, as
+     in grass, each side is folded over it.
 6. **Tyres** (`packages/core/src/tyre.ts` draws them; `apps/web/src/tryon/tyres.ts` decides which).
    The photo's own tyre is unrolled, what hides it filled in from either side, and drawn back as
    high as the new width stands, behind the frame. What a lower tyre leaves bare is drawn in from
@@ -110,6 +120,8 @@ How it came to this, over 22 and 23 December 2026:
      numbers: "Cervélo lists 34 mm as the S5's widest: 10 mm less. Whether to run it is your
      call." A photo from the side cannot show that, so the drawing does. Any width can be put on
      any wheel by hand, the rider's own included.
+   - **Walls are told by their colour**, not by how bright they are: low sun makes black walls pale.
+     Only the walls that would change the picture are offered, or both where the two tyres differ.
 7. **The rim change** (`packages/core/src/rim.ts`), behind the Depth tab. The band between the
    rim's inner edge and the line where tyre meets rim is unrolled once and redrawn at any depth.
    It now keeps what stands in front of the wheel still, by the same tracing.
@@ -209,7 +221,14 @@ How it came to this, over 22 and 23 December 2026:
   put 9 px wrong is put right to within 1; a new rim ends where its published depth says at 30,
   48 and 80 mm; what is in front, and everything outside the rim, is the photo's own to the
   pixel; the old spokes and lettering are gone; a black rim takes the photo's black and a red one
-  stays red.
+  stays red. The edge of a drawn door behind the wheel stays straight where spokes crossed it, and
+  thin seams in it stay whole for 98% of their length.
+- **The spoke finder** on drawn openings with every spoke known: rims of 16, 18, 20, 21, 24 and 28
+  holes, a hub seen to one side as from an angle, and a valve that is not midway between two spokes.
+  A wheel laced in threes is not given a count, and most of its spokes are found the other way.
+- **Every maker's wheel put on a rider's photo and taken out again** (a script, not one of the
+  checks), so that what was behind it is known. On two photos from the side, half the wheels leave no
+  more than 2% and 6% of their spokes behind; on one from an angle, over leaves, no more than 16%.
 - **A bike drawn from three-quarters**, 32 to 56 degrees round, one wheel nearer than the other:
   both wheels are found with no help, also with leaves over one and the other half out of the
   picture; nothing is made up where there is no bike; each wheel gets its own scale and both rims
@@ -330,7 +349,12 @@ The photo screen and the new ruler:
 - **A shallower rim shows a ring the photo never showed.** It is filled by folding what lies just
   inside the old rim outward. On a plain wall or grass this does not show; a pattern would.
 - **A scrap of an old spoke or valve can be left behind** where it lay on something like it, such
-  as pale grass or a drawer's edge. A brake disc seen through the wheel is the rider's own.
+  as pale grass, a drawer's edge or leaves. The spokes and valves of the wheels in the founder's own
+  photos come out. Other wheels, tried on those photos, leave more: wheels laced in threes, and any
+  wheel seen from an angle over leaves. A brake disc seen through the wheel is the rider's own.
+- **Coloured lettering on an old rim can stay in front of the new one.** Tried on copies of the
+  photos with their lettering recoloured: under 2% stays from the side, but from an angle three
+  wheels of 24 kept a third to a half of theirs.
 - **Where a deep rim gives way to a very shallow one**, what is drawn behind it looks melted when
   enlarged. At the photo's own size it does not show.
 - **Petals and leaves in the opening of a wheel**, between the spokes, are crossed by the new

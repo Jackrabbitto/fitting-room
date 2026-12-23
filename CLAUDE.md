@@ -139,12 +139,13 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
   `read.ts` says how the steps fit together; `measure.ts` says which ruler gives millimetres.
 - `packages/core/src/angled.ts`: the wheels of a photo taken from an angle, with the model's help,
   where the reader above finds nothing.
-- `packages/core/src/{plane,segment,front,gaps,beside,outline,study}.ts`: what stands in front of
-  the wheels. `plane.ts` carries millimetres to the photo; `segment.ts` asks the model; `front.ts`
+- `packages/core/src/{plane,segment,front,gaps,print,beside,outline,study}.ts`: what stands in front
+  of the wheels. `plane.ts` carries millimetres to the photo; `segment.ts` asks the model; `front.ts`
   finds each part of the bike, `gaps.ts` anything else that breaks a wheel's ring (a flower, a
-  post), `beside.ts` the frame past each tyre; `outline.ts` sharpens the wheels; `study.ts` is the
-  order they run in.
-- `packages/core/src/swap.ts`: the old wheel out, the maker's in, in the photo's light.
+  post), which `print.ts` tells from what is printed on the rim; `beside.ts` traces the frame past
+  each tyre; `outline.ts` sharpens the wheels; `study.ts` is the order they run in.
+- `packages/core/src/swap.ts`: the old wheel out, the maker's in, in the photo's light. `spokes.ts`
+  finds the old spokes from the holes in the old rim, and the valve between them.
 - `packages/core/src/tyre.ts`: the photo's own tyre drawn wider, lower, tan-walled or knobbly.
 - `packages/core/src/rim.ts`: the rider's own rim made deeper or shallower.
 - `packages/core/scripts/real-photos.ts`: holds the ruler to real photos kept outside git.
