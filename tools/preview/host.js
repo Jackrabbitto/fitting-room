@@ -3,7 +3,7 @@
  *
  * There the app sits in another site's frame, where a page may not save a file, and where an iPhone
  * drops whatever a page has kept as soon as the browser is closed. The site has ways of its own for
- * both, and this hands them to the app: see `hand.ts` and `memory.ts` in `apps/web/src/settle`. The
+ * both, and this hands them to the app: see `hand.ts` and `memory.ts` in `apps/web/src/room`. The
  * rider's answers are kept in a place only they can read. Photos and their tracing are not sent there.
  */
 (() => {

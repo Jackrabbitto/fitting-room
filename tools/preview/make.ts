@@ -19,11 +19,10 @@ const OUT = join(WEB, 'dist/preview');
 
 /** What the page is, for whoever looks for it later. */
 const ABOUT =
-  'A fitting room for bike wheels. It opens on a photo of a bike and a question such as how deep is too ' +
-  'deep, and puts two real wheelsets on it in the same spot, at true scale. You keep one by eye, then see ' +
-  'its depth, weight and tyre sizes, and finish against the wheels already on the bike. You can bring a ' +
-  'photo and a question of your own. Dark and showroom-like, with pixel lettering and one green accent: a ' +
-  'wheel visualiser, or virtual try-on.';
+  'See new wheels on your bike before you buy: a virtual try-on, or visualiser, for bike wheels. Pick from ' +
+  'a row of real wheelsets and each goes on a photo of the bike at true scale, with before and after to ' +
+  'slide between and its rim depth, weight and tyre sizes under it. It opens on an example, and one button ' +
+  'puts your own bike there. A dark photo that the bike stands out of, on a white showroom floor.';
 
 execFileSync('npx', ['vite', 'build', '--base', './', '--outDir', OUT, '--emptyOutDir'], {
   cwd: WEB,
@@ -53,6 +52,12 @@ const early = ['samples.json', 'manifest.json', ...(study ? [study] : [])].map(
   (name) => `<link rel="preload" as="fetch" crossorigin href="./real/${name}" />`,
 );
 early.unshift(`<link rel="preload" as="image" href="./real/${image}" />`);
+// and so is the typeface that the first screen is laid out in
+const face = readdirSync(join(OUT, 'assets')).find((name) =>
+  /^mona-sans-latin-wdth-normal.*\.woff2$/.test(name),
+);
+if (!face) throw new Error('The page has no typeface.');
+early.unshift(`<link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/${face}" />`);
 put(/<script src="\.\/host\.js"/, `${early.join('\n    ')}\n    <script src="./host.js"`);
 writeFileSync(join(OUT, 'index.html'), page);
 copyFileSync(join(HERE, 'host.js'), join(OUT, 'host.js'));
