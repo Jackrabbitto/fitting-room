@@ -29,6 +29,11 @@ export function tyreStandsMm(widthMm: number): number {
   return BEAD_SEAT_RADIUS_MM + 1.04 * widthMm - RIM_EDGE_RADIUS_MM;
 }
 
+/** And back: about how wide a tyre is that stands this far above the rim's edge. */
+export function tyreWidthMm(standsMm: number): number {
+  return (standsMm + RIM_EDGE_RADIUS_MM - BEAD_SEAT_RADIUS_MM) / 1.04;
+}
+
 /**
  * How much deeper a rim looks from an angle than it is, in millimetres. A rim's inner edge is not
  * sharp: it is rounded, to a radius of about 12 mm on today's wide rims. Seen square-on that changes

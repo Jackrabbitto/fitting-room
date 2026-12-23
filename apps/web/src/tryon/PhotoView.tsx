@@ -3,6 +3,7 @@ import {
   prepareRim,
   renderRim,
   renderSwap,
+  renderTyre,
   unrolled,
   type BikeMeasure,
   type BikeReading,
@@ -10,13 +11,15 @@ import {
   type RimLayer,
   type RimWheel,
   type SwapLayer,
+  type TyreLayer,
+  type TyreLook,
   type WheelFront,
 } from '@fitting-room/core';
 import type { WorkingPhoto } from './photo.ts';
 
 /*
  * The photo, with other wheels on the bike: a maker's own wheel put in, or the rider's own rims
- * redrawn at another depth.
+ * redrawn at another depth; and the tyres on either, as they are or at another width.
  *
  * The photo is kept at its working size on a canvas out of sight, where each wheel's box is
  * redrawn as a slider moves. What is on screen is a view of that canvas: framed on the bike, so
@@ -39,6 +42,12 @@ export interface Fitted {
   inner: number;
 }
 
+/** One of the bike's tyres, and what it is to look like. */
+export interface Retyred {
+  layer: TyreLayer;
+  look: TyreLook;
+}
+
 interface Props {
   photo: WorkingPhoto;
   /** Makers' wheels to put in, or none: the rider's own are shown. */
@@ -49,6 +58,8 @@ interface Props {
   fronts: readonly WheelFront[] | null;
   /** Each wheel's rim inner edge as wanted, in pixels along its long axis. */
   inner: readonly number[];
+  /** Other tyres to draw, on whichever wheels are shown, or none: those in the photo stay. */
+  tyres: readonly Retyred[] | null;
   /** Show the photo as it was taken. */
   original: boolean;
   /** The rings the ruler found, to draw over the photo, or none. */
@@ -73,6 +84,7 @@ export function PhotoView({
   wheels,
   fronts,
   inner,
+  tyres,
   original,
   rings,
   frame,
@@ -121,6 +133,20 @@ export function PhotoView({
       }),
     [photo, wheels, fronts],
   );
+  // The tyres wanted, drawn once each to lie over any wheel: a slider moving a rim does not redraw them.
+  const rubber = useMemo(
+    () =>
+      (tyres ?? []).flatMap(({ layer, look }) => {
+        const box = new ImageData(layer.w, layer.h);
+        if (!renderTyre(layer, look, box.data)) return [];
+        const canvas = document.createElement('canvas');
+        canvas.width = layer.w;
+        canvas.height = layer.h;
+        canvas.getContext('2d')?.putImageData(box, 0, 0);
+        return [{ canvas, x: layer.x0, y: layer.y0 }];
+      }),
+    [tyres],
+  );
   /** What the hidden canvas holds now, so that it is only drawn again when that changes. */
   const holds = useRef<unknown[]>([]);
 
@@ -130,7 +156,7 @@ export function PhotoView({
     const w = work.getContext('2d');
     if (!el || !c || !w || !size.w || !size.h) return;
 
-    const wanted = [work, layers, fitted, fitted ? null : inner];
+    const wanted = [work, layers, fitted, fitted ? null : inner, rubber];
     if (wanted.some((v, i) => v !== holds.current[i])) {
       holds.current = wanted;
       w.putImageData(photo.pixels, 0, 0);
@@ -146,6 +172,7 @@ export function PhotoView({
           w.putImageData(box, layer.x0, layer.y0);
         });
       }
+      for (const { canvas, x, y } of rubber) w.drawImage(canvas, x, y);
     }
 
     // the view: as much of the photo as holds the frame, in the screen's own shape
@@ -206,7 +233,7 @@ export function PhotoView({
       c.arc(tap.x, tap.y, 12 / k, 0, Math.PI * 2);
       c.stroke();
     }
-  }, [photo, taken, work, layers, fitted, inner, original, rings, frame, taps, size]);
+  }, [photo, taken, work, layers, fitted, inner, rubber, original, rings, frame, taps, size]);
 
   const letGo = () => {
     const p = press.current;

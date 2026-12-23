@@ -46,7 +46,7 @@ export { circleThrough, edgePoints, findRings, radiusAt, unwrap } from './trace.
 export type { Circle, EdgePoint, Ring, RingSearch, Strip } from './trace.ts';
 export { readBike, readWheel } from './read.ts';
 export type { BikeReading, Known, RingReading, WheelReading, WheelTrace } from './read.ts';
-export { innerRadius, measureBike, tyreStandsMm } from './measure.ts';
+export { innerRadius, measureBike, tyreStandsMm, tyreWidthMm } from './measure.ts';
 export type { BikeMeasure, KnownSizes, Ruler, WheelMeasure } from './measure.ts';
 export { prepareRim, renderRim, rimLimits } from './rim.ts';
 export type { FrontMask, RimLayer, RimWheel } from './rim.ts';

@@ -1,0 +1,168 @@
+import type { Bike, Wheelset } from '@fitting-room/catalogue';
+import type { SideWall, Tread } from '@fitting-room/core';
+
+/*
+ * Which tyre a wheel is shown on, and what is said about it.
+ *
+ * A gravel wheel will not take a road tyre, nor a road wheel the widest gravel ones, so a wheel is
+ * shown on the rider's own tyres only where its maker's sizes take them in. Otherwise it is shown
+ * on the nearest size its maker gives. Whether that has room in the frame is not this app's to
+ * say: it sets the frame maker's widest tyre beside it, and the rider decides.
+ */
+
+/** The tyres on the bike in the photo. */
+export interface OwnTyre {
+  mm: number;
+  /** Whether the rider gave the width. Otherwise it was read off the photo, and may be a little out. */
+  given: boolean;
+}
+
+/** What the rider has picked: a width, their own tyres, or whatever the wheel needs. */
+export type TyrePick = 'auto' | 'own' | number;
+
+/** What is picked on the Tyres tab. */
+export interface TyreChoice {
+  width: TyrePick;
+  wall: SideWall;
+  /** Null: whatever suits the width. */
+  tread: Tread | null;
+}
+export const AS_IT_IS: TyreChoice = { width: 'auto', wall: 'own', tread: null };
+
+export interface Limit {
+  mm: number;
+  /** Whether the maker lists it as a limit, or only suggests it. */
+  says: 'lists' | 'suggests';
+}
+
+/** The widths to pick from, in millimetres. */
+const WIDTHS = [25, 28, 30, 32, 35, 38, 40, 45, 50, 55];
+/** From this width on, a tyre is a gravel tyre, with knobs. */
+const GRAVEL_FROM_MM = 38;
+/** How far out a width read off a photo may be before it counts as another size. */
+const READ_WITHIN_MM = 2;
+
+/** The narrowest and widest tyre a wheel's maker gives for it, where it gives any. */
+export function tyresFor(set: Wheelset): { from?: Limit; to?: Limit } {
+  const listed = (mm: number | undefined): Limit | undefined => (mm ? { mm, says: 'lists' } : undefined);
+  const best = set.tyreBestMm;
+  // one suggested width is a favourite, and no limit
+  const range = best && best.from.value < best.to.value ? best : undefined;
+  const suggested = (mm: number | undefined): Limit | undefined =>
+    mm ? { mm, says: 'suggests' } : undefined;
+  const from = listed(set.tyreMinMm?.value) ?? suggested(range?.from.value);
+  return {
+    from,
+    // where a narrowest is listed and no widest, the maker leaves the widest to the frame
+    to: listed(set.tyreMaxMm?.value) ?? (set.tyreMinMm ? undefined : suggested(range?.to.value)),
+  };
+}
+
+/** The tyre a wheel needs, where the ones on the bike are outside its maker's sizes. */
+export interface Need extends Limit {
+  end: 'narrowest' | 'widest';
+}
+export function needed(set: Wheelset, own: OwnTyre): Need | null {
+  const { from, to } = tyresFor(set);
+  const slack = own.given ? 0 : READ_WITHIN_MM;
+  if (from && own.mm < from.mm - slack) return { ...from, end: 'narrowest' };
+  if (to && own.mm > to.mm + slack) return { ...to, end: 'widest' };
+  return null;
+}
+
+/** The width to draw, or null for the tyres in the photo as they are. */
+export function drawnWidth(set: Wheelset | null, own: OwnTyre, pick: TyrePick): number | null {
+  if (pick === 'own') return null;
+  if (pick === 'auto') return (set && needed(set, own)?.mm) ?? null;
+  return own.given && pick === own.mm ? null : pick;
+}
+
+/** The widths to offer: the rider's own first, and the one a wheel needs among the rest. */
+export function widthsFor(own: OwnTyre, drawn: number | null): ('own' | number)[] {
+  const all = new Set(WIDTHS);
+  if (own.given) all.delete(own.mm);
+  if (drawn !== null) all.add(drawn);
+  return ['own', ...[...all].sort((p, q) => p - q)];
+}
+
+/** The tread that goes with a width: the photo's own, unless a road tyre gives way to a gravel one or back. */
+export function treadFor(ownMm: number, drawn: number | null): Tread {
+  if (drawn === null) return 'own';
+  const gravel = drawn >= GRAVEL_FROM_MM;
+  if (gravel === ownMm >= GRAVEL_FROM_MM) return 'own';
+  return gravel ? 'knobs' : 'slick';
+}
+
+/** What a wheel's card says of tyres: which it needs, if not the rider's, and if that is over the frame's widest. */
+export function tagOf(
+  set: Wheelset,
+  own: OwnTyre,
+  widestMm: number | undefined,
+): { text: string; flag: boolean } | null {
+  const { from } = tyresFor(set);
+  const need = needed(set, own);
+  const over = widestMm !== undefined && from !== undefined && from.mm > widestMm;
+  if (over) return { text: `${from.mm}+ tyre`, flag: true };
+  if (!need) return null;
+  return { text: need.end === 'narrowest' ? `${need.mm}+ tyre` : `to ${need.mm} tyre`, flag: false };
+}
+
+/** A width in words, without a string of decimals. */
+const mm = (v: number) => `${Math.round(v * 10) / 10} mm`;
+
+export interface TyreReport {
+  /** Which tyres the wheel is shown on, when that has to be said. */
+  shown?: string;
+  /** Whether those are outside the wheel's own sizes. */
+  flag: boolean;
+  /** What is published of the frame, beside the tyre shown. */
+  frame?: { text: string; flag: boolean };
+  /** Whether naming the bike would say more: a wider tyre is shown, and nothing is known of the frame. */
+  ask: boolean;
+}
+
+/** What the published numbers say about the tyres shown. Never that they fit. */
+export function reportOf({
+  set,
+  bike,
+  own,
+  pick,
+  widestMm,
+}: {
+  set: Wheelset | null;
+  bike: Bike | null;
+  own: OwnTyre;
+  pick: TyrePick;
+  /** The frame's widest tyre as the rider gives it, for a bike that is not named. */
+  widestMm?: number;
+}): TyreReport {
+  const drawn = drawnWidth(set, own, pick);
+  const now: OwnTyre = drawn === null ? own : { mm: drawn, given: true };
+  const need = set && needed(set, own);
+  const report: TyreReport = { flag: false, ask: false };
+
+  const outside = set && needed(set, now);
+  if (outside) {
+    const yours = own.given ? `${mm(own.mm)} tyres` : `tyres, about ${Math.round(own.mm)} mm`;
+    report.shown =
+      (drawn === null ? `On your own ${yours}.` : `Shown on ${mm(drawn)} tyres.`) +
+      ` ${set.maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end} for it.`;
+    report.flag = true;
+  } else if (drawn !== null) {
+    const why = need && drawn === need.mm ? `, the ${need.end} ${set.maker} ${need.says} for it` : '';
+    report.shown = `Shown on ${mm(drawn)} tyres${why}.`;
+  }
+
+  // Only a tyre wider than the one on the bike now raises the question of room in the frame.
+  if (drawn === null || drawn <= own.mm) return report;
+  const widest = bike?.tyreMaxMm.value ?? widestMm;
+  if (widest === undefined) return { ...report, ask: true };
+  const says = bike
+    ? `${bike.maker} lists ${mm(widest)} as the ${bike.name}’s widest`
+    : `You gave ${mm(widest)} as your frame’s widest`;
+  const over = drawn - widest;
+  if (over <= 0) return { ...report, frame: { text: `${says}.`, flag: false } };
+  const rim = Math.max(set?.front.externalMm?.value ?? 0, set?.rear.externalMm?.value ?? 0);
+  const alone = rim > widest ? ` The rim alone is ${mm(rim)} wide.` : '';
+  return { ...report, frame: { text: `${says}: ${mm(over)} less.${alone}`, flag: true } };
+}

@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { BIKES, WHEELSETS, type Wheelset } from '@fitting-room/catalogue';
+import { drawnWidth, needed, reportOf, tagOf, treadFor, tyresFor, widthsFor, type OwnTyre } from './tyres.ts';
+
+/*
+ * Which tyre a wheel is shown on, and what is said about it. A gravel wheel will not take a road
+ * tyre, so it is never shown on one unasked; and whether a tyre has room in a frame is for the
+ * numbers, and then the rider, to say.
+ */
+
+const wheel = (id: string): Wheelset => {
+  const set = WHEELSETS.find((w) => w.id === id);
+  if (!set) throw new Error(`no wheel ${id}`);
+  return set;
+};
+const bike = (id: string) => BIKES.find((b) => b.id === id)!;
+const given = (mm: number): OwnTyre => ({ mm, given: true });
+const seen = (mm: number): OwnTyre => ({ mm, given: false });
+
+const GRAVEL = wheel('enve-g-ses-6-7-pro');
+const ROAD = wheel('zipp-404-firecrest');
+const S5 = bike('cervelo-s5');
+const GRAIL = bike('canyon-grail-cfr');
+
+describe('the tyre a wheel is shown on', () => {
+  it('is the narrowest its maker lists, for a gravel wheel on a bike with road tyres', () => {
+    expect(needed(GRAVEL, given(32))).toEqual({ mm: 44, end: 'narrowest', says: 'lists' });
+    expect(needed(wheel('zipp-303-xplr-sw'), given(28))).toEqual({
+      mm: 40,
+      end: 'narrowest',
+      says: 'lists',
+    });
+  });
+
+  it('is the widest its maker lists, for a road wheel on a bike with gravel tyres', () => {
+    expect(needed(ROAD, given(50))).toEqual({ mm: 35, end: 'widest', says: 'lists' });
+  });
+
+  it('is what the maker suggests, where it lists no limit', () => {
+    expect(needed(wheel('cadex-max-gxr'), given(30))).toEqual({
+      mm: 40,
+      end: 'narrowest',
+      says: 'suggests',
+    });
+  });
+
+  it('is the rider’s own where the maker’s sizes take it in, or say nothing', () => {
+    expect(needed(ROAD, given(32))).toBeNull();
+    expect(needed(wheel('enve-ar40'), given(32))).toBeNull();
+    expect(needed(wheel('bontrager-aeolus-rsl-51'), given(50))).toBeNull();
+    // one suggested width is no limit
+    expect(needed(wheel('enve-ses-6-7-pro'), given(30))).toBeNull();
+  });
+
+  it('allows for a width read off a photo being a little out, and not for one the rider gave', () => {
+    const least29 = wheel('zipp-303-firecrest');
+    expect(needed(least29, seen(27.4))).toBeNull();
+    expect(needed(least29, given(28))?.mm).toBe(29);
+    expect(needed(least29, seen(25))?.mm).toBe(29);
+  });
+
+  it('keeps within every maker’s own sizes, for every wheel and any tyre', () => {
+    for (const set of WHEELSETS) {
+      const { from, to } = tyresFor(set);
+      for (let mm = 23; mm <= 60; mm++) {
+        const need = needed(set, given(mm));
+        const shown = need?.mm ?? mm;
+        if (from) expect(shown, `${set.id} on ${mm}`).toBeGreaterThanOrEqual(from.mm);
+        if (to) expect(shown, `${set.id} on ${mm}`).toBeLessThanOrEqual(to.mm);
+        if (need) expect(need.mm).not.toBe(mm);
+      }
+    }
+  });
+
+  it('is the one the rider picks by hand, whatever the maker lists', () => {
+    expect(drawnWidth(GRAVEL, given(32), 'auto')).toBe(44);
+    expect(drawnWidth(GRAVEL, given(32), 'own')).toBeNull();
+    expect(drawnWidth(GRAVEL, given(32), 50)).toBe(50);
+    expect(drawnWidth(null, given(32), 'auto')).toBeNull();
+    expect(drawnWidth(null, given(32), 28)).toBe(28);
+    // the width already on the bike is the photo as it is
+    expect(drawnWidth(null, given(32), 32)).toBeNull();
+  });
+
+  it('can always be seen among the widths there are to pick', () => {
+    expect(widthsFor(given(32), 44)).toEqual(['own', 25, 28, 30, 35, 38, 40, 44, 45, 50, 55]);
+    expect(widthsFor(seen(31), null)).toEqual(['own', 25, 28, 30, 32, 35, 38, 40, 45, 50, 55]);
+  });
+
+  it('has knobs where a road tyre gives way to a gravel one, and none the other way', () => {
+    expect(treadFor(32, 44)).toBe('knobs');
+    expect(treadFor(50, 32)).toBe('slick');
+    expect(treadFor(28, 32)).toBe('own');
+    expect(treadFor(45, 40)).toBe('own');
+    expect(treadFor(32, null)).toBe('own');
+  });
+});
+
+describe('a wheel’s card', () => {
+  it('is tagged with the tyre it needs when that is not the rider’s', () => {
+    expect(tagOf(GRAVEL, given(32), undefined)).toEqual({ text: '44+ tyre', flag: false });
+    expect(tagOf(ROAD, given(50), undefined)).toEqual({ text: 'to 35 tyre', flag: false });
+    expect(tagOf(ROAD, given(30), 34)).toBeNull();
+  });
+
+  it('is flagged when even the narrowest is wider than the frame’s widest', () => {
+    expect(tagOf(GRAVEL, given(32), 34)).toEqual({ text: '44+ tyre', flag: true });
+    expect(tagOf(GRAVEL, given(50), 34)).toEqual({ text: '44+ tyre', flag: true });
+    expect(tagOf(GRAVEL, given(50), 57)).toBeNull();
+  });
+});
+
+describe('what is said of the tyres', () => {
+  const text = (r: ReturnType<typeof reportOf>) => [r.shown, r.frame?.text].filter(Boolean).join(' ');
+
+  it('gives both makers’ numbers when a gravel wheel goes on a road frame', () => {
+    const r = reportOf({ set: GRAVEL, bike: S5, own: given(32), pick: 'auto' });
+    expect(r.shown).toBe('Shown on 44 mm tyres, the narrowest ENVE lists for it.');
+    expect(r.frame?.flag).toBe(true);
+    expect(r.frame?.text).toContain('Cervélo lists 34 mm as the S5’s widest');
+    expect(r.frame?.text).toContain('10 mm less');
+    // the rim is wider than that by itself
+    expect(r.frame?.text).toContain('42.6 mm');
+    expect(r.ask).toBe(false);
+  });
+
+  it('says nothing of the rim where it is narrower than the frame’s widest tyre', () => {
+    const r = reportOf({ set: wheel('enve-g23'), bike: S5, own: given(32), pick: 45 });
+    expect(r.frame?.flag).toBe(true);
+    expect(r.frame?.text).not.toContain('rim');
+  });
+
+  it('raises no flag where the frame’s maker lists wider', () => {
+    const r = reportOf({ set: GRAVEL, bike: GRAIL, own: given(40), pick: 'auto' });
+    expect(r.shown).toContain('44 mm');
+    expect(r.frame).toEqual({ text: 'Canyon lists 57 mm as the Grail CFR’s widest.', flag: false });
+  });
+
+  it('asks which bike it is when a wider tyre goes on one with no name', () => {
+    expect(reportOf({ set: GRAVEL, bike: null, own: seen(31), pick: 'auto' }).ask).toBe(true);
+    // a narrower one raises no question about room
+    expect(reportOf({ set: ROAD, bike: null, own: seen(50), pick: 'auto' }).ask).toBe(false);
+    expect(reportOf({ set: ROAD, bike: null, own: seen(31), pick: 'auto' }).ask).toBe(false);
+  });
+
+  it('takes the rider’s word for the widest tyre of a frame that is not listed', () => {
+    const r = reportOf({ set: GRAVEL, bike: null, own: given(32), pick: 'auto', widestMm: 38 });
+    expect(r.ask).toBe(false);
+    expect(r.frame).toMatchObject({ flag: true });
+    expect(r.frame?.text).toContain('You gave 38 mm as your frame’s widest');
+  });
+
+  it('says so when the rider picks a tyre outside the wheel’s own sizes', () => {
+    const narrow = reportOf({ set: GRAVEL, bike: S5, own: given(32), pick: 'own' });
+    expect(narrow.shown).toBe('On your own 32 mm tyres. ENVE lists 44 mm as the narrowest for it.');
+    expect(narrow.flag).toBe(true);
+    const wide = reportOf({ set: ROAD, bike: GRAIL, own: given(32), pick: 45 });
+    expect(wide.shown).toBe('Shown on 45 mm tyres. Zipp lists 35 mm as the widest for it.');
+    expect(wide.flag).toBe(true);
+  });
+
+  it('has nothing to say of a wheel on the rider’s own tyres, within what is listed', () => {
+    expect(text(reportOf({ set: ROAD, bike: S5, own: given(32), pick: 'auto' }))).toBe('');
+    expect(text(reportOf({ set: null, bike: S5, own: given(32), pick: 'auto' }))).toBe('');
+  });
+
+  it('never says a tyre or a wheel fits, for any wheel, bike and tyre', () => {
+    for (const set of [null, ...WHEELSETS]) {
+      for (const b of [null, ...BIKES]) {
+        for (const pick of ['auto', 'own', 25, 32, 38, 45, 55] as const) {
+          for (const own of [given(32), seen(47.6)]) {
+            const said = text(reportOf({ set, bike: b, own, pick }));
+            expect(said).not.toMatch(/\bfits?\b|will fit|compatible|safe|clears?\b/i);
+            expect(said).not.toMatch(/undefined|NaN|\d\.\d{2}/);
+            expect(said.length).toBeLessThan(175);
+          }
+        }
+      }
+    }
+  });
+});

@@ -1,6 +1,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import {
   prepareSwap,
+  prepareTyre,
   readAngled,
   studyBike,
   type BikeMeasure,
@@ -9,6 +10,7 @@ import {
   type KnownSizes,
   type Segmenter,
   type SwapLayer,
+  type TyreLayer,
 } from '@fitting-room/core';
 import { carriedModel } from './carried.ts';
 import { greyOf, read, readFromTaps, rimWheel, type Grey } from './reading.ts';
@@ -17,7 +19,8 @@ import type { PhotoPixels } from './photo.ts';
 
 /*
  * The slow work on a photo, off the page's own thread so that nothing on screen stalls: reading
- * the wheels, working out what stands in front of them, and taking the old rims and spokes out.
+ * the wheels, working out what stands in front of them, taking the old rims and spokes out, and
+ * unrolling the tyres so that they can be drawn at another width.
  *
  * All of it happens on the rider's device. The only things fetched are the segmentation model's
  * files, from this site, the first time a photo needs them.
@@ -41,11 +44,18 @@ export type Ask =
     }
   | { do: 'ready'; study: BikeStudy; measure: BikeMeasure };
 
+/** One wheel of the photo, ready for another to go in its place. */
+export interface ReadyWheel {
+  swap: SwapLayer;
+  /** Its tyre, where the tyre's edge was read. */
+  tyre: TyreLayer | null;
+}
+
 export type Answer =
   | { step: number }
   | { reading: BikeReading | null }
   | { study: BikeStudy }
-  | { layers: { rear: SwapLayer; front: SwapLayer } }
+  | { layers: { rear: ReadyWheel; front: ReadyWheel } }
   | { failed: string };
 
 let photo: PhotoPixels | null = null;
@@ -146,17 +156,21 @@ async function answer(id: number, ask: Ask): Promise<void> {
       const { px, W, H } = photo;
       const { bike, front, facesLeft } = ask.study;
       const [rear, fore] = facesLeft ? (['right', 'left'] as const) : (['left', 'right'] as const);
-      const make = (side: 'left' | 'right', mask: BikeStudy['front']['rear']) =>
-        prepareSwap(px, W, H, rimWheel(bike[side], ask.measure[side]), ask.measure[side].pxPerMm, mask);
+      const make = (side: 'left' | 'right', mask: BikeStudy['front']['rear']): ReadyWheel => {
+        const { edge, pxPerMm } = ask.measure[side];
+        const { shape, tyre } = bike[side];
+        const swap = prepareSwap(px, W, H, rimWheel(bike[side], ask.measure[side]), pxPerMm, mask);
+        return {
+          swap,
+          tyre: tyre && prepareTyre(px, W, H, { shape, edge, tyre }, pxPerMm, mask, swap.white),
+        };
+      };
       const layers = { rear: make(rear, front.rear), front: make(fore, front.front) };
-      const give = [layers.rear, layers.front].flatMap((l) => [
-        l.orig.buffer,
-        l.bare.buffer,
-        l.front.buffer,
-        l.rho.buffer,
-        l.turn.buffer,
-      ]) as ArrayBuffer[];
-      return say({ layers }, give);
+      // handed over, not copied: every list of numbers in them
+      const give = [layers.rear, layers.front]
+        .flatMap(({ swap, tyre }) => [...Object.values(swap), ...Object.values(tyre ?? {})])
+        .flatMap((part) => (ArrayBuffer.isView(part) ? [part.buffer as ArrayBuffer] : []));
+      return say({ layers }, [...new Set(give)]);
     }
   }
 }

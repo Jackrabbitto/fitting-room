@@ -1,5 +1,5 @@
-import type { BikeMeasure, BikeReading, BikeStudy, KnownSizes, SwapLayer } from '@fitting-room/core';
-import type { Answer, Ask } from './bike.worker.ts';
+import type { BikeMeasure, BikeReading, BikeStudy, KnownSizes } from '@fitting-room/core';
+import type { Answer, Ask, ReadyWheel } from './bike.worker.ts';
 import type { WorkingPhoto } from './photo.ts';
 
 /* The page's side of the worker: questions out, answers back as promises. */
@@ -13,9 +13,9 @@ interface Waiting {
 /** Thrown at whoever was waiting when another photo took this one's place. */
 export class Overtaken extends Error {}
 
-export interface SwapLayers {
-  rear: SwapLayer;
-  front: SwapLayer;
+export interface ReadyWheels {
+  rear: ReadyWheel;
+  front: ReadyWheel;
 }
 
 const model = (name: string) => new URL(`models/${name}`, document.baseURI).href;
@@ -99,8 +99,8 @@ export class BikeWork {
     return answer.study;
   }
 
-  /** Takes the old rims and spokes out, so that another wheel can go in. */
-  async ready(study: BikeStudy, measure: BikeMeasure): Promise<SwapLayers> {
+  /** Takes the old rims and spokes out, so that another wheel can go in, and unrolls the tyres. */
+  async ready(study: BikeStudy, measure: BikeMeasure): Promise<ReadyWheels> {
     const answer = await this.ask({ do: 'ready', study, measure });
     if (!('layers' in answer)) throw new Error('The wheels could not be taken out.');
     return answer.layers;
