@@ -10,8 +10,9 @@
  * itself: where the bike is in it, and a very small copy. The photos are riders' own, lent for testing:
  * they and what is written here are ignored by git.
  *
- * Two things in the list are for a person to say: `tries`, the wheels a photo is first shown with, and
- * `top`, the highest the bike reaches in it, in pixels of the photo at the size the app works on it.
+ * Three things in the list are for a person to say: `tries`, the wheels a photo is first shown with; `about`,
+ * what the list of bikes says of it under its name; and `top`, the highest the bike reaches in it, in pixels
+ * of the photo at the size the app works on it.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

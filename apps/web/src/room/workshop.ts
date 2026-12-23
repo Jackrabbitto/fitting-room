@@ -16,12 +16,10 @@ import { AS_IT_IS, type OwnTyre } from '../tryon/tyres.ts';
 /** A pair of wheels as it goes on this photo: what to lay over it, and where, in the photo's pixels. */
 export interface Fitting {
   parts: readonly { image: HTMLCanvasElement; x: number; y: number }[];
-  /** How much further out than the photo's own tyres the ones drawn reach. */
-  beyond: { left: number; right: number };
 }
 
 /** The bike as it was photographed. */
-export const AS_PHOTOGRAPHED: Fitting = { parts: [], beyond: { left: 0, right: 0 } };
+export const AS_PHOTOGRAPHED: Fitting = { parts: [] };
 
 /** How many pairs are kept. */
 const KEPT = 12;
@@ -142,7 +140,6 @@ export class Workshop {
       parts.push({ image: canvasOf(box), x: layer.x0, y: layer.y0 });
     }
     // a wheel that will not take the tyres on the bike is shown on the nearest size its maker gives
-    const beyond = { left: 0, right: 0 };
     const tyres = ownTyre && retyredFor(choice.set, ownTyre, AS_IT_IS, bare);
     for (const { layer, look } of tyres ?? []) {
       await this.rest();
@@ -150,10 +147,8 @@ export class Workshop {
       const box = new ImageData(layer.w, layer.h);
       if (!renderTyre(layer, look, box.data)) continue;
       parts.push({ image: canvasOf(box), x: layer.x0, y: layer.y0 });
-      const isRear = layer === bare.layers.rear.tyre;
-      beyond[isRear !== bare.facesLeft ? 'left' : 'right'] = look.tall - layer.tall;
     }
-    return { parts, beyond };
+    return { parts };
   }
 }
 

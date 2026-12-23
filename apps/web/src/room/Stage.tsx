@@ -7,9 +7,9 @@ import type { Ring } from './place.ts';
 import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
 
 /*
- * The bike, standing out of its photo: as it was photographed on one side of a line, and with the wheels
- * that are picked on the other. The line goes where a finger takes it, all the way over for either of the
- * two buttons on the photo's edge, and across when the bike itself is tapped.
+ * The bike in its photo: as it was photographed on one side of a line, and with the wheels that are picked
+ * on the other. The line goes where a finger takes it, all the way over for either of the two buttons on
+ * the photo's edge, and across when the bike itself is tapped.
  *
  * Both are painted once and lie over each other, so that moving the line paints nothing.
  */
@@ -85,18 +85,19 @@ function outlineOf({ cx, cy, r, q, phi }: Ring, { k, x, y }: Arranged): string {
 function useBefore(
   canvas: RefObject<HTMLCanvasElement | null>,
   source: HTMLCanvasElement | null,
-  { at, rings, W, H }: { at: Arranged; rings: readonly [Ring, Ring] | null; W: number; H: number },
+  { at, W }: { at: Arranged; W: number },
+  found: boolean,
 ) {
   const was = useRef<{ source: unknown; found: boolean; W: number; at: Arranged } | null>(null);
   useLayoutEffect(() => {
     if (!source) return;
     const put = (now: Arranged) => {
-      const c = canvas.current && clean(canvas.current, W, H);
-      if (c) paint(c, { photo: source, at: now, rings, on: AS_PHOTOGRAPHED });
+      const c = canvas.current && clean(canvas.current, W, at.edge);
+      if (c) paint(c, { photo: source, at: now, on: AS_PHOTOGRAPHED });
     };
     const last = was.current;
-    was.current = { source, found: rings !== null, W, at };
-    if (last?.source !== source || last.found || !rings || last.W !== W || isStill()) {
+    was.current = { source, found, W, at };
+    if (last?.source !== source || last.found || !found || last.W !== W || isStill()) {
       put(at);
       return;
     }
@@ -114,7 +115,7 @@ function useBefore(
     put({ ...at, k: last.at.k, x: last.at.x, y: last.at.y });
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [canvas, source, at, rings, W, H]);
+  }, [canvas, source, at, found, W]);
   // a new photo comes into focus
   useLayoutEffect(() => {
     if (!source || isStill()) return;
@@ -127,7 +128,7 @@ function useBefore(
 function useAfter(
   canvases: readonly RefObject<HTMLCanvasElement | null>[],
   source: HTMLCanvasElement | null,
-  scene: { at: Arranged; rings: readonly [Ring, Ring] | null; W: number; H: number },
+  scene: { at: Arranged; W: number },
   fitting: Fitting | null,
 ) {
   const now = useRef<{ top: number; on: Fitting; source: unknown; scene: unknown; fade?: Animation }>({
@@ -145,10 +146,9 @@ function useAfter(
     was.fade?.finish();
     const top = fades ? 1 - was.top : was.top;
     const [over, under] = [canvases[top].current, canvases[1 - top].current];
-    const c = over && clean(over, scene.W, scene.H);
+    const c = over && clean(over, scene.W, scene.at.edge);
     if (!over || !under || !c) return;
-    const { at, rings } = scene;
-    paint(c, { photo: source, at, rings, on });
+    paint(c, { photo: source, at: scene.at, on });
     over.style.visibility = 'visible';
     over.style.zIndex = '1';
     under.style.zIndex = '0';
@@ -162,6 +162,16 @@ function useAfter(
     } else under.style.visibility = 'hidden';
     now.current = { top, on, source, scene, fade };
   }, [canvases, source, scene, fitting]);
+}
+
+/** What is round a photo that does not fill its place: the photo again, far out of focus. */
+function Around({ source }: { source: HTMLCanvasElement }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const c = canvas.current?.getContext('2d');
+    c?.drawImage(source, 0, 0, c.canvas.width, c.canvas.height);
+  }, [source]);
+  return <canvas ref={canvas} width={36} height={Math.round((36 * source.height) / source.width)} />;
 }
 
 export function Stage(props: Props) {
@@ -180,10 +190,9 @@ export function Stage(props: Props) {
     canvas.getContext('2d')?.putImageData(photo.pixels, 0, 0);
     return canvas;
   }, [photo]);
-  const H = Math.ceil(at.low) + 6;
-  const scene = useMemo(() => ({ at, rings, W, H }), [at, rings, W, H]);
+  const scene = useMemo(() => ({ at, W }), [at, W]);
 
-  useBefore(before, source, scene);
+  useBefore(before, source, scene, rings !== null);
   useAfter(afters, source, scene, fitting);
 
   // --- the line ---
@@ -250,8 +259,9 @@ export function Stage(props: Props) {
       data-share={seen}
       data-held={held}
       data-line={compares && seen > 0 && seen < 1}
-      style={{ height: H, ['--line' as string]: `${seen * W}px` }}
+      style={{ height: at.edge, ['--line' as string]: `${seen * W}px` }}
     >
+      <div className="stage-wall">{source && (at.from > 0 || at.left > 0) && <Around source={source} />}</div>
       {soft && !compares && (
         <div
           className="stage-soft"
@@ -263,21 +273,6 @@ export function Stage(props: Props) {
             style={{ left: at.x - at.left, top: at.y - at.from, width: at.k * size.W, height: at.k * size.H }}
           />
         </div>
-      )}
-      {at.out.map(
-        (out, i) =>
-          out &&
-          rings && (
-            <i
-              key={i}
-              className="stage-shadow"
-              style={{
-                left: at.x + at.k * rings[i].cx,
-                top: at.y + at.k * (rings[i].cy + rings[i].r),
-                width: 1.5 * at.k * rings[i].r,
-              }}
-            />
-          ),
       )}
       <div className="stage-before">
         <canvas ref={before} role="img" aria-label={label} data-testid="photo" />
@@ -299,12 +294,12 @@ export function Stage(props: Props) {
         <i key={i} className="stage-point" style={{ left: at.x + at.k * x, top: at.y + at.k * y }} />
       ))}
       {state?.onWheels && rings && (
-        <svg className="stage-rings" width={W} height={H} aria-hidden="true">
+        <svg className="stage-rings" width={W} height={at.edge} aria-hidden="true">
           <clipPath id={inPhoto}>
             <rect x={at.left} y={at.from} width={at.right - at.left} height={at.edge - at.from} />
           </clipPath>
           {rings.map((ring, i) => (
-            <g key={i} clipPath={at.out[i] ? undefined : `url(#${inPhoto})`}>
+            <g key={i} clipPath={`url(#${inPhoto})`}>
               <path d={outlineOf(ring, at)} />
               <path
                 d={outlineOf(ring, at)}

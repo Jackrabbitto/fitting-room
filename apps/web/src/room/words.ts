@@ -25,6 +25,8 @@ export interface OnBike {
 
 export interface Said {
   text: string;
+  /** What of it is news, from its beginning: the rest is only what that is compared with. */
+  news?: string;
   /** Whether it is a conflict between published numbers. */
   flag: boolean;
 }
@@ -65,8 +67,11 @@ const tyresOn = (set: Wheelset, on: OnBike) =>
     widestMm: on.widestMm,
   });
 
+/** As much as stands on one line of a phone. */
+const LINE = 48;
+
 /** How a wheel differs from the ones on the bike before, or nothing where nothing is known of those. */
-function beside(set: Wheelset, { own, depth }: OnBike): string | null {
+function beside(set: Wheelset, { own, depth }: OnBike): Said | null {
   const parts: string[] = [];
   const lighter = own?.weightG && set.weightG && own.weightG.value - set.weightG.value;
   if (lighter) parts.push(`${grams(Math.abs(lighter))} ${lighter > 0 ? 'lighter' : 'heavier'}`);
@@ -74,9 +79,14 @@ function beside(set: Wheelset, { own, depth }: OnBike): string | null {
     const deeper = Math.round(depthOf(set) - (depth.front + depth.rear) / 2);
     if (deeper) parts.push(`${Math.abs(deeper)} mm ${deeper > 0 ? 'deeper' : 'shallower'}`);
     // read off a photo, and so not to the millimetre
-    if (!own) return Math.abs(deeper) < 4 ? 'About as deep as before.' : `About ${parts[0]} than before.`;
+    if (!own && Math.abs(deeper) < 4) return { text: 'About as deep as before.', flag: false };
+    if (!own) return { text: `About ${parts[0]} than before.`, news: `About ${parts[0]}`, flag: false };
   }
-  return parts.length ? `${parts.join(', ')} than before.` : null;
+  if (!parts.length) return null;
+  const news = parts.join(', ');
+  const named = `${news} than the ${own?.maker}.`;
+  const says = own && own.maker !== set.maker && named.length <= LINE;
+  return { text: says ? named : `${news} than before.`, news, flag: false };
 }
 
 /** The one thing most worth knowing about this wheel on this bike, in a line. */
@@ -92,8 +102,7 @@ export function noteOf(set: Wheelset, on: OnBike): Said | null {
   }
   if (overLimit(set, on)) return { text: `Over the UCI’s ${UCI_LIMIT} mm limit for road races.`, flag: true };
   if (shown && on.tyre) return { text: shown.brief, flag: shown.flag };
-  const text = beside(set, on);
-  return text ? { text, flag: false } : null;
+  return beside(set, on);
 }
 
 /** The numbers of the wheels on the bike now beside those of the one tried, for as far as either is known. */
@@ -109,7 +118,7 @@ export function besideNow(
   };
   const rows: [string, string | null, string | null][] = [
     ['Rim depth', now?.depth ?? read, next.depth],
-    ['The pair', now?.weight ?? null, next.weight],
+    ['Weight', now?.weight ?? null, next.weight],
     ['Tyres', now?.tyres ?? null, next.tyres],
     ['Rim, inside', wide(own), wide(set)],
   ];

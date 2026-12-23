@@ -9,12 +9,24 @@ import { called } from './words.ts';
 
 /* The bikes there are to try wheels on, what is known of the one that is open, and what this device keeps. */
 
-/** A bike in a few words: what it is, or that it is the rider's own photo. */
-export function calledBy(key: string | null, on: Pick<TheBike, 'samples'>): string {
+type Of = Pick<TheBike, 'samples'>;
+
+const bikeOf = (key: string | null, on: Of) => {
   const id = on.samples.find((one) => one.image === key)?.bike ?? notesOn(key).known?.bike;
-  const bike = BIKES.find((one) => one.id === id);
+  return BIKES.find((one) => one.id === id);
+};
+
+/** A bike in a few words: what it is, or that it is the rider's own. */
+export function calledBy(key: string | null, on: Of): string {
+  const bike = bikeOf(key, on);
   if (bike) return `${bike.maker} ${bike.name}`;
   return isOwn(key) ? 'Your bike' : 'Example bike';
+}
+
+/** The same in as few letters as will do: "Grail CFR", but not "S5", which is a name only with its maker's. */
+export function shortFor(key: string | null, on: Of): string {
+  const bike = bikeOf(key, on);
+  return bike && bike.name.length > 3 ? bike.name : calledBy(key, on);
 }
 
 export function BikeSheet({
@@ -61,13 +73,16 @@ export function BikeSheet({
   /** One of the rider's own whose photo has gone: what was tried on it is still known. */
   const isGone = (key: string) => key !== on.key && here !== null && !here.has(key);
 
-  const card = (key: string, picture: string | undefined, what: string, open: () => void) => (
-    <button key={key} type="button" className="bike-tile" aria-current={key === on.key} onClick={open}>
-      {picture ? <img src={picture} alt="" loading="lazy" decoding="async" /> : <i />}
-      <b>{calledBy(key, on)}</b>
-      <small>{what}</small>
-    </button>
-  );
+  const card = (key: string, picture: string | undefined, open: () => void, what?: string) => {
+    const bike = bikeOf(key, on);
+    return (
+      <button key={key} type="button" className="tile bike-tile" aria-current={key === on.key} onClick={open}>
+        {picture ? <img src={picture} alt="" loading="lazy" decoding="async" /> : <i />}
+        {bike && <small>{bike.maker}</small>} <b>{bike?.name ?? calledBy(key, on)}</b>{' '}
+        {what && <small>{what}</small>}
+      </button>
+    );
+  };
   return (
     <Sheet title="Bikes" open={open} onClose={onClose}>
       {open && (
@@ -77,19 +92,28 @@ export function BikeSheet({
             Use a photo of my bike
           </button>
           <p>From the side, with both wheels in the picture. It stays on this device: nothing is sent.</p>
-          <div className="bike-tiles">
-            {mine.map((key) =>
-              card(
-                key,
-                here?.get(key),
-                isGone(key) ? 'Photo no longer here: bring it again' : `Your photo, ${dayOf(key)}`,
-                () => (isGone(key) ? onPhoto(key) : onOpen(key)),
-              ),
-            )}
-            {on.samples.map((one) =>
-              card(one.image, sampleUrl(one.thumb ?? one.image), 'Example', () => onOpen(one.image)),
-            )}
-          </div>
+          {mine.length > 0 && (
+            <div className="tiles">
+              {mine.map((key) =>
+                card(
+                  key,
+                  here?.get(key),
+                  () => (isGone(key) ? onPhoto(key) : onOpen(key)),
+                  isGone(key) ? 'Photo no longer here: bring it again' : `Your photo, ${dayOf(key)}`,
+                ),
+              )}
+            </div>
+          )}
+          {on.samples.length > 0 && (
+            <>
+              <h3>Examples</h3>
+              <div className="tiles">
+                {on.samples.map((one) =>
+                  card(one.image, sampleUrl(one.thumb ?? one.image), () => onOpen(one.image), one.about),
+                )}
+              </div>
+            </>
+          )}
 
           <h3>{isOwn(on.key) ? 'Your bike' : 'The bike in this photo'}</h3>
           <ul className="rows">

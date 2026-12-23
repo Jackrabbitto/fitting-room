@@ -2,7 +2,6 @@ import type { Wheelset } from '@fitting-room/catalogue';
 import type { WorkingPhoto } from '../tryon/photo.ts';
 import { arrange, type BikeIn } from './arrange.ts';
 import { paint } from './paint.ts';
-import type { Ring } from './place.ts';
 import { called, numbersOf } from './words.ts';
 import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
 
@@ -27,7 +26,6 @@ const FACE = "'Mona Sans Variable', system-ui, sans-serif";
 export interface Kept {
   photo: WorkingPhoto;
   place: BikeIn;
-  rings: readonly [Ring, Ring] | null;
   fitting: Fitting;
   set: Wheelset;
   /** What it means for this bike, in a line. */
@@ -37,18 +35,10 @@ export interface Kept {
 }
 
 /** Draws the picture, or gives nothing where this device has no drawing surface to spare. */
-export async function pictureOf({
-  photo,
-  place,
-  rings,
-  fitting,
-  set,
-  note,
-  own,
-}: Kept): Promise<Blob | null> {
+export async function pictureOf({ photo, place, fitting, set, note, own }: Kept): Promise<Blob | null> {
   const at = arrange(ROOM, place);
-  const name = at.low + 40;
-  const small = { x: EDGE, y: name + (note ? 98 : 72), h: SMALL * (at.low + 4 - at.from) };
+  const name = at.edge + 40;
+  const small = { x: EDGE, y: name + (note ? 98 : 72), h: SMALL * (at.edge + 10 - at.from) };
   const H = Math.round(small.y + small.h + 30);
 
   const source = document.createElement('canvas');
@@ -68,29 +58,15 @@ export async function pictureOf({
   c.fillStyle = floor;
   c.fillRect(0, 0, W, H);
 
-  /** The bike as it stands on the screen, with the shade its photo and its wheels throw on the floor. */
+  /** The bike as it is on the screen, with the shade its photo throws on the floor. */
   const bike = (on: Fitting) => {
-    const shade = c.createLinearGradient(0, at.edge, 0, at.edge + 26);
-    shade.addColorStop(0, 'rgb(20 24 28 / 0.34)');
-    shade.addColorStop(0.4, 'rgb(20 24 28 / 0.08)');
+    const shade = c.createLinearGradient(0, at.edge, 0, at.edge + 14);
+    shade.addColorStop(0, 'rgb(20 24 28 / 0.18)');
+    shade.addColorStop(0.5, 'rgb(20 24 28 / 0.05)');
     shade.addColorStop(1, 'rgb(20 24 28 / 0)');
     c.fillStyle = shade;
-    c.fillRect(at.left, at.edge, at.right - at.left, 26);
-    rings?.forEach((ring, i) => {
-      if (!at.out[i]) return;
-      const r = at.k * ring.r;
-      c.save();
-      c.translate(at.x + at.k * ring.cx, at.y + at.k * ring.cy + r - 2);
-      c.scale(0.75 * r, 9);
-      const under = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-      under.addColorStop(0, 'rgb(0 0 0 / 0.6)');
-      under.addColorStop(0.55, 'rgb(0 0 0 / 0.2)');
-      under.addColorStop(1, 'rgb(0 0 0 / 0)');
-      c.fillStyle = under;
-      c.fillRect(-1, -1, 2, 2);
-      c.restore();
-    });
-    paint(c, { photo: source, at, rings, on });
+    c.fillRect(at.left, at.edge, at.right - at.left, 14);
+    paint(c, { photo: source, at, on });
   };
   bike(fitting);
 
@@ -134,8 +110,6 @@ export async function pictureOf({
     write(called(own), beside, small.y + 34, '400', 13, room, MUTED);
     write([was.depth, was.weight].filter(Boolean).join(', '), beside, small.y + 51, '400', 13, room, MUTED);
   }
-  c.font = '400 11px "Departure Mono", ui-monospace, monospace';
-  c.fillStyle = INK;
-  c.fillText('fitting room', beside, small.y + small.h - 4);
+  write('fitting room', beside, small.y + small.h - 3, '600 semi-expanded', 13, room);
   return new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
 }

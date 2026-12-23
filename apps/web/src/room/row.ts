@@ -44,20 +44,34 @@ export function startOn(row: readonly Wheelset[], use: Riding, own?: string): st
   return (others.find(({ id }) => id === FIRST[use]) ?? others[others.length >> 1])?.id;
 }
 
+/** How large the other wheels of the row are, to the one in the middle. */
+export const ASIDE = 0.8;
+
+/** How far from the middle the wheel stands that is so many places from it, the one there being larger. */
+export const outFor = (places: number, step: number, size: number): number =>
+  places * step + Math.max(-1, Math.min(1, places)) * ((1 - ASIDE) / 2) * size;
+
 /**
- * How far apart the wheels stand. The least that has the edge of the screen go through one of them: a wheel
- * that is plainly cut off says that there are more, and one that just touches the edge looks like a mistake.
+ * How far apart the wheels stand, from the middle of one to the middle of the next. The least that has the
+ * edge of the screen go through one of them: a wheel that is plainly cut off says that there are more, and
+ * one that just touches the edge looks like a mistake.
+ *
+ * @param size how large the one in the middle is
  */
-export function gapFor(size: number, W: number): number {
-  const out = (W - size) / 2;
-  let best = { gap: Math.round(size * 0.2), off: Infinity };
-  for (let gap = Math.ceil(size * 0.15); gap <= size * 0.6; gap++) {
-    const seen = ((out - gap) % (size + gap)) / size;
-    if (seen >= 0.3 && seen <= 0.75) return gap;
-    const off = Math.abs(seen - 0.5);
-    if (off < best.off) best = { gap, off };
+export function stepFor(size: number, W: number): number {
+  const aside = ASIDE * size;
+  const least = Math.ceil(aside + 0.1 * size);
+  let best = { step: least, off: Infinity };
+  for (let step = least; step <= aside + 0.72 * size; step++) {
+    // the one whose middle is nearest that edge, and how much of it is on the screen
+    const places = Math.max(1, Math.round(W / 2 / step));
+    const off = Math.min(
+      ...[places - 1, places].map((n) => (n ? Math.abs((W / 2 - outFor(n, step, size)) / aside) : Infinity)),
+    );
+    if (off <= 0.25) return step;
+    if (off < best.off) best = { step, off };
   }
-  return best.gap;
+  return best.step;
 }
 
 /** How far round a wheel has gone, in radians, once it has rolled so far. */

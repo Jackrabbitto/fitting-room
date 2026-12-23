@@ -48,23 +48,36 @@ describe('the line under them', () => {
 
   it('sets a wheel beside the ones on the bike before', () => {
     expect(said('zipp-404-firecrest')).toEqual({
-      text: '264 g heavier, 6 mm deeper than before.',
+      text: '264 g heavier, 6 mm deeper than the ENVE.',
+      news: '264 g heavier, 6 mm deeper',
       flag: false,
     });
     expect(said('scope-artech-4')).toEqual({
-      text: '175 g lighter, 7 mm shallower than before.',
+      text: '175 g lighter, 7 mm shallower than the ENVE.',
+      news: '175 g lighter, 7 mm shallower',
       flag: false,
     });
-    expect(said('cadex-max-50')?.text).toBe('5 g lighter, 2 mm shallower than before.');
-    expect(said('campagnolo-bora-ultra-wto-60')?.text).toBe('100 g heavier, 8 mm deeper than before.');
+    expect(said('cadex-max-50')?.text).toBe('5 g lighter, 2 mm shallower than the ENVE.');
+    expect(said('campagnolo-bora-ultra-wto-60')?.text).toBe('100 g heavier, 8 mm deeper than the ENVE.');
     // a maker that gives no weight
-    expect(said('bontrager-aeolus-rsl-51')?.text).toBe('1 mm shallower than before.');
+    expect(said('bontrager-aeolus-rsl-51')?.text).toBe('1 mm shallower than the ENVE.');
+    // one of the same maker's: its name would not say which
+    expect(said('enve-ses-6-7-pro')?.text).toMatch(/ deeper than before\.$/);
   });
 
   it('goes by the depth that was read where nobody has named the wheels', () => {
     expect(said('zipp-404-firecrest', UNNAMED)?.text).toBe('About 12 mm deeper than before.');
     expect(said('campagnolo-bora-ultra-wto-45', UNNAMED)?.text).toBe('About as deep as before.');
     expect(said('zipp-404-firecrest', { ...UNNAMED, depth: null })).toBeNull();
+  });
+
+  it('begins with what is news in it, which is said in bold', () => {
+    for (const set of WHEELSETS)
+      for (const on of [S5, UNNAMED]) {
+        const { text, news = '' } = noteOf(set, on) ?? { text: '' };
+        expect(text.startsWith(news), text).toBe(true);
+        expect(news, text).not.toMatch(/ than /);
+      }
   });
 
   it('knows the rider’s own', () => {
@@ -107,15 +120,15 @@ describe('before buying one', () => {
   it('its numbers stand beside those of the wheels on the bike now', () => {
     expect(besideNow(wheel('zipp-404-firecrest'), S5).slice(0, 3)).toEqual([
       { what: 'Rim depth', now: '49/55 mm', new: '58 mm' },
-      { what: 'The pair', now: '1,295 g', new: '1,559 g' },
+      { what: 'Weight', now: '1,295 g', new: '1,559 g' },
       { what: 'Tyres', now: '28 mm up', new: '28–35 mm' },
     ]);
     // a rim read off a photo is only about so deep, and nothing else is known of it
     const [depth, pair] = besideNow(wheel('bontrager-aeolus-rsl-51'), UNNAMED);
     expect(depth).toEqual({ what: 'Rim depth', now: 'about 47 mm', new: '51 mm' });
-    expect(pair.what).not.toBe('The pair');
+    expect(pair.what).not.toBe('Weight');
     expect(besideNow(wheel('bontrager-aeolus-rsl-51'), S5)[1]).toEqual({
-      what: 'The pair',
+      what: 'Weight',
       now: '1,295 g',
       new: 'not given',
     });

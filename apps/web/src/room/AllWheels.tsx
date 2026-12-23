@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { WheelChoice } from '../tryon/pictures.ts';
 import { Segmented, Sheet } from '../ui/controls.tsx';
 import { depthOf, suits, type Riding } from './row.ts';
+import { WheelImage } from './WheelImage.tsx';
 import { called, numbersOf } from './words.ts';
 
 /*
@@ -60,6 +61,7 @@ export function AllWheels({
             <Segmented
               label="Show"
               options={[...(tried.length > 1 ? [TRIED] : []), ...Object.keys(KINDS), ...makers]}
+              apart={makers[0]}
               value={now}
               onChange={setFilter}
             />
@@ -82,7 +84,7 @@ export function AllWheels({
                 aria-label={called(set)}
                 onClick={() => pick(set.id)}
               >
-                <img src={card} alt="" loading="lazy" decoding="async" />
+                <WheelImage src={card} lazy />
                 <small>{set.maker}</small>
                 <b>{set.name}</b>
                 <small>{numbersOf(set).depth}</small>

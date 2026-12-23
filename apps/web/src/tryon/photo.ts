@@ -106,6 +106,8 @@ export interface Sample extends Known {
   /** What was worked out about it beforehand, so it opens ready to try wheels on. */
   study?: string;
   label: string;
+  /** What there is to know of the photo beside the bike's name, for a list. */
+  about?: string;
   /** A small copy of it, for a list. */
   thumb?: string;
   /** The wheel it is first shown with. */

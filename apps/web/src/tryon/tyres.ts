@@ -219,7 +219,7 @@ export function reportOf({
           : `On your own tyres, about ${Math.round(own.mm)} mm`;
     report.shown = {
       text: `${on}. ${maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end} for it.`,
-      brief: `On ${mm(Math.round(now.mm))} tyres. ${maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end}.`,
+      brief: `On ${mm(Math.round(now.mm))} tyres. ${maker} ${outside.says} ${mm(outside.mm)} at ${outside.end === 'widest' ? 'most' : 'least'}.`,
       flag: outside.says === 'lists',
     };
   } else if (drawn !== null) {

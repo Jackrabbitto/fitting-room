@@ -2,8 +2,8 @@ import type { BikeMeasure, BikeReading, WheelReading } from '@fitting-room/core'
 import type { BikeIn, Round } from './arrange.ts';
 
 /*
- * Where the bike is in its photo, from what was measured there: what the layout goes by, and what the
- * wheels are cut along. Nothing here knows about the page, so that a sample's can be worked out beforehand.
+ * Where the bike is in its photo, from what was measured there: what the layout goes by. Nothing here
+ * knows about the page, so that a sample's can be worked out beforehand.
  */
 
 /** A tyre's outline as it lies in the photo: an ellipse, `q` as wide as it is tall, turned by `phi`. */
@@ -51,7 +51,6 @@ export function bikeIn(
     H,
     wheels: [roundOf(left), roundOf(right)],
     rim: (measure.left.edge.r + measure.right.edge.r) / 2,
-    cut: reading.left.tyre !== null && reading.right.tyre !== null,
     top: Math.max(0, top ?? Math.min(left.cy - REACHES * left.r, right.cy - REACHES * right.r)),
   };
 }
@@ -61,10 +60,10 @@ export function guessIn({ W, H }: { W: number; H: number }, all: boolean): BikeI
   if (all) {
     const r = Math.min(W, H) / 4;
     const at = (cx: number) => ({ cx, cy: H - r, rx: r, ry: r });
-    return { W, H, wheels: [at(r), at(W - r)], rim: r, cut: false, top: 0 };
+    return { W, H, wheels: [at(r), at(W - r)], rim: r, top: 0 };
   }
   const r = 0.17 * W;
   const at = (cx: number) => ({ cx, cy: Math.min(H - 1.2 * r, 0.76 * H), rx: r, ry: r });
   const wheels = [at(0.23 * W), at(0.77 * W)] as const;
-  return { W, H, wheels, rim: 0.88 * r, cut: false, top: Math.max(0, wheels[0].cy - REACHES * r) };
+  return { W, H, wheels, rim: 0.88 * r, top: Math.max(0, wheels[0].cy - REACHES * r) };
 }

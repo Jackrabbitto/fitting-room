@@ -167,7 +167,7 @@ test.describe('wheels on the bike', () => {
     await expect(wheel(page, 'zipp-404-firecrest')).toBeChecked();
     await expect(name(page)).toHaveText('Zipp 404 Firecrest');
     await expect(page.getByTestId('numbers')).toHaveText('rim depth58 mmthe pair1,559 gtyres28–35 mm');
-    await expect(note(page)).toHaveText('264 g heavier, 6 mm deeper than before.');
+    await expect(note(page)).toHaveText('264 g heavier, 6 mm deeper than the ENVE.');
     await expect(main(page)).toHaveText('Use a photo of my bike');
     await expect(page.getByTestId('room')).not.toContainText(/\bfits?\b/i);
   });
@@ -247,7 +247,7 @@ test.describe('wheels on the bike', () => {
     await visit(page);
     await page.getByTestId('all').click();
     const all = sheet(page, 'All wheels');
-    await expect(all.locator('.tile')).toHaveCount(6);
+    await expect(all.locator('.tile')).toHaveCount(7);
     await all.getByRole('button', { name: 'Scope', exact: true }).click();
     await expect(all.locator('.tile')).toHaveCount(2);
     await all.getByRole('button', { name: 'Scope Artech 4', exact: true }).click();
@@ -301,7 +301,7 @@ test.describe('wheels on the bike', () => {
     await expect(bikes.getByRole('button', { name: /^Wheels on it now/ })).toContainText('ENVE SES 4.5 Pro');
     await bikes.getByRole('button', { name: /^Wheels on it now/ }).click();
     await sheet(page, 'Which wheels are on it now?').getByRole('button', { name: 'Scope Artech 6' }).click();
-    await expect(note(page)).toHaveText('315 g heavier, 7 mm shallower than before.');
+    await expect(note(page)).toHaveText('315 g heavier, 7 mm shallower than the Scope.');
     // those are the ones in the photo, so there is no before and after with them in the middle
     await wheel(page, 'scope-artech-6').click();
     await expect(note(page)).toHaveText('These are the wheels on it now.');
@@ -316,10 +316,15 @@ test.describe('wheels on the bike', () => {
     await wheelsOn(page);
     await wheel(page, 'zipp-808-firecrest').click();
     await expect(note(page)).toContainText('could not be fetched', TRACED);
+    // an empty ring stands in its place, and no browser's sign for a broken picture
+    const its = wheel(page, 'zipp-808-firecrest');
+    await expect(its.locator('img')).toHaveCount(0);
+    await expect(its.locator('.tile-blank')).toBeVisible();
     cut = false;
     await note(page).click();
     await expect.poll(() => onBike(page)).toEqual(['magenta', 'magenta']);
     await expect(note(page)).not.toContainText('could not be fetched');
+    await expect(its.locator('img')).toHaveJSProperty('naturalWidth', 220);
   });
 
   for (const size of SCREENS) {
@@ -330,16 +335,25 @@ test.describe('wheels on the bike', () => {
       expect(await muddled(page), 'on the example').toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
 
-      // the bike has the most of it, and its wheels stand out of the photo onto the row's floor
+      // the bike has the most of it, and the row stands on the floor in front of its photo
       const bike = (await stage(page).boundingBox())!;
       expect(bike.height).toBeGreaterThan(size.height * 0.4);
-      const photo = await page.locator('.room-wall').evaluate((el) => el.getBoundingClientRect().bottom);
-      expect(bike.y + bike.height).toBeGreaterThan(photo + 6);
       const chosen = (await page.getByRole('radio', { checked: true }).boundingBox())!;
       expect(chosen.width).toBeGreaterThanOrEqual(70);
-      expect(chosen.y).toBeGreaterThan(photo);
+      expect(chosen.y).toBeGreaterThan(bike.y + bike.height);
 
-      // the longest name there is, and a line that warns
+      // nothing moves from wheel to wheel, the one with the longest name included
+      if (size.width >= 360)
+        for (const one of await page.getByRole('radio').all()) {
+          await one.evaluate((el) => (el as HTMLElement).click());
+          await expect(name(page)).toHaveText((await one.getAttribute('aria-label'))!.split(',')[0]);
+          expect(
+            (await stage(page).boundingBox())!.height,
+            `with the ${await name(page).textContent()}`,
+          ).toBe(bike.height);
+        }
+
+      // a long name, and a line that warns
       await page.getByTestId('all').click();
       await sheet(page, 'All wheels').getByRole('button', { name: 'Gravel', exact: true }).click();
       await sheet(page, 'All wheels').getByRole('button', { name: 'ENVE G SES 6.7 Pro' }).click();
@@ -363,24 +377,28 @@ test.describe('moving', () => {
     await wheelsOn(page);
     const row = (await page.getByTestId('row').boundingBox())!;
     const y = Math.round(row.y + row.height / 3);
+    const middle = (await wheel(page, 'zipp-404-firecrest').boundingBox())!;
+    const step = (await wheel(page, 'scope-artech-6').boundingBox())!.x - middle.x;
     const touch = await page.context().newCDPSession(page);
-    /** A finger put on the middle of the row, moved so far across, and taken off again. */
-    const swipe = async (across: number) => {
+    /** A finger put on the middle of the row, moved so many wheels along, held there and taken off. */
+    const swipe = async (wheels: number) => {
+      const across = -wheels * step;
       const at = (x: number) => ({ touchPoints: [{ x: PHONE.width / 2 + x, y }] });
       await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(0) });
       for (let i = 1; i <= 12; i++) {
         await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at((across * i) / 12) });
         await page.waitForTimeout(16);
       }
+      await page.waitForTimeout(150);
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
-    await swipe(-150);
+    await swipe(0.8);
     await expect(name(page)).toHaveText('Scope Artech 6');
     await expect(wheel(page, 'scope-artech-6')).toBeChecked();
     await expect.poll(() => onBike(page)).toEqual(['blue', 'blue']);
     // the row comes to rest with that wheel in the middle, and with another when it is swiped back
     await expect.poll(() => inTheMiddle(page)).toBe('scope-artech-6');
-    await swipe(180);
+    await swipe(-1.7);
     await expect(wheel(page, 'scope-artech-6')).not.toBeChecked();
     const rests = async () =>
       (await inTheMiddle(page)) ===
@@ -427,7 +445,7 @@ test.describe('the rider’s own bike', () => {
     await expect(main(page)).toHaveText('Which bike is it?');
     await wheel(page, 'zipp-303-firecrest').click();
     await expect(name(page)).toHaveText('Zipp 303 Firecrest');
-    await expect(note(page)).toHaveText('164 g heavier, 25 mm shallower than before.');
+    await expect(note(page)).toHaveText('164 g heavier, 25 mm shallower than the Scope.');
     expect(await muddled(page), 'while it is measured').toEqual([]);
 
     await wheelsOn(page);
@@ -473,6 +491,7 @@ test.describe('the rider’s own bike', () => {
     const naming = sheet(page, 'Which bike is it?');
     await naming.getByRole('button', { name: /Cervélo.*S5/ }).click();
     await naming.getByRole('button', { name: 'Done' }).click();
+    await wheel(page, 'zipp-404-firecrest').click();
     await wheelsOn(page);
     await main(page).click();
     const take = sheet(page, 'Save or send');
@@ -520,18 +539,18 @@ test.describe('the rider’s own bike', () => {
   }) => {
     await visit(page);
     await page.getByTestId('picker').setInputFiles(mine);
-    await expect(page.getByTestId('state')).toHaveText('Measuring the bike', TRACED);
+    await expect(page.getByTestId('state')).toHaveText('Measuring', TRACED);
     await wheel(page, 'scope-artech-6').click();
     const bikes = sheet(page, 'Bikes');
     const theirs = bikes.getByRole('button', { name: /Your photo, / });
     await page.getByTestId('bikes').click();
     await expect(theirs.locator('img')).toHaveJSProperty('naturalWidth', 1500);
-    await bikes.getByRole('button', { name: /Example/ }).click();
+    await bikes.getByRole('button', { name: 'Cervélo S5', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(name(page)).toHaveText('Zipp 404 Firecrest');
     await page.getByTestId('bikes').click();
     await theirs.click();
-    await expect(page.getByTestId('state')).toHaveText('Measuring the bike', TRACED);
+    await expect(page.getByTestId('state')).toHaveText('Measuring', TRACED);
 
     // the next visit does not start on it unasked, in case it was too much for the device, and offers it
     await page.reload();
@@ -628,7 +647,10 @@ test.describe('the rider’s own bike', () => {
     await page.getByTestId('picker').setInputFiles(mine);
     await expect(page.getByTestId('bikes')).toHaveText('Your bike');
     await wheelsOn(page);
-    await expect(name(page)).toHaveText('Zipp 404 Firecrest');
+    // it begins where any bike does that no wheel has been tried on: in the middle of its row
+    await expect(name(page)).toHaveText('ENVE SES 4.5 Pro');
+    await wheel(page, 'zipp-404-firecrest').click();
+    await expect.poll(() => onBike(page)).toEqual(['cyan', 'cyan']);
   });
 });
 

@@ -2,13 +2,14 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent 
 import type { WheelChoice } from '../tryon/pictures.ts';
 import { Chevron } from './icons.tsx';
 import { isStill, moves } from './motion.ts';
-import { gapFor, turnOf } from './row.ts';
+import { ASIDE, stepFor, turnOf } from './row.ts';
+import { WheelImage } from './WheelImage.tsx';
 import { called } from './words.ts';
 
 /*
- * The wheels to choose from, standing in a row on the same floor as the bike. They roll: each turns by as
- * much as it has moved. The one in the middle is the one on the bike, whether it was tapped, swiped to or
- * picked from the list of all of them.
+ * The wheels to choose from, standing in a row on the floor in front of the bike. They roll: each turns by
+ * as much as it has moved, and grows as it comes to the middle. The one there is the one on the bike,
+ * whether it was tapped, swiped to or picked from the list of all of them.
  */
 
 /** How many wheels to either side of the middle have their picture, and roll. */
@@ -27,12 +28,14 @@ interface Props {
   /** How large a wheel is, and how wide the row. */
   size: number;
   W: number;
+  /** How often the rider has asked for a picture again that did not come. */
+  retries: number;
   onPick: (id: string) => void;
 }
 
-export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }: Props) {
+export const LineUp = memo(function LineUp({ row, picked, own, size, W, retries, onPick }: Props) {
   const rail = useRef<HTMLDivElement>(null);
-  const step = size + gapFor(size, W);
+  const step = stepFor(size, W);
   const at = Math.max(
     0,
     row.findIndex(({ set }) => set.id === picked),
@@ -53,8 +56,10 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
     const { step, size } = state.current;
     for (const wheel of el.querySelectorAll<HTMLElement>('[data-i]')) {
       const off = Number(wheel.dataset.i) * step - el.scrollLeft;
-      wheel.style.setProperty('--turn', `${turnOf(off, size).toFixed(3)}rad`);
-      wheel.style.setProperty('--aside', Math.min(1, Math.abs(off) / step).toFixed(3));
+      const side = Math.max(-1, Math.min(1, off / step));
+      wheel.style.setProperty('--turn', `${turnOf(off, ASIDE * size).toFixed(3)}rad`);
+      wheel.style.setProperty('--side', side.toFixed(3));
+      wheel.style.setProperty('--aside', Math.abs(side).toFixed(3));
     }
   };
 
@@ -144,11 +149,14 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
     choose(Math.min(row.length - 1, Math.max(0, to)), true);
   };
 
-  const side = (W - size) / 2;
   return (
     <div
       className="lineup"
-      style={{ ['--size' as string]: `${size}px`, ['--gap' as string]: `${step - size}px` }}
+      style={{
+        ['--size' as string]: `${size}px`,
+        ['--step' as string]: `${step}px`,
+        ['--least' as string]: ASIDE,
+      }}
     >
       <div
         ref={rail}
@@ -156,7 +164,7 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
         role="radiogroup"
         aria-label="Wheels to try, shallow to deep"
         data-testid="row"
-        style={{ paddingInline: side }}
+        style={{ paddingInline: (W - step) / 2 }}
         onKeyDown={keys}
       >
         {row.map(({ set, card }, i) => (
@@ -172,16 +180,15 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
             data-wheel={set.id}
             onClick={() => choose(i)}
           >
-            {Math.abs(i - near) <= NEAR && (
-              <>
-                <i className="wheel-shadow" />
-                <span className="wheel-mirror">
-                  <img src={card} alt="" draggable={false} />
-                </span>
-                <img src={card} alt="" draggable={false} />
-              </>
-            )}
-            {set.id === own && <span className="wheel-own">On it now</span>}
+            <span className="wheel-body">
+              {Math.abs(i - near) <= NEAR && (
+                <>
+                  <i className="wheel-shadow" />
+                  <WheelImage key={retries} src={card} />
+                </>
+              )}
+              {set.id === own && <span className="wheel-own">On it now</span>}
+            </span>
           </button>
         ))}
       </div>

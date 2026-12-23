@@ -12,7 +12,6 @@ const PHOTOS: Record<string, BikeIn> = {
     H: 1800,
     wheels: [round(440, 1417, 176), round(924, 1430, 178)],
     rim: 160,
-    cut: true,
     top: 1060,
   },
   'upright, the front wheel nearer': {
@@ -20,7 +19,6 @@ const PHOTOS: Record<string, BikeIn> = {
     H: 1800,
     wheels: [round(318, 1400, 205), round(874, 1466, 228)],
     rim: 190,
-    cut: true,
     top: 1100,
   },
   'lying, the bike filling it': {
@@ -28,7 +26,6 @@ const PHOTOS: Record<string, BikeIn> = {
     H: 1350,
     wheels: [round(400, 940, 320), round(1390, 950, 330)],
     rim: 285,
-    cut: true,
     top: 150,
   },
   'lying, the bike far off': {
@@ -36,23 +33,27 @@ const PHOTOS: Record<string, BikeIn> = {
     H: 1200,
     wheels: [round(760, 800, 95), round(1040, 806, 97)],
     rim: 84,
-    cut: true,
     top: 590,
   },
-  'a tyre that was not made out': {
+  'upright, the bike filling it, from an angle': {
     W: 1350,
     H: 1800,
-    wheels: [round(440, 1417, 176), round(924, 1430, 178)],
-    rim: 160,
-    cut: false,
-    top: 1060,
+    wheels: [round(200, 800, 350, 0.5), round(1000, 1500, 470, 0.85)],
+    rim: 330,
+    top: 20,
+  },
+  'upright, the bike going right across it': {
+    W: 1350,
+    H: 1800,
+    wheels: [round(290, 1444, 242), round(1010, 1540, 262, 0.98)],
+    rim: 225,
+    top: 890,
   },
   'a wheel cut off by its lower edge': {
     W: 1800,
     H: 1350,
     wheels: [round(420, 1010, 300), round(1350, 1100, 330)],
     rim: 270,
-    cut: true,
     top: 330,
   },
 };
@@ -63,9 +64,12 @@ const SCREENS: Record<string, Room> = {
   'a phone': { W: 390, H: 664, head: 106, foot: 166 },
   'a phone, in another app': { W: 390, H: 610, head: 96, foot: 166 },
   'a small phone': { W: 360, H: 640, head: 100, foot: 166 },
-  'a phone, the bike being the rider’s own': { W: 390, H: 664, head: 60, foot: 166 },
-  'the same, in another app': { W: 390, H: 610, head: 60, foot: 166 },
+  'a phone, the bike being the rider’s own': { W: 390, H: 664, head: 60, foot: 166, bar: true },
+  'the same, in another app': { W: 390, H: 610, head: 60, foot: 166, bar: true },
   'a pane': { W: 700, H: 800, head: 150, foot: 176 },
+  // where the words stand beside the bike, its part of the screen
+  'a desktop': { W: 768, H: 800, head: 24, foot: 48, short: 0 },
+  'a large desktop': { W: 1152, H: 1080, head: 24, foot: 48, short: 0 },
 };
 
 const each = Object.entries(SCREENS).flatMap(([screen, room]) =>
@@ -79,26 +83,25 @@ describe('arrange', () => {
     const sx = (x: number) => at.x + x * at.k;
     const sy = (y: number) => at.y + y * at.k;
 
-    // the bike is on the screen, and under the words at the top
+    // the bike is on the screen, and under the words at the top, or at least on the screen where there are none
     expect(sx(left.cx - left.rx)).toBeGreaterThanOrEqual(-0.5);
     expect(sx(right.cx + right.rx)).toBeLessThanOrEqual(room.W + 0.5);
-    expect(sy(bike.top)).toBeGreaterThanOrEqual(room.head - 12.5);
+    expect(sy(bike.top)).toBeGreaterThanOrEqual(room.bar || room.short === 0 ? 0 : room.head - 12.5);
     // there is photo wherever photo is shown, and as much beside it on one side as on the other
     expect(at.x).toBeLessThanOrEqual(at.left + 0.5);
     expect(sx(bike.W)).toBeGreaterThanOrEqual(at.right - 0.5);
     expect(at.left).toBeCloseTo(room.W - at.right);
     expect(at.y).toBeLessThanOrEqual(at.from + 0.5);
     expect(sy(bike.H)).toBeGreaterThanOrEqual(at.edge - 0.5);
-    // the row of wheels stands clear of the bike's own, and of the words under it
-    expect(at.low).toBeGreaterThanOrEqual(at.edge);
-    expect(at.stand).toBeGreaterThan(at.low + 5);
-    // and of the two buttons on the photo's edge
+    // its sides are where a pixel of the screen begins, so that nothing shows past them
+    for (const side of [at.from, at.edge, at.left, at.right]) expect(side).toBe(Math.round(side));
+    // the row of wheels stands clear of the two buttons on the photo's edge, and of the words under it
     expect(at.stand).toBeGreaterThan(at.edge + 24);
     expect(at.stand + at.wheel).toBeLessThan(room.H - room.foot);
     expect(at.wheel).toBeGreaterThanOrEqual(70);
   });
 
-  it('makes the bike as wide as a phone, and stands it out of the photo', () => {
+  it('makes the bike as wide as a phone, and shows the ground it stands on', () => {
     for (const photo of ['upright, square on', 'upright, the front wheel nearer'])
       for (const screen of ['a tall phone', 'a phone', 'a phone, in another app']) {
         const bike = PHOTOS[photo];
@@ -106,7 +109,10 @@ describe('arrange', () => {
         const [left, right] = bike.wheels;
         const across = (right.cx + right.rx - left.cx + left.rx) * at.k;
         expect(across, `${photo}, on ${screen}`).toBeGreaterThan(390 * 0.8);
-        expect(at.low - at.edge).toBeGreaterThan(10);
+        const lowest = Math.max(left.cy + left.ry, right.cy + right.ry);
+        const ground = at.edge - (at.y + lowest * at.k);
+        expect(ground, `${photo}, on ${screen}`).toBeGreaterThan(5);
+        expect(ground, `${photo}, on ${screen}`).toBeLessThan(14);
       }
   });
 
@@ -118,20 +124,9 @@ describe('arrange', () => {
     expect(lying.y).toBeCloseTo(own.head);
   });
 
-  it('cuts the photo square where a tyre was not made out, with the ground under the wheels left in', () => {
-    const bike = PHOTOS['a tyre that was not made out'];
-    const at = arrange(SCREENS['a phone'], bike);
-    expect(at.low).toBe(at.edge);
-    expect(at.out).toEqual([false, false]);
-    expect(at.edge).toBeGreaterThan(at.y + (1430 + 178) * at.k);
-  });
-
-  it('stands only a whole wheel out of the photo', () => {
+  it('ends where the photo does, where a wheel is cut off by its lower edge', () => {
     const at = arrange(SCREENS['a phone'], PHOTOS['a wheel cut off by its lower edge']);
-    expect(at.out[1]).toBe(false);
-    expect(at.low).toBeLessThanOrEqual(at.y + 1350 * at.k + 0.5);
-    const both = arrange(SCREENS['a phone'], PHOTOS['upright, square on']);
-    expect(both.out).toEqual([true, true]);
+    expect(at.edge).toBeCloseTo(at.y + 1350 * at.k, -0.4);
   });
 
   it('sets the row at the scale of the bike where there is room for it', () => {
@@ -139,11 +134,31 @@ describe('arrange', () => {
     expect(at.wheel).toBeCloseTo(2 * 190 * at.k, 0);
   });
 
+  it('has a rider’s photo go on behind the bar where it would otherwise be small', () => {
+    const own = SCREENS['a phone, the bike being the rider’s own'];
+    const at = arrange(own, PHOTOS['upright, the bike filling it, from an angle']);
+    expect(at.from).toBe(0);
+    expect(at.right - at.left).toBeGreaterThan(390 * 0.6);
+    // and where the row can spare the height, it reaches both sides
+    const tall = arrange({ ...own, H: 844 }, PHOTOS['upright, the bike filling it, from an angle']);
+    expect([tall.left, tall.right]).toEqual([0, 390]);
+    // one with wall to spare goes up behind the bar no further than it takes to do so
+    const across = PHOTOS['upright, the bike going right across it'];
+    const top = (H: number) => {
+      const { k, y, left, right } = arrange({ ...own, H, foot: 191 }, across);
+      expect([left, right], `${H} high`).toEqual([0, 390]);
+      return y + k * across.top;
+    };
+    expect(top(664)).toBeGreaterThan(own.head - 13);
+    expect(top(610)).toBeLessThan(own.head - 13);
+    expect(top(610)).toBeGreaterThan(0);
+  });
+
   it('has a rider’s photo reach both sides of a phone, and leaves no sliver of floor beside any', () => {
     for (const { screen, photo, room, bike } of each) {
       const at = arrange(room, bike);
       const name = `${photo}, on ${screen}`;
-      if (room.W < 400 && room.head <= 60) expect([at.left, at.right], name).toEqual([0, room.W]);
+      if (room.bar && !photo.includes('angle')) expect([at.left, at.right], name).toEqual([0, room.W]);
       expect(at.left === 0 || at.left > 11, `${name}: ${at.left}`).toBe(true);
     }
   });

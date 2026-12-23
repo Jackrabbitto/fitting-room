@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WHEELSETS } from '@fitting-room/catalogue';
-import { depthOf, gapFor, rowOf, startOn, turnOf } from './row.ts';
+import { ASIDE, depthOf, outFor, rowOf, startOn, stepFor, turnOf } from './row.ts';
 
 /* Which wheels stand in the row, in which order, and which of them is in the middle at first. */
 
@@ -58,16 +58,20 @@ describe('the row of wheels', () => {
     for (const W of [320, 360, 390, 430, 700, 1024, 1280, 1920])
       // a wheel in the row is never larger than one on the bike, and two of those go across a screen
       for (let size = 70; size <= Math.min(184, 0.42 * W); size += 3) {
-        const gap = gapFor(size, W);
+        const step = stepFor(size, W);
         const what = `${size} wide on ${W}`;
-        expect(gap, what).toBeGreaterThanOrEqual(0.15 * size);
-        expect(gap, what).toBeLessThanOrEqual(0.6 * size);
-        // the first wheel that the edge of the screen goes through, counted from the middle
-        const out = (W - size) / 2;
-        const passed = Math.ceil(out / (size + gap)) - 1;
-        const seen = (out - passed * (size + gap) - gap) / size;
-        expect(seen, what).toBeGreaterThan(0.12);
-        expect(seen, what).toBeLessThan(0.88);
+        const aside = ASIDE * size;
+        expect(step - aside, what).toBeGreaterThanOrEqual(0.1 * size);
+        expect(step - aside, what).toBeLessThanOrEqual(0.72 * size);
+        // the one in the middle, which is larger, has as much room at its sides as the others
+        expect(outFor(1, step, size) - size / 2 - aside / 2, what).toBeCloseTo(step - aside);
+        // how much is on the screen of the one that its edge goes through
+        const seen = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+          .map((n) => (W / 2 - outFor(n, step, size)) / aside + 0.5)
+          .filter((share) => share > 0 && share < 1);
+        expect(seen, what).toHaveLength(1);
+        expect(seen[0], what).toBeGreaterThan(0.12);
+        expect(seen[0], what).toBeLessThan(0.88);
       }
   });
 

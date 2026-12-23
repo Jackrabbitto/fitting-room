@@ -233,7 +233,7 @@ describe('what is said of the tyres', () => {
     const narrow = reportOf({ set: GRAVEL, bike: S5, own: given(32), pick: 'own' });
     expect(narrow.shown).toEqual({
       text: 'On your own 32 mm tyres. ENVE lists 44 mm as the narrowest for it.',
-      brief: 'On 32 mm tyres. ENVE lists 44 mm as the narrowest.',
+      brief: 'On 32 mm tyres. ENVE lists 44 mm at least.',
       flag: true,
     });
     const wide = reportOf({ set: ROAD, bike: GRAIL, own: given(32), pick: 45 });
@@ -245,7 +245,7 @@ describe('what is said of the tyres', () => {
     const r = reportOf({ set: SUGGESTS, bike: GRAIL, own: seen(49.4), pick: 'auto' });
     expect(r.shown).toEqual({
       text: 'On your own tyres, about 49 mm. Reserve suggests 40 mm as the widest for it.',
-      brief: 'On 49 mm tyres. Reserve suggests 40 mm as the widest.',
+      brief: 'On 49 mm tyres. Reserve suggests 40 mm at most.',
       flag: false,
     });
   });

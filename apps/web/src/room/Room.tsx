@@ -4,7 +4,7 @@ import { ownOf, type TheBike } from '../tryon/useBike.ts';
 import { useNotice } from '../ui/useNotice.ts';
 import { AllWheels } from './AllWheels.tsx';
 import { arrange, type BikeIn } from './arrange.ts';
-import { BikeSheet, calledBy } from './BikeSheet.tsx';
+import { BikeSheet, calledBy, shortFor } from './BikeSheet.tsx';
 import { Details } from './Details.tsx';
 import { Facts } from './Facts.tsx';
 import { Camera, Chevron, Send } from './icons.tsx';
@@ -18,17 +18,17 @@ import { TakeAway, type Keepsake } from './TakeAway.tsx';
 import { useBox } from './useBox.ts';
 import { useRow } from './useRow.ts';
 import { WhichBike } from './WhichBike.tsx';
-import { messageOf, noteOf, type OnBike } from './words.ts';
+import { messageOf, noteOf, type OnBike, type Said } from './words.ts';
 import { AS_PHOTOGRAPHED, useWorkshop, type Workshop } from './workshop.ts';
 import './room.css';
 
 /*
  * The first screen, and nearly all of the app: a bike, and wheels to try on it.
  *
- * The bike stands out of its photo onto a bright floor, on the wheels it was photographed with and on the
- * ones picked, with a line between the two. The wheels to choose from stand in a row on the same floor:
- * the one in the middle is on the bike, with its maker's numbers under it. It opens on an example, and one
- * button puts the rider's own bike there.
+ * The bike is in its photo, on the wheels it was photographed with and on the ones picked, with a line
+ * between the two. The wheels to choose from stand in a row on the floor in front of it: the one in the
+ * middle is on the bike, with its maker's numbers under it. It opens on an example, and one button puts the
+ * rider's own bike there.
  */
 
 /** From this size on, the words stand beside the bike and not over and under it. */
@@ -66,16 +66,19 @@ const SAYS = {
 function useLaid(
   { photo, reading, measure, status }: TheBike,
   stated: BikeIn | undefined,
-  room: { W: number; H: number; head: number; foot: number; short?: number },
+  room: { W: number; H: number; head: number; foot: number; short?: number; bar: boolean },
 ) {
-  const { W, H, head, foot, short } = room;
+  const { W, H, head, foot, short, bar } = room;
   const place = useMemo(() => {
     if (stated) return stated;
     if (photo && reading && measure) return bikeIn(photo, reading, measure);
     // where a closer look is needed the bike may be anywhere: all of the photo is shown
     return guessIn(photo ?? UPRIGHT, status === 'closer' || status === 'lost');
   }, [photo, reading, measure, stated, status]);
-  const laid = useMemo(() => arrange({ W, H, head, foot, short }, place), [W, H, head, foot, short, place]);
+  const laid = useMemo(
+    () => arrange({ W, H, head, foot, short, bar }, place),
+    [W, H, head, foot, short, bar, place],
+  );
   return { place, laid };
 }
 
@@ -91,6 +94,8 @@ export function Room({ on }: { on: TheBike }) {
   const [keepsake, setKeepsake] = useState<Keepsake | null>(null);
   /** What the rider was asked for while their photo was worked on, whether or not they said. */
   const [askedFor, setAskedFor] = useState<readonly string[]>([]);
+  /** How often they have asked again for a wheel's picture that did not come. */
+  const [retries, setRetries] = useState(0);
 
   // --- the wheels to choose from, put on the bike before they are asked for, the one in the middle first ---
 
@@ -146,6 +151,7 @@ export function Room({ on }: { on: TheBike }) {
     head,
     foot,
     short: wide ? 0 : undefined,
+    bar: mine,
   });
 
   // --- what is said ---
@@ -159,7 +165,10 @@ export function Room({ on }: { on: TheBike }) {
     own,
     depth: own
       ? { front: own.front.depthMm.value, rear: own.rear.depthMm.value }
-      : measure && { front: on.asRead('front'), rear: on.asRead('rear') },
+      : // the first reading is a rough one: nothing is said of it until the bike has been measured
+        measure && tracing.state !== 'working'
+        ? { front: on.asRead('front'), rear: on.asRead('rear') }
+        : null,
   };
   const trouble =
     tracing.state === 'failed'
@@ -171,9 +180,9 @@ export function Room({ on }: { on: TheBike }) {
             ? 'unfinished'
             : 'gone'
           : null;
-  const said: { text: string; flag?: boolean } = trouble
-    ? { text: TROUBLE[trouble] }
-    : ((set && noteOf(set, onBike)) ?? { text: 'What to check before you buy' });
+  const said: Said = trouble
+    ? { text: TROUBLE[trouble], flag: false }
+    : ((set && noteOf(set, onBike)) ?? { text: 'What to check before you buy', flag: false });
   const lost = status === 'lost';
   /** Whether a photo the rider has picked is being opened, which takes a phone a moment. */
   const [taking, setTaking] = useState(false);
@@ -183,9 +192,9 @@ export function Room({ on }: { on: TheBike }) {
     : status === 'reading'
       ? { text: 'Finding the wheels', share: 0.3 }
       : status === 'closer'
-        ? { text: 'Looking closer for the wheels', share: 0.3 + 0.7 * on.looked }
+        ? { text: 'Looking closer', share: 0.3 + 0.7 * on.looked }
         : status === 'ready' && tracing.state === 'working'
-          ? { text: 'Measuring the bike', share: tracing.share, onWheels: true }
+          ? { text: 'Measuring', share: tracing.share, onWheels: true }
           : null;
   /** While that goes on there is time to say what makes the comparison exact. */
   const asks = (what: 'own' | 'name') => working && !taking && !askedFor.includes(`${key}/${what}`);
@@ -243,8 +252,10 @@ export function Room({ on }: { on: TheBike }) {
   /** What the line under the numbers does: puts right what went wrong, or says more. */
   const act = () => {
     if (trouble === 'tracing') on.traceNow();
-    else if (trouble === 'picture') shop?.again();
-    else if (trouble === 'gone') bring(on.left?.key);
+    else if (trouble === 'picture') {
+      setRetries((n) => n + 1);
+      shop?.again();
+    } else if (trouble === 'gone') bring(on.left?.key);
     else if (trouble === 'unfinished' && on.left) void goTo(on.left.key);
     else setSheet('details');
   };
@@ -253,7 +264,7 @@ export function Room({ on }: { on: TheBike }) {
     setKeepsake(null);
     if (!photo || !set || !fitting) return;
     const note = noteOf(set, onBike)?.text;
-    const blob = await pictureOf({ photo, place, rings, fitting, set, note, own }).catch(() => null);
+    const blob = await pictureOf({ photo, place, fitting, set, note, own }).catch(() => null);
     if (!blob) return;
     const file = new File([blob], 'fitting-room.jpg', { type: blob.type });
     setKeepsake({ file, url: URL.createObjectURL(blob) });
@@ -274,13 +285,9 @@ export function Room({ on }: { on: TheBike }) {
       className="room"
       data-mine={mine}
       data-wide={wide}
-      data-on-photo={!wide && laid.from < head}
       data-testid="room"
       style={{
-        ['--from' as string]: `${laid.from}px`,
         ['--edge' as string]: `${laid.edge}px`,
-        ['--left' as string]: `${laid.left}px`,
-        ['--right' as string]: `${W - laid.right}px`,
         ['--panel' as string]: `${panel}px`,
         ['--stand' as string]: `${laid.stand}px`,
         ['--head' as string]: `${head}px`,
@@ -289,7 +296,6 @@ export function Room({ on }: { on: TheBike }) {
       {!ready && <i className="to-come" />}
       {ready && (
         <>
-          <i className="room-wall" />
           <Stage
             photo={photo}
             soft={sample?.soft}
@@ -317,8 +323,14 @@ export function Room({ on }: { on: TheBike }) {
       )}
       <header ref={over} className="over">
         <span className="mark">fitting room</span>
-        <button type="button" className="which" onClick={() => setSheet('bikes')} data-testid="bikes">
-          {mine ? calledBy(key, on) : 'Example'}
+        <button
+          type="button"
+          className="which"
+          onClick={() => setSheet('bikes')}
+          aria-label={`${calledBy(key, on)}. Other bikes`}
+          data-testid="bikes"
+        >
+          {shortFor(key, on)}
           <Chevron />
         </button>
         {!mine && (
@@ -330,19 +342,18 @@ export function Room({ on }: { on: TheBike }) {
         )}
       </header>
       {ready && row.length > 0 && (
-        <LineUp row={row} picked={picked} own={own?.id} size={laid.wheel} W={panel} onPick={pick} />
+        <LineUp
+          row={row}
+          picked={picked}
+          own={own?.id}
+          size={laid.wheel}
+          W={panel}
+          retries={retries}
+          onPick={pick}
+        />
       )}
       <section ref={under} className="under" aria-label="The wheels in the middle">
-        {set && (
-          <Facts
-            set={set}
-            count={choices.length}
-            note={said.text}
-            flag={said.flag}
-            onNote={act}
-            onAll={() => setSheet('wheels')}
-          />
-        )}
+        {set && <Facts set={set} note={said} onNote={act} onAll={() => setSheet('wheels')} />}
         <div className="acts">
           <button
             type="button"
@@ -406,6 +417,7 @@ export function Room({ on }: { on: TheBike }) {
         <Details
           set={set}
           on={onBike}
+          choices={choices}
           open={sheet === 'details'}
           onWheels={() => setSheet('own')}
           onClose={() => put('details')}

@@ -40,19 +40,25 @@ function useSidewaysRow<E extends HTMLElement>(value: unknown, count: number, fa
   return row;
 }
 
-/** A row of choices, one of them taken. */
+/**
+ * A row of choices, one of them taken.
+ *
+ * @param apart the first of those that are of another kind than the ones before it
+ */
 export function Segmented<T extends string | number>({
   label,
   options,
   value,
   onChange,
   format = String,
+  apart,
 }: {
   label: string;
   options: readonly T[];
   value: T;
   onChange: (value: T) => void;
   format?: (value: T) => string;
+  apart?: T;
 }) {
   const row = useSidewaysRow<HTMLDivElement>(value, options.length, true);
   return (
@@ -62,6 +68,7 @@ export function Segmented<T extends string | number>({
           key={String(option)}
           type="button"
           aria-pressed={option === value}
+          data-apart={option === apart || undefined}
           onClick={() => onChange(option)}
         >
           {format(option)}

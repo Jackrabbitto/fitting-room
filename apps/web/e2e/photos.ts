@@ -153,6 +153,8 @@ const MANY = {
   'zipp-808-firecrest': pictured('Zipp', 'magenta'),
   'scope-artech-4': pictured('Scope', 'yellow'),
   'scope-artech-6': pictured('Scope', 'blue'),
+  // the longest name there is
+  'campagnolo-bora-ultra-wto-45': pictured('Campagnolo', 'magenta'),
   'enve-g-ses-6-7-pro': pictured('ENVE', 'red'),
   'enve-g23': pictured('ENVE', 'green'),
 };
@@ -171,7 +173,7 @@ const samples = [
         { cx: 360.9, cy: 598.8, rx: 266.9, ry: 267 },
         { cx: 1139.8, cy: 598.1, rx: 266.9, ry: 266.8 },
       ],
-      ...{ rim: 250.1, cut: true, top: 0 },
+      ...{ rim: 250.1, top: 0 },
     },
   },
 ];
