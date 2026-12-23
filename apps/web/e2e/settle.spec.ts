@@ -430,6 +430,60 @@ test.describe('the next visit', () => {
     expect(fetched).toHaveLength(before + 1);
   });
 
+  test('asks for a photo the device no longer has, and goes on from what was settled on it', async ({
+    page,
+  }) => {
+    // what a browser that drops photos leaves behind, or a page that keeps the answers elsewhere
+    const key = `own-${Date.UTC(2026, 11, 20).toString(36)}`;
+    const deep = {
+      q: 'deep',
+      duels: [
+        { a: 'zipp-303-firecrest', b: 'zipp-808-firecrest', kept: 'zipp-808-firecrest' },
+        { a: 'zipp-404-firecrest', b: 'yours', kept: 'zipp-404-firecrest' },
+      ],
+      said: '58 mm is your depth.',
+      on: '2026-12-20',
+    };
+    const left = {
+      v: 1,
+      last: key,
+      bikes: { [key]: { known: { wheels: 'scope-artech-6' }, settled: [deep] } },
+    };
+    await page.addInitScript((notes) => {
+      if (!localStorage.getItem('fitting-room')) localStorage.setItem('fitting-room', notes);
+    }, JSON.stringify(left));
+    await visit(page);
+
+    // something real is there at once, and the way back to their own bike with it
+    await expect(page.getByTestId('bikes')).toHaveText('Cervélo S5');
+    const line = page.getByTestId('line');
+    await expect(line).toContainText('Your photo of 20 Dec is no longer kept on this device.');
+    // looking at the bikes there are loses nothing
+    await page.getByTestId('bikes').click();
+    const bikes = page.getByRole('dialog', { name: 'Bikes' });
+    const theirs = bikes.getByRole('button', { name: /^Your photo of 20 Dec/ });
+    await expect(theirs).toContainText('58 mm is your depth.');
+    await expect(theirs).toContainText('Bring the photo again');
+    await bikes.getByRole('button', { name: 'Close' }).click();
+    // it is still offered on the visit after, until another bike is chosen
+    await page.reload();
+    await expect(line).toContainText('no longer kept on this device');
+
+    const reached = page.waitForEvent('filechooser');
+    await line.getByRole('button', { name: 'Bring it again' }).click();
+    await (await reached).setFiles({ name: 'mine.png', mimeType: 'image/png', buffer: drawing('slanted') });
+    await expect(page.getByTestId('eyebrow')).toHaveText('Last time you kept the Zipp 404 Firecrest');
+    await expect(question(page)).toHaveText('Can I get 58 mm lighter?');
+    await expect(line).not.toContainText('no longer kept');
+    await bothOn(page);
+    expect((await onBike(page)).colour).toBe('cyan');
+    // it is the same bike as before, not another one
+    await page.getByTestId('bikes').click();
+    await expect(bikes.getByRole('button', { name: /^Your photo/ })).toHaveCount(1);
+    await expect(theirs).not.toContainText('Bring the photo again');
+    await expect(bikes.getByRole('button', { name: /^Wheels on it/ })).toContainText('Artech 6');
+  });
+
   test('takes up a question that was left half way', async ({ page, context }) => {
     await visit(page);
     await keep(page, 'A');

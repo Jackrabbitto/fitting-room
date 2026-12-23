@@ -115,6 +115,8 @@ export function Settle({ on }: { on: TheBike }) {
   const [keepsake, setKeepsake] = useState<Keepsake | null>(null);
   const { notice, say } = useNotice();
   const picker = useRef<HTMLInputElement>(null);
+  /** The bike the photo being chosen is of, where it is one there are answers for already. */
+  const photoOf = useRef<string | null>(null);
   const stack = useRef<HTMLDivElement>(null);
 
   // --- the question, and where it has got to ---
@@ -252,14 +254,20 @@ export function Settle({ on }: { on: TheBike }) {
     setWanted(null);
     setClose(false);
   };
-  /** Opens the phone's own way of taking or finding a photo, and gets ready for what comes back. */
-  const bring = () => {
+  /**
+   * Opens the phone's own way of taking or finding a photo, and gets ready for what comes back: a new
+   * bike, or one whose photo is no longer here, which goes on from what was settled on it.
+   */
+  const bring = (again?: string) => {
+    photoOf.current = again ?? null;
     on.warm();
     picker.current?.click();
   };
   const take = async (file: File) => {
+    const id = photoOf.current ?? ownKey();
+    photoOf.current = null;
     reset();
-    if (!(await on.open(photoFromFile(file).then((p) => ({ key: ownKey(), photo: p })))))
+    if (!(await on.open(photoFromFile(file).then((p) => ({ key: id, photo: p })))))
       say('That file could not be opened as a photo.');
   };
   const goTo = async (id: string) => {
@@ -272,10 +280,7 @@ export function Settle({ on }: { on: TheBike }) {
     }
     const mine = await ownOf(id);
     if (mine) void on.open(mine);
-    else {
-      say('That photo is no longer kept on this device.');
-      void forget([id]);
-    }
+    else say('That photo is no longer kept on this device.');
   };
   const pointed = async (x: number, y: number) => {
     if ((await on.pointOut(x, y)) === 'nothing')
@@ -384,6 +389,15 @@ export function Settle({ on }: { on: TheBike }) {
         </>
       );
     }
+    if (stage === 'choosing' && on.gone && on.gone === kept.last)
+      return (
+        <>
+          {calledBy(on.gone, on)} is no longer kept on this device.{' '}
+          <button type="button" className="link" onClick={() => bring(on.gone ?? undefined)}>
+            Bring it again
+          </button>
+        </>
+      );
     if (askFor)
       return askFor === 'own'
         ? 'Then the answer can weigh them too.'
@@ -411,7 +425,7 @@ export function Settle({ on }: { on: TheBike }) {
     }
     if (lost)
       return (
-        <button type="button" className="main" onClick={bring} data-testid="main">
+        <button type="button" className="main" onClick={() => bring()} data-testid="main">
           Choose another photo
         </button>
       );
@@ -567,7 +581,7 @@ export function Settle({ on }: { on: TheBike }) {
             Closer
           </button>
         )}
-        {on.decoding && <p className="stage-note">Opening your photo</p>}
+        {on.decoding && <p className="stage-note">Opening the photo</p>}
         {!on.decoding && working && (
           <p className="stage-note low" role="status" data-testid="working">
             {working}
@@ -626,7 +640,7 @@ export function Settle({ on }: { on: TheBike }) {
               </button>
             )}
             <div className="ways">
-              <button type="button" className="pill small" onClick={bring}>
+              <button type="button" className="pill small" onClick={() => bring()}>
                 My own photo
               </button>
               <button type="button" className="pill small" onClick={() => setAsking(true)}>
@@ -680,7 +694,7 @@ export function Settle({ on }: { on: TheBike }) {
         onForget={() => {
           void forget();
           reset();
-          say('Forgotten: this device keeps nothing of your bikes.');
+          say('Forgotten: nothing of your bikes is kept.');
         }}
         onClose={() => setSheet((was) => (was === 'bikes' ? null : was))}
       />

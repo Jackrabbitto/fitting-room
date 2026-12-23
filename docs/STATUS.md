@@ -61,10 +61,12 @@ How it came to this, over 22 and 23 December 2026:
    - The answer sets the wheel kept beside the rider's own and says what to check before buying:
      the maker's tyre sizes beside the rider's, the frame maker's widest, the UCI's limit, and what
      the app has not checked. "Save or send" makes one picture of the bike on both pairs and a
-     message with the numbers and their pages. Nothing is sent: the rider copies or saves it.
+     message with the numbers and their pages. The app sends nothing itself: the picture goes to the
+     phone's own way of saving or sending (`hand.ts`), and the message is there to copy.
    - The next visit opens on the next question, from the wheel that was kept, or takes up one left
      half way (`memory.ts`). The bikes, up to four of the rider's own photos and the answers are kept
-     in that one browser, and one button forgets them all.
+     in that one browser, and one button forgets them all. Where the browser has dropped a photo, the
+     app asks for it again and goes on from what was settled on it.
    - While a rider's own photo is traced, the main button asks which wheels are on it and which bike
      it is, since the answer can use both. Neither has to be said. The two wheels to come can be seen
      meanwhile, as their makers show them. What traces the photo is fetched as soon as the rider
@@ -388,7 +390,14 @@ The question screen:
 - **A wheel whose maker gives no weight never comes up as a lighter one**: Bontrager's four and the
   Zipp 303 XPLR S.
 - **What is kept can be lost.** It lives in one browser. Safari clears what a site has kept after
-  about a week without a visit, and a private window keeps nothing.
+  about a week without a visit, and a private window keeps nothing. In the private preview an iPhone
+  drops it as soon as the browser is closed, because the app sits in another site's frame there. So
+  the preview keeps the rider's answers with its page as well (`tools/preview/host.js`), where only
+  they can read them. Their photos are not sent there: the app asks for them again. None of this has
+  been tried on a real iPhone.
+- **A slow connection keeps the first screen waiting.** The first bike's photo is 500 KB. On a
+  connection held to ordinary 4G the packed preview shows it in 1.4 s and has both wheels on in 3.7;
+  on a slow one, 6.9 and 12.5.
 
 The bench, the ruler and the wheel swap:
 

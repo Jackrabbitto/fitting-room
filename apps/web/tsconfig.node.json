@@ -4,5 +4,12 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "e2e", "test", "../../tools/photos"]
+  "include": [
+    "vite.config.ts",
+    "playwright.config.ts",
+    "e2e",
+    "test",
+    "../../tools/photos",
+    "../../tools/preview"
+  ]
 }

@@ -28,6 +28,7 @@ export default tseslint.config(
     ...reactHooks.configs.flat.recommended,
     languageOptions: { globals: globals.browser },
   },
+  { files: ['tools/preview/host.js'], languageOptions: { globals: globals.browser } },
   {
     files: ['**/*.config.{js,ts}', 'scripts/**', 'apps/web/e2e/**', 'packages/*/test/**'],
     languageOptions: { globals: globals.node },

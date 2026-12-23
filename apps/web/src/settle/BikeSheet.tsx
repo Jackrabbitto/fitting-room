@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import { BIKES } from '@fitting-room/catalogue';
-import { dayOf, isOwn, notes, notesOn } from './memory.ts';
+import { dayOf, isOwn, keptElsewhere, notes, notesOn, photosHere } from './memory.ts';
 import type { TheBike } from '../tryon/useBike.ts';
 import { Sheet } from '../ui/controls.tsx';
 
@@ -33,27 +34,45 @@ export function BikeSheet({
   /** The wheels on the bike that is open, in words. */
   own: string;
   onOpen: (key: string) => void;
-  onPhoto: () => void;
+  /** Lets the rider choose a photo: of a new bike, or again of one whose photo is no longer here. */
+  onPhoto: (again?: string) => void;
   onName: () => void;
   onWheels: () => void;
   onForget: () => void;
   onClose: () => void;
 }) {
+  const [here, setHere] = useState<readonly string[] | null>(null);
+  useEffect(() => {
+    if (open) void photosHere().then(setHere);
+  }, [open]);
+  /** One of the rider's own bikes whose photo has gone: what was settled on it is still here. */
+  const isGone = (key: string) => isOwn(key) && key !== on.key && here !== null && !here.includes(key);
   const keys = [...on.samples.map((one) => one.image), ...Object.keys(notes().bikes).filter(isOwn)];
   const { bike, size, ownTyre, known } = on;
+  const saidOf = (key: string) => {
+    const said = notesOn(key).settled.at(-1)?.said;
+    return isGone(key)
+      ? `${said ? `${said} ` : ''}Bring the photo again to go on.`
+      : (said ?? 'Nothing settled yet');
+  };
   return (
     <Sheet title="Bikes" open={open} onClose={onClose}>
       <ul className="lines">
         {keys.map((key) => (
           <li key={key}>
-            <button type="button" className="line" aria-current={key === on.key} onClick={() => onOpen(key)}>
+            <button
+              type="button"
+              className="line"
+              aria-current={key === on.key}
+              onClick={() => (isGone(key) ? onPhoto(key) : onOpen(key))}
+            >
               <span>{calledBy(key, on)}</span>
-              <small>{notesOn(key).settled.at(-1)?.said ?? 'Nothing settled yet'}</small>
+              <small>{saidOf(key)}</small>
             </button>
           </li>
         ))}
       </ul>
-      <button type="button" className="main" onClick={onPhoto}>
+      <button type="button" className="main" onClick={() => onPhoto()}>
         Take or choose a photo
       </button>
       <p>
@@ -91,7 +110,9 @@ export function BikeSheet({
         </li>
       </ul>
       <p>
-        Your bikes, photos and answers are kept in this browser, for next time.{' '}
+        {keptElsewhere()
+          ? 'Your photos are kept in this browser only. Your answers are kept with this page, for next time.'
+          : 'Your bikes, photos and answers are kept in this browser, for next time.'}{' '}
         <button type="button" className="link" onClick={onForget}>
           Forget them all
         </button>

@@ -143,6 +143,8 @@ node scripts/make-icons.mjs   # redraw the app icons
 # the private preview's pictures: makers' wheels, then the sample photos traced beforehand
 .venv/bin/python tools/photos/build.py [ids]
 node --experimental-strip-types --no-warnings tools/photos/samples.ts
+# the private preview itself, in apps/web/dist/preview: run it last, a build empties dist
+node --experimental-strip-types --no-warnings tools/preview/make.ts
 ```
 
 In a Claude Code cloud session Chrome is already installed where Playwright does not look. Run
@@ -156,7 +158,8 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
   settles it, and `words.ts` what is said of them; neither knows about the page. `memory.ts` is what
   this browser keeps between visits. `Settle.tsx` is the screen; `Layer.tsx` one pair of wheels on
   the photo, drawn before it is asked for so that a flip is instant; `SideRow.tsx` a wheel's row;
-  `WheelPicker.tsx`, `BikeSheet.tsx` and `TakeAway.tsx` its sheets; `picture.ts` the picture to keep.
+  `WheelPicker.tsx`, `BikeSheet.tsx` and `TakeAway.tsx` its sheets; `picture.ts` the picture to keep,
+  and `hand.ts` the way it is handed to the phone.
 - `apps/web/src/tryon/useBike.ts`: the bike in the photo, shared by the question screen and the
   bench: opened, read, traced and named.
 - `apps/web/src/TryOn.tsx`, `apps/web/src/tryon/`: the bench, with every wheel, tyre and depth to
@@ -202,6 +205,8 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 - `tools/photos/`: fetches makers' photos (`build.py`, `sources.json`) and cuts them out
   (`layers.py`), in Python with OpenCV; `samples.ts` traces the sample photos beforehand, and has
   to be run again after a change to the tracing.
+- `tools/preview/`: `make.ts` packs the app for the founder's private preview. `host.js` runs before
+  the app there, and lends it the site's own ways of keeping the answers and saving a picture.
 - `apps/web/e2e/`: `settle.spec.ts` drives the question screen on drawings, `tryon.spec.ts` the
   bench, `showroom.spec.ts` the showroom. `drawings.ts` draws the photos and `photos.ts` the
   stand-in wheels, told apart by colour. None uses a rider's or a maker's photo. `?photos` in the

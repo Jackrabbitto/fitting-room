@@ -9,6 +9,10 @@ import type { Round, Settled } from './questions.ts';
  *
  * All of it stays in the browser's own storage. Nothing here can send anything, and one button forgets
  * it. A browser that keeps nothing (a private window, say) still works: it remembers until it is closed.
+ *
+ * An iPhone drops what a page in another site's frame has kept as soon as the browser is closed. A site
+ * that shows this page in a frame of its own can offer a place to keep the notes instead. The photos
+ * and their tracing never go there.
  */
 
 export interface BikeNotes {
@@ -25,6 +29,18 @@ export interface Notes {
   /** The bike that was open last. */
   last?: string;
   bikes: Record<string, BikeNotes>;
+}
+
+/** A place to keep the notes outside the browser, offered by whatever shows this page. */
+export interface Keeper {
+  read: () => Promise<string | null>;
+  write: (text: string) => void;
+}
+
+declare global {
+  interface Window {
+    keeper?: Keeper;
+  }
 }
 
 const PLACE = 'fitting-room';
@@ -96,15 +112,70 @@ export function follow(tell: () => void): () => void {
   return () => void listening.delete(tell);
 }
 
+const any = ({ bikes }: Notes): boolean => Object.keys(bikes).length > 0;
+/** Whether what is kept elsewhere has been read. Until it has, nothing goes there, so that nothing there is lost. */
+let heard = false;
+
 function change(next: Notes) {
+  const worth = any(next) || any(notes());
   now = next;
+  const text = JSON.stringify(next);
   try {
-    window.localStorage.setItem(PLACE, JSON.stringify(next));
+    window.localStorage.setItem(PLACE, text);
   } catch {
     // nothing is kept here: it is remembered until the page is closed
   }
+  if (heard && worth) window.keeper?.write(text);
   for (const tell of listening) tell();
 }
+
+/**
+ * Two sets of notes on a bike as one: what either has settled, and the question on the go here, which
+ * a rider may be in the middle of.
+ */
+function both(here: BikeNotes, there: BikeNotes): BikeNotes {
+  const had = there.settled.map((one) => JSON.stringify(one));
+  const settled = [...there.settled, ...here.settled.filter((one) => !had.includes(JSON.stringify(one)))];
+  const since = here.settled.length - (here.open?.before ?? 0);
+  return {
+    known: here.known ? { ...there.known, ...here.known } : there.known,
+    settled,
+    open: here.open
+      ? { ...here.open, before: settled.length - since }
+      : settled.length === there.settled.length
+        ? there.open
+        : undefined,
+  };
+}
+
+function together(here: Notes, there: Notes): Notes {
+  const bikes = { ...there.bikes, ...here.bikes };
+  for (const key of Object.keys(there.bikes))
+    if (here.bikes[key]) bikes[key] = both(here.bikes[key], there.bikes[key]);
+  return { v: 1, last: here.last ?? there.last, bikes };
+}
+
+/**
+ * Takes up what was kept elsewhere, where there is such a place. A browser with nothing of its own waits
+ * for it, but only so long: what comes later is put together with what has been settled by then.
+ */
+export async function remembered(limitMs: number): Promise<void> {
+  const { keeper } = window;
+  if (!keeper) return;
+  const came = keeper.read().then(
+    (text) => {
+      heard = true;
+      const all = together(notes(), notesFrom(text));
+      if (any(all)) change(all);
+    },
+    () => undefined,
+  );
+  if (any(notes())) return;
+  await Promise.race([came, new Promise((late) => window.setTimeout(late, limitMs))]);
+}
+
+/** Whether the answers are kept anywhere but in this browser. */
+export const keptElsewhere = (): boolean => heard;
 
 /** Writes something down about a bike. */
 export const note = (key: string, more: Partial<BikeNotes>) =>
@@ -182,6 +253,10 @@ export async function keptPhoto(key: string): Promise<{ photo: WorkingPhoto; stu
     return null;
   }
 }
+
+/** Which of the rider's own photos are still here. A browser may drop them, or never have kept them. */
+export const photosHere = async (): Promise<readonly string[]> =>
+  ((await ask('readonly', (photos) => photos.getAllKeys())) ?? []).map(String);
 
 /** Forgets some bikes, photos and all, or everything. */
 export async function forget(keys?: readonly string[]): Promise<void> {

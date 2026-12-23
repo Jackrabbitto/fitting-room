@@ -7,7 +7,7 @@ import {
   type BikeReading,
   type BikeStudy,
 } from '@fitting-room/core';
-import { isOwn, keepPhoto, keptPhoto, note, notes, notesOn, opening } from '../settle/memory.ts';
+import { isOwn, keepPhoto, keptPhoto, note, notes, notesOn, opening, remembered } from '../settle/memory.ts';
 import { sideOf, type Bare } from './fit.ts';
 import {
   drawnSample,
@@ -30,6 +30,9 @@ import { BikeWork, Overtaken, type ReadyWheels } from './work.ts';
  * to another does not start any of that again.
  */
 
+/** How long the first bike waits for what an earlier visit left, where that is not kept in the browser. */
+const MEMORY_MS = 2500;
+
 /** How far the reading of a photo has got. */
 export type Status = 'opening' | 'reading' | 'closer' | 'ready' | 'lost' | 'failed';
 
@@ -43,6 +46,8 @@ export interface Opening {
   photo: WorkingPhoto;
   study?: BikeStudy;
   known?: Known;
+  /** The rider's own photo this one is opened in place of, because it is no longer here. */
+  insteadOf?: string;
 }
 
 /** A sample photo, with what is known about the bike in it. */
@@ -73,10 +78,12 @@ export async function ownOf(key: string): Promise<Opening | null> {
 /** The bike to open on: the one that was open last, or else a sample, or the drawn bike where there is none. */
 async function firstOf(samples: readonly Sample[]): Promise<Opening> {
   const { last } = notes();
-  const own = last && isOwn(last) ? await ownOf(last) : null;
+  const theirs = last && isOwn(last) ? last : undefined;
+  const own = theirs && (await ownOf(theirs));
   if (own) return own;
   const sample = samples.find((s) => s.image === last) ?? samples[0];
-  return sample ? sampleOf(sample) : { key: 'drawn', photo: drawnSample() };
+  const first = sample ? await sampleOf(sample) : { key: 'drawn', photo: drawnSample() };
+  return { ...first, insteadOf: theirs };
 }
 
 export type TheBike = ReturnType<typeof useBike>;
@@ -89,6 +96,8 @@ export function useBike() {
 
   const [key, setKey] = useState<string | null>(null);
   const [photo, setPhoto] = useState<WorkingPhoto | null>(null);
+  /** The rider's own photo that should have been open, where it is no longer here. */
+  const [gone, setGone] = useState<string | null>(null);
   /** Whether a picked file is being decoded, which takes a phone a moment. */
   const [decoding, setDecoding] = useState(false);
   const [status, setStatus] = useState<Status>('opening');
@@ -158,7 +167,9 @@ export function useBike() {
     // what the rider has said of it before goes over what a sample came with
     const about = { ...next.known, ...notesOn(next.key).known };
     if (isOwn(next.key)) note(next.key, {});
-    opening(next.key);
+    // a stand-in for the rider's own photo is not the bike they had open: that stays the one to come back to
+    if (!next.insteadOf) opening(next.key);
+    setGone(next.insteadOf ?? null);
     setDecoding(false);
     setKey(next.key);
     setPhoto(next.photo);
@@ -254,7 +265,7 @@ export function useBike() {
   useEffect(() => {
     if (begun.current) return;
     begun.current = true;
-    void Promise.all([loadSamples(), loadWheels()]).then(([list, wheels]) => {
+    void Promise.all([loadSamples(), loadWheels(), remembered(MEMORY_MS)]).then(([list, wheels]) => {
       setSamples(list);
       setChoices(wheels);
       setLoaded(true);
@@ -359,6 +370,7 @@ export function useBike() {
     taps,
     opened,
     found,
+    gone,
     known,
     bike,
     size,
