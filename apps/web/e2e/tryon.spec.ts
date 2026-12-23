@@ -1,15 +1,15 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { expect, test, type Page } from '@playwright/test';
 import { drawSampleBike, type SampleContext } from '@fitting-room/sample-bike';
+import { photos } from './photos.ts';
 
 /*
- * The first screen, driven in Chrome: a photo of a bike, measured by its wheels, with its rims
- * made deeper or shallower as a ruler is dragged.
+ * The first screen, driven in Chrome: a photo of a bike, with other wheels put on it.
  *
- * Riders' photos are not in the repository, so these run on the drawn sample bike (`?drawn`
- * asks for it even on a machine that holds real samples) and on drawings made here and handed
- * to the page the way a rider hands over a photo. Real photos are held to the ruler separately,
- * with `npm run ruler`.
+ * Neither riders' photos nor makers' are in the repository, so these run on the drawn sample bike
+ * (`?drawn` asks for it even on a machine that holds real samples), on drawings made here and
+ * handed to the page the way a rider hands over a photo, and with a drawn wheel standing in for a
+ * maker's (`?photos`). The segmentation model is the real one, running in the page.
  */
 
 const PHONE = { width: 390, height: 760 };
@@ -21,12 +21,36 @@ const tab = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Part families' }).getByRole('button', { name, exact: true });
 const photo = (page: Page) => page.getByTestId('photo');
 
-async function open(page: Page, size = PHONE) {
+/** Opens on the drawn bike: with a maker's wheel to put on it, or in a build that carries none. */
+async function open(page: Page, size = PHONE, wheels = false) {
+  await photos(page, wheels);
   await page.setViewportSize(size);
-  await page.goto('/?drawn');
+  await page.goto(wheels ? '/?drawn&photos' : '/?drawn');
   // the photo is shown at once and measured a moment later
-  await expect(page.getByTestId('wheelbase')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('depths')).toBeVisible({ timeout: 30_000 });
 }
+
+const wheelCard = (page: Page, name: string) =>
+  page.getByRole('group', { name: 'Wheels' }).getByRole('button', { name, exact: true });
+
+/** Waits for the frame to be traced and the wheel picked to be on. */
+const wheelOn = (page: Page) => expect(page.getByTestId('waiting')).toHaveCount(0, { timeout: 120_000 });
+
+/** How many pixels of the photo on screen are the stand-in wheel's red, in each half of it. */
+const red = (page: Page) =>
+  photo(page).evaluate((el) => {
+    const canvas = el as HTMLCanvasElement;
+    const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    const half = [0, 0];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const o = (y * width + x) * 4;
+        if (data[o] > 70 && data[o] > 2.2 * data[o + 1] && data[o] > 2.2 * data[o + 2])
+          half[x < width / 2 ? 0 : 1]++;
+      }
+    }
+    return half;
+  });
 
 /** Drags the rim ruler to a depth. */
 async function dragTo(page: Page, to: number) {
@@ -84,49 +108,127 @@ function drawing(kind: 'slanted' | 'empty'): Buffer {
   return canvas.toBuffer('image/png');
 }
 
+/** Everything in the tray that sticks out of it, where only rows that scroll sideways may. */
+const spilled = (page: Page) =>
+  page.locator('.panel').evaluate((el) => {
+    const edge = el.getBoundingClientRect();
+    return [...el.querySelectorAll('button, a, input, .ruler, p, .readout, .strip, .segmented, .wheel-strip')]
+      .filter((child) => {
+        const r = child.getBoundingClientRect();
+        if (r.width === 0) return false;
+        const scrolls = child.parentElement?.closest('.strip, .segmented, .wheel-strip, .near') != null;
+        return (
+          r.top < edge.top - 1 ||
+          r.bottom > edge.bottom + 1 ||
+          (!scrolls && (r.left < -0.5 || r.right > innerWidth + 0.5))
+        );
+      })
+      .map(
+        (child) =>
+          `${child.tagName.toLowerCase()}.${child.className}: ${(child.textContent ?? '').slice(0, 40)}`,
+      );
+  });
+
 test.describe('the photo screen', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('opens on a bike already measured, with the rim ruler ready', async ({ page }) => {
+  test('opens on a bike already measured', async ({ page }) => {
     await open(page);
     await expect(page).toHaveTitle('Fitting Room');
     await expect(page.getByRole('button', { name: 'Use my photo' })).toBeVisible();
-    await expect(tab(page, 'Wheels')).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByTestId('on-now')).toHaveText('Your own wheels');
     // the sample bike is drawn with a 990 mm wheelbase and rims 45 mm deep, less its drawn lines
-    const wheelbase = Number(await page.getByTestId('wheelbase').textContent());
-    expect(Math.abs(wheelbase / 990 - 1)).toBeLessThan(0.01);
     for (const wheel of ['rear', 'front'] as const) {
       const mm = Number(await depth(page, wheel).textContent());
       expect(Math.abs(mm - 45)).toBeLessThanOrEqual(4);
     }
+    await tab(page, 'Measure').click();
+    const wheelbase = Number(await page.getByTestId('wheelbase').textContent());
+    expect(Math.abs(wheelbase / 990 - 1)).toBeLessThan(0.01);
     await expect(page.getByTestId('tilt')).toHaveText(/^[0-3]°$/);
-    await expect(page.getByTestId('wheels-note')).toContainText('Nothing outside the wheels changes');
+  });
+
+  test('offers no wheel it has no picture of: without pictures there is only depth', async ({ page }) => {
+    await open(page);
+    await expect(tab(page, 'Wheels')).toHaveCount(0);
+    await expect(tab(page, 'Depth')).toHaveAttribute('aria-current', 'true');
+    await open(page, PHONE, true);
+    await expect(tab(page, 'Wheels')).toHaveAttribute('aria-current', 'true');
+    // the rider's own, and the one wheel there is a picture of
+    await expect(page.getByRole('group', { name: 'Wheels' }).getByRole('button')).toHaveCount(2);
+  });
+
+  test('puts the maker’s own wheel on the bike when it is picked', async ({ page }) => {
+    await open(page, DESKTOP, true);
+    const before = await bands(page);
+    expect(await red(page)).toEqual([0, 0]);
+    await wheelCard(page, 'ENVE SES 4.5 Pro').click();
+    await expect(page.getByTestId('waiting')).toContainText('Tracing your frame');
+    await wheelOn(page);
+
+    // its picture is on both wheels, not just its depth
+    await expect(page.getByTestId('summary')).toContainText('ENVE SES 4.5 Pro · 55/49 mm deep');
+    const [rear, front] = await red(page);
+    expect(rear).toBeGreaterThan(4000);
+    expect(front).toBeGreaterThan(4000);
+    await expect(page.getByTestId('wheel-facts')).toContainText('55/49 mm deep, yours about');
+    // and nothing above the wheels has changed by a pixel
+    const after = await bands(page);
+    expect(after.slice(0, 3)).toEqual(before.slice(0, 3));
+
+    // pressing shows the bike as photographed, and the rider's own wheels come back when picked
+    const compare = page.getByRole('button', { name: 'Hold to compare' });
+    const box = (await compare.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(page.getByText('As photographed')).toBeVisible();
+    expect(await bands(page)).toEqual(before);
+    await page.mouse.up();
+    expect(await bands(page)).toEqual(after);
+    await wheelCard(page, 'Your own wheels').click();
+    await expect(page.getByTestId('on-now')).toHaveText('Your own wheels');
+    expect(await red(page)).toEqual([0, 0]);
+  });
+
+  test('keeps the fork in front of a new wheel', async ({ page }) => {
+    await open(page, DESKTOP, true);
+    await wheelCard(page, 'ENVE SES 4.5 Pro').click();
+    await wheelOn(page);
+    // Along the front rim, the sample's pale fork crosses the red: there are places on the rim,
+    // up and back from the hub, that stay the fork's own colour.
+    const crossing = await photo(page).evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      const { data, width, height } = canvas
+        .getContext('2d')!
+        .getImageData(0, 0, canvas.width, canvas.height);
+      const isRed = (o: number) => data[o] > 70 && data[o] > 2.2 * data[o + 1] && data[o] > 2.2 * data[o + 2];
+      const isPale = (o: number) => data[o] > 170 && data[o + 1] > 160 && data[o + 2] > 140;
+      // rows where the front wheel shows red, then something pale, then red again
+      let rows = 0;
+      for (let y = 0; y < height; y++) {
+        let state = 0;
+        let run = 0;
+        for (let x = Math.floor(width * 0.5); x < width && state < 3; x++) {
+          const o = (y * width + x) * 4;
+          if (state === 0 && isRed(o)) state = 1;
+          else if (state === 1 && isPale(o)) {
+            if (++run > 6) state = 2;
+          } else if (state === 2 && isRed(o)) state = 3;
+        }
+        if (state === 3) rows++;
+      }
+      return rows;
+    });
+    expect(crossing).toBeGreaterThan(8);
   });
 
   for (const size of PHONES) {
     test(`keeps every control on a ${size.width} by ${size.height} screen`, async ({ page }) => {
-      await open(page, size);
-      for (const name of ['Photo', 'Wheels', 'Bike', 'Ruler']) {
+      await open(page, size, true);
+      await wheelCard(page, 'ENVE SES 4.5 Pro').click();
+      for (const name of ['Photo', 'Wheels', 'Depth', 'Measure']) {
         await tab(page, name).click();
-        const spilled = await page.locator('.panel').evaluate((el) => {
-          const edge = el.getBoundingClientRect();
-          return [...el.querySelectorAll('button, a, input, .ruler, p, .readout, .strip, .segmented, .rules')]
-            .filter((child) => {
-              const r = child.getBoundingClientRect();
-              if (r.width === 0) return false;
-              const scrolls = child.parentElement?.closest('.strip, .segmented') != null;
-              return (
-                r.top < edge.top - 1 ||
-                r.bottom > edge.bottom + 1 ||
-                (!scrolls && (r.left < -0.5 || r.right > innerWidth + 0.5))
-              );
-            })
-            .map(
-              (child) =>
-                `${child.tagName.toLowerCase()}.${child.className}: ${(child.textContent ?? '').slice(0, 40)}`,
-            );
-        });
-        expect(spilled, `${name} tab`).toEqual([]);
+        expect(await spilled(page), `${name} tab`).toEqual([]);
       }
       // the photo keeps most of the screen above the tray
       const box = (await photo(page).boundingBox())!;
@@ -146,11 +248,24 @@ test.describe('the photo screen', () => {
     const front = Number(await depth(page, 'front').textContent());
     expect(Math.abs(front - 75)).toBeLessThanOrEqual(Math.abs(rear - 45) + 4);
     await expect(page.getByText('Over UCI road limit').first()).toBeVisible();
+    await expect(page.getByTestId('on-now')).toHaveText('Your rims, redrawn');
     const after = await bands(page);
     // the top of the picture holds the saddle and bars, not the wheels: it is the same to the pixel
     expect(after.slice(0, 3)).toEqual(before.slice(0, 3));
     // the wheels are darker for having more rim
     expect(after[7]).toBeLessThan(before[7]);
+  });
+
+  test('leads from a depth to the real wheels near it', async ({ page }) => {
+    await open(page, PHONE, true);
+    await tab(page, 'Depth').click();
+    await dragTo(page, 60);
+    await page
+      .getByRole('group', { name: 'Real wheels near this depth' })
+      .getByRole('button', { name: 'ENVE SES 4.5 Pro' })
+      .click();
+    await expect(tab(page, 'Wheels')).toHaveAttribute('aria-current', 'true');
+    await expect(wheelCard(page, 'ENVE SES 4.5 Pro')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('shows the photo as taken while it is pressed', async ({ page }) => {
@@ -169,58 +284,43 @@ test.describe('the photo screen', () => {
     expect(await bands(page)).toEqual(changed);
   });
 
-  test('draws a named wheelset as deep as its maker publishes', async ({ page }) => {
-    await open(page);
-    await page
-      .getByRole('group', { name: 'Wheelset' })
-      .getByRole('button', { name: 'ENVE SES 4.5 Pro' })
-      .click();
-    await expect(depth(page, 'rear')).toHaveText('55');
-    await expect(depth(page, 'front')).toHaveText('49');
-    await expect(page.getByTestId('rim-facts')).toContainText('pair');
-    await expect(page.getByTestId('wheels-note')).toContainText('The lettering is still your wheels’');
-    // back to the ruler
-    await page
-      .getByRole('group', { name: 'Wheelset' })
-      .getByRole('button', { name: 'Your rims By the ruler' })
-      .click();
-    await expect(page.getByTestId('ruler-rear-rim-depth')).toBeVisible();
-  });
-
-  test('says what published tyre sizes show, and never that a tyre fits', async ({ page }) => {
-    await open(page);
-    await tab(page, 'Bike').click();
-    await page
-      .getByRole('group', { name: 'Tyre width' })
-      .getByRole('button', { name: '28', exact: true })
-      .click();
-    await tab(page, 'Wheels').click();
-    await page
-      .getByRole('group', { name: 'Wheelset' })
-      .getByRole('button', { name: 'ENVE SES 4.5 Pro' })
-      .click();
-    await expect(page.getByTestId('tyres')).toContainText(/Published tyre sizes show no conflict|lists/);
-    await expect(page.locator('.panel')).not.toContainText(/\bfits\b/i);
-  });
-
-  test('lets the bike be named, and holds the photo to its chart', async ({ page }) => {
-    await open(page);
-    await tab(page, 'Bike').click();
-    await expect(page.getByTestId('bike-note')).toContainText('optional');
-    await page.getByRole('group', { name: 'Bike' }).getByRole('button', { name: 'Cervélo S5' }).click();
-    await expect(page.getByRole('group', { name: 'Frame size' })).toBeVisible();
-    await expect(page.locator('.readout', { hasText: 'Wheelbase' })).toContainText('chart');
-    await expect(page.getByTestId('bike-note')).toContainText('Cervélo’s wheelbase');
-  });
-
-  test('says how it measured, and shows the rings it found', async ({ page }) => {
+  test('says how it measured, and shows the rings it found on the photo as taken', async ({ page }) => {
     await open(page);
     const plain = await bands(page);
-    await tab(page, 'Ruler').click();
+    await tab(page, 'Measure').click();
     await expect(page.getByTestId('ruler-note')).toContainText('where tyre meets rim');
-    await expect(page.getByTestId('read-rear')).toHaveText(/^\d\d\.\d$/);
+    await expect(page.getByTestId('read-rear')).toHaveText(/^\d\d$/);
     // the rings are drawn over the wheels
     expect(await bands(page)).not.toEqual(plain);
+  });
+
+  test('lets the bike be named, and says plainly what that is for', async ({ page }) => {
+    await open(page);
+    await tab(page, 'Measure').click();
+    await page.getByRole('button', { name: 'Name my bike' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Name your bike' });
+    await expect(sheet).toContainText('it changes nothing in the picture');
+    await sheet.getByRole('group', { name: 'Bike' }).getByRole('button', { name: 'Cervélo S5' }).click();
+    await expect(sheet.getByRole('group', { name: 'Frame size' })).toBeVisible();
+    await expect(page.getByTestId('bike-note')).toContainText(
+      /Cervélo publishes \d+ mm between the hubs of a size \d+\. Your photo reads \d+ mm\./,
+    );
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('.readout', { hasText: 'Wheelbase' })).toContainText('chart');
+  });
+
+  test('says when published tyre sizes show a conflict, and never that a tyre fits', async ({ page }) => {
+    await open(page, PHONE, true);
+    await tab(page, 'Measure').click();
+    await page.getByRole('button', { name: 'Name my bike' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Name your bike' });
+    await sheet.getByRole('group', { name: 'Tyre width' }).getByRole('button', { name: '25 mm' }).click();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await tab(page, 'Wheels').click();
+    await wheelCard(page, 'ENVE SES 4.5 Pro').click();
+    await expect(page.getByTestId('tyres')).toContainText('lists 28 mm as the narrowest tyre');
+    await expect(page.locator('.panel')).not.toContainText(/\bfits\b/i);
+    expect(await spilled(page)).toEqual([]);
   });
 
   test('reads a rider’s own photo on the device, slant and all', async ({ page }) => {
@@ -228,13 +328,16 @@ test.describe('the photo screen', () => {
     await page
       .getByTestId('picker')
       .setInputFiles({ name: 'bike.png', mimeType: 'image/png', buffer: drawing('slanted') });
-    await expect(page.getByTestId('summary')).toContainText('Your photo', { timeout: 30_000 });
-    await expect(page.getByTestId('tilt')).toHaveText(/^(19|20|21)°$/, { timeout: 30_000 });
-    const wheelbase = Number(await page.getByTestId('wheelbase').textContent());
-    expect(Math.abs(wheelbase / 990 - 1)).toBeLessThan(0.01);
+    await expect(photo(page)).toHaveAttribute('aria-label', /^Your photo\. Your own wheels/, {
+      timeout: 30_000,
+    });
     // drawn with a 60 mm rear rim and a 40 mm front one
     expect(Math.abs(Number(await depth(page, 'rear').textContent()) - 60)).toBeLessThanOrEqual(4);
     expect(Math.abs(Number(await depth(page, 'front').textContent()) - 40)).toBeLessThanOrEqual(4);
+    await tab(page, 'Measure').click();
+    await expect(page.getByTestId('tilt')).toHaveText(/^(19|20|21)°$/);
+    const wheelbase = Number(await page.getByTestId('wheelbase').textContent());
+    expect(Math.abs(wheelbase / 990 - 1)).toBeLessThan(0.01);
   });
 
   test('asks for a tap on each wheel when it cannot make out a bike', async ({ page }) => {
@@ -245,13 +348,15 @@ test.describe('the photo screen', () => {
     await expect(page.getByTestId('ask-taps')).toContainText('Two wheels could not be made out', {
       timeout: 30_000,
     });
-    await expect(page.getByTestId('wheelbase')).toHaveCount(0);
+    await expect(page.getByTestId('depths')).toHaveCount(0);
   });
 
-  test('leads to the 3D showroom', async ({ page }) => {
+  test('gives its advice on photos as advice, not as buttons that do nothing', async ({ page }) => {
     await open(page);
     await tab(page, 'Photo').click();
-    await expect(page.getByTestId('photo-note')).toContainText('not sent anywhere');
+    await expect(page.getByTestId('photo-tips')).toContainText('the drive side, seen square-on');
+    await expect(page.locator('.panel').getByRole('button')).toHaveText(['Take or choose a photo']);
+    await expect(page.getByTestId('photo-note')).toContainText('Nothing is sent anywhere');
     await page.getByRole('link', { name: '3D showroom' }).click();
     await expect(page).toHaveURL(/#showroom$/);
     await expect(page.getByTestId('showroom')).toBeVisible({ timeout: 30_000 });
@@ -261,35 +366,41 @@ test.describe('the photo screen', () => {
 test.describe('the photo screen’s privacy', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('sends a rider’s photo nowhere, and raises no errors', async ({ page, baseURL }) => {
-    const requests: string[] = [];
+  test('sends a rider’s photo nowhere while it is measured, traced and given a wheel', async ({
+    page,
+    baseURL,
+  }) => {
+    const requests: { url: string; method: string; sent: boolean }[] = [];
     const problems: string[] = [];
-    page.on('request', (r) => requests.push(r.url()));
+    page.on('request', (r) =>
+      requests.push({ url: r.url(), method: r.method(), sent: !!r.postDataBuffer() }),
+    );
     page.on('console', (m) => {
       if (m.type() === 'error' || /Content Security Policy|Refused to/i.test(m.text()))
         problems.push(m.text());
     });
     page.on('pageerror', (e) => problems.push(String(e)));
 
-    await open(page);
-    const loaded = requests.length;
+    await open(page, PHONE, true);
     await page
       .getByTestId('picker')
       .setInputFiles({ name: 'bike.png', mimeType: 'image/png', buffer: drawing('slanted') });
-    await expect(page.getByTestId('tilt')).toHaveText(/^(19|20|21)°$/, { timeout: 30_000 });
-    await dragTo(page, 70);
-    for (const name of ['Bike', 'Ruler', 'Photo', 'Wheels']) await tab(page, name).click();
+    await expect(photo(page)).toHaveAttribute('aria-label', /^Your photo\. Your own wheels/, {
+      timeout: 30_000,
+    });
+    await wheelCard(page, 'ENVE SES 4.5 Pro').click();
+    await wheelOn(page);
+    await expect(page.getByTestId('no-trace')).toHaveCount(0);
+    expect((await red(page))[1]).toBeGreaterThan(1000);
+    for (const name of ['Depth', 'Measure', 'Photo', 'Wheels']) await tab(page, name).click();
     await page.waitForTimeout(300);
 
-    // after the page itself has loaded, the only thing fetched is the photo's own in-page address
-    const since = requests
-      .slice(loaded)
-      .filter((url) => !url.startsWith('blob:') && !url.startsWith('data:'));
-    expect(since).toEqual([]);
-    const elsewhere = requests.filter(
-      (url) => !url.startsWith(baseURL!) && !url.startsWith('data:') && !url.startsWith('blob:'),
+    // everything asked for is a file of this site's own, and nothing is ever handed over with it
+    const away = requests.filter(
+      ({ url }) => !url.startsWith(baseURL!) && !url.startsWith('data:') && !url.startsWith('blob:'),
     );
-    expect(elsewhere).toEqual([]);
+    expect(away).toEqual([]);
+    expect(requests.filter((r) => r.method !== 'GET' || r.sent)).toEqual([]);
     expect(problems).toEqual([]);
   });
 });

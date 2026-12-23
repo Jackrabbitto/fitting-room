@@ -10,17 +10,23 @@ for it before planning work beyond what `docs/STATUS.md` lists.
 ## What this is
 
 A mobile web app that shows a rider new parts on a photo of their own bike, at true scale, before
-they buy. The first screen is the photo: it is measured by its own wheels, on the device, and its
-rims are redrawn deeper or shallower as a ruler is dragged. This is the brief's plan, confirmed by
-the founder on 22 December 2026 after a 3D showroom and makers' studio photos were both tried and
-set aside. Both are still in the code, behind the Photo tab's "3D showroom", and get no more work
-unless the founder asks. Real bikes and parts bring their makers' published numbers, from
-`packages/catalogue`.
+they buy. The first screen is the photo. It is measured by its own wheels, on the device; what
+stands in front of the wheels is traced; and picking a wheel puts the maker's own picture of that
+wheel on the bike, behind the frame, at its published depth. The founder's test, 23 December 2026:
+the point is "understanding what different wheel brands and models will look like on the user's
+bike". So offer a part only if picking it changes the picture into that part, and keep any control
+that only feeds the measuring off the main tabs.
+
+A 3D showroom and makers' studio photos were both tried first and set aside. Both are still in the
+code, behind the Photo tab's "3D showroom", and get no more work unless the founder asks. Real
+bikes and parts bring their makers' published numbers, from `packages/catalogue`.
 
 ## Hard rules
 
-1. **Geometry never comes from a generative model.** Parts are placed by `packages/core`'s
-   skeleton from numbers in millimetres, and built in millimetres. Do not eyeball a position.
+1. **Geometry never comes from a generative model.** Parts are placed by `packages/core` from
+   numbers in millimetres. Do not eyeball a position. The segmentation model the app runs is not
+   an exception: it only says which pixels are fork or tyre, and what it says is held against what
+   the part must look like before it is used.
 2. **Brands and makers' photos.** The founder's direction, 22 December 2026: the product is
    about how real products look on a rider's bike, so real looks are the aim. The founder has
    approved fetching makers' own product photos for the private preview, and riders bringing
@@ -80,6 +86,8 @@ design language, nothing cartoonish.
   `.cache/real-photos` (see the top of `packages/core/scripts/real-photos.ts`). Run it after any
   change to how a photo is read, and look at the rings it draws in `.cache/real-photos/read`
   before trusting its numbers. A change that helps one photo often hurts another.
+- Checks use drawings, and real photos have caught what drawings did not every time. Look at each
+  change to the tracing or the swap on every photo in `.cache/real-photos`, enlarged.
 - Look at a real screenshot at phone size before calling any screen done: `npm run shots` writes
   them to `shots/`. Sizes that matter: 390 by 760, 390 by 664 (an iPhone with Safari's bars
   showing), 360 by 640.
@@ -94,12 +102,16 @@ design language, nothing cartoonish.
 npm run dev        # the app on a local server
 npm run check      # format, lint, types, unit checks
 npm run e2e        # build, then drive the app in Chrome (Playwright)
-npm run ruler      # read the real photos in .cache/real-photos, if any are there
+npm run ruler      # read and trace the real photos in .cache/real-photos, if any are there
 npm run shots      # screenshots to shots/
 npm test           # unit checks only
 npm run test:watch
 npm run prototype  # the original prototype page
 node scripts/make-icons.mjs   # redraw the app icons
+
+# the private preview's pictures: makers' wheels, then the sample photos traced beforehand
+.venv/bin/python tools/photos/build.py [ids]
+node --experimental-strip-types --no-warnings tools/photos/samples.ts
 ```
 
 In a Claude Code cloud session Chrome is already installed where Playwright does not look. Run
@@ -109,15 +121,24 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 
 - `apps/web/src/App.tsx`: opens the photo screen, or the 3D showroom when the address asks.
 - `apps/web/src/TryOn.tsx`, `apps/web/src/tryon/`: the photo screen. `photo.ts` takes a photo
-  in, `reading.ts` reads it, `PhotoView.tsx` draws it with its rims redrawn.
+  in; `bike.worker.ts` does the slow work off the page's thread (reading, tracing, taking the old
+  wheels out) and `work.ts` talks to it; `segmenter.ts` runs the model; `pictures.ts` lists the
+  wheels there are pictures of; `PhotoView.tsx` draws the result; `study.ts` is the form a
+  sample's tracing is kept in.
+- `apps/web/public/models/`: the segmentation model, with its licence and what was changed.
 - `packages/core/src/{locate,field,trace,read,measure,shape}.ts`: the ruler for real photos.
   `read.ts` says how the steps fit together; `measure.ts` says which ruler gives millimetres.
-- `packages/core/src/rim.ts`: a rim made deeper or shallower on a real photo.
+- `packages/core/src/{plane,segment,front,outline,study}.ts`: what stands in front of the wheels.
+  `plane.ts` carries millimetres to the photo; `segment.ts` asks the model; `front.ts` finds each
+  part; `outline.ts` sharpens the wheels; `study.ts` is the order they run in.
+- `packages/core/src/swap.ts`: the old wheel out, the maker's in, in the photo's light.
+- `packages/core/src/rim.ts`: the rider's own rim made deeper or shallower.
 - `packages/core/scripts/real-photos.ts`: holds the ruler to real photos kept outside git.
 - `packages/core/src/{ruler,morph,find,rings,image}.ts`: the first ruler and morph, ported from
   the prototype and checked against it bit for bit. Generated photos only.
 - `packages/core/src/skeleton.ts`: geometry chart in, points out.
-- `packages/core/test/`: unit checks; `reader/` holds the new ruler to generated photos with no
+- `tools/photos/as-app.ts`: a photo read from a script exactly as the app reads it.
+- `packages/core/test/`: unit checks; `support/scene.ts` is a drawn bike with every part known; `reader/` holds the new ruler to generated photos with no
   taps, `finder/` the first one.
 - `packages/catalogue/src/{bikes,wheelsets,groupsets}.ts`: real bikes and parts, as sourced
   numbers. `sourced.ts` is the rule every number follows. To add a bike, add its chart's rows and

@@ -12,14 +12,17 @@
  *       { "file": "too-oblique.jpg", "expect": "no reading" } ] }
  *
  * `faces` is which way the bike points in the photo: "right" for the usual drive-side shot.
- * Each photo is read twice: knowing nothing, and knowing the tyre's size. The rings found are
- * drawn onto a copy in `.cache/real-photos/read/`: look at them before trusting the numbers.
+ * Each photo is read as the app reads a rider's own: a first reading of its edges, then a closer
+ * look with the segmentation model, which also works out what stands in front of the wheels. What
+ * was found is drawn onto a copy in `.cache/real-photos/read/`: the rings, and in pink whatever a
+ * new wheel would go in behind. Look at them before trusting the numbers.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { measureBike, quarter, readBike, toGray, type BikeMeasure } from '../src/index.ts';
+import { createCanvas } from '@napi-rs/canvas';
+import { openTracer, readAsApp } from '../../../tools/photos/as-app.ts';
+import { measureBike, type BikeMeasure } from '../src/index.ts';
 
 interface Expected {
   file: string;
@@ -48,30 +51,21 @@ const signed = (v: number, digits = 1) => `${v >= 0 ? '+' : ''}${v.toFixed(digit
 let held = 0;
 let asked = 0;
 
+const tracer = await openTracer();
 for (const photo of set.photos) {
-  const img = await loadImage(join(folder, photo.file));
-  const W = img.width;
-  const H = img.height;
-  const canvas = createCanvas(W, H);
+  const seen = await readAsApp(join(folder, photo.file), tracer);
+  const { canvas, W, H, first } = seen;
   const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0);
-  const gray = toGray(ctx.getImageData(0, 0, W, H).data, W, H);
-  const small = quarter(gray, W, H);
-
-  const started = performance.now();
-  const blind = readBike(gray, W, H, small, 4);
-  const took = performance.now() - started;
-  console.log(`\n${photo.file}  ${W} by ${H}${photo.note ? `  (${photo.note})` : ''}`);
+  console.log(`\n${photo.file}  worked on at ${W} by ${H}${photo.note ? `  (${photo.note})` : ''}`);
+  asked++;
   if (photo.expect === 'no reading') {
-    asked++;
-    if (!blind) held++;
+    if (!first) held++;
     console.log(
-      `  ${blind ? 'MISSED: read two wheels where it should have refused' : 'ok: no reading, as it should be'}`,
+      `  ${first ? 'MISSED: read two wheels where it should have refused' : 'ok: no reading, as it should be'}`,
     );
     continue;
   }
-  if (!blind) {
-    asked++;
+  if (!first) {
     console.log('  MISSED: no two wheels found');
     continue;
   }
@@ -98,27 +92,36 @@ for (const photo of set.photos) {
     return ok;
   };
 
-  const m = measureBike(blind);
-  console.log(
-    `  two wheels in ${took.toFixed(0)} ms; camera ${m.tiltDeg.toFixed(0)}° off square; nearer wheel ${(m.nearer * 100).toFixed(1)}% bigger; rings followed ` +
-      [blind.left, blind.right]
-        .map(
-          (w) => `${(w.inner.support * 100).toFixed(0)}/${w.tyre ? (w.tyre.support * 100).toFixed(0) : '-'}%`,
-        )
-        .join(' and ') +
-      ' (rim inner edge / tyre)',
-  );
-  asked++;
-  if (report('knowing nothing  ', m)) held++;
-  if (photo.tyreMm) report(`knowing ${photo.tyreMm} mm tyres`, measureBike(blind, { tyreMm: photo.tyreMm }));
+  report('first reading    ', measureBike(first));
+  const started = performance.now();
+  const study = await seen.trace();
+  const { bike, front } = study;
+  const m = study.measure;
+  if (report('after a closer look', m)) held++;
   if (photo.wheelbaseMm)
-    report('knowing the bike ', measureBike(blind, { tyreMm: photo.tyreMm, wheelbaseMm: photo.wheelbaseMm }));
+    report('knowing the bike ', measureBike(bike, { tyreMm: photo.tyreMm, wheelbaseMm: photo.wheelbaseMm }));
+  const parts = [...front.rear.parts, ...front.front.parts].map((p) => `${p.name} ${p.score.toFixed(2)}`);
+  console.log(
+    `  camera ${m.tiltDeg.toFixed(0)}° off square; in front of the wheels: ${parts.join(', ')}; ` +
+      `${((performance.now() - started) / 1000).toFixed(1)} s`,
+  );
 
+  // what stands in front of the wheels, in pink
+  for (const f of [front.rear, front.front]) {
+    const box = ctx.getImageData(f.x0, f.y0, f.w, f.h);
+    f.a.forEach((v, i) => {
+      const a = (v / 255) * 0.5;
+      box.data[i * 4] = box.data[i * 4] * (1 - a) + 255 * a;
+      box.data[i * 4 + 1] *= 1 - a;
+      box.data[i * 4 + 2] = box.data[i * 4 + 2] * (1 - a) + 200 * a;
+    });
+    ctx.putImageData(box, f.x0, f.y0);
+  }
   // the rings, drawn on a copy: magenta the rim's inner edge, yellow where tyre meets rim, cyan the tyre
   ctx.lineWidth = Math.max(1.5, W / 1000);
   for (const [wheel, measure] of [
-    [blind.left, m.left],
-    [blind.right, m.right],
+    [bike.left, m.left],
+    [bike.right, m.right],
   ] as const) {
     for (const [ring, colour] of [
       [wheel.tyre, '#00e5ff'],
@@ -132,14 +135,11 @@ for (const photo of set.photos) {
       ctx.stroke();
     }
   }
-  const reach = Math.max(
-    blind.left.tyre?.r ?? blind.left.inner.r,
-    blind.right.tyre?.r ?? blind.right.inner.r,
-  );
-  const x0 = Math.max(0, blind.left.inner.cx - reach * 1.6);
-  const x1 = Math.min(W, blind.right.inner.cx + reach * 1.6);
-  const y0 = Math.max(0, Math.min(blind.left.inner.cy, blind.right.inner.cy) - reach * 3);
-  const y1 = Math.min(H, Math.max(blind.left.inner.cy, blind.right.inner.cy) + reach * 1.5);
+  const reach = Math.max(bike.left.tyre?.r ?? bike.left.inner.r, bike.right.tyre?.r ?? bike.right.inner.r);
+  const x0 = Math.max(0, bike.left.inner.cx - reach * 1.6);
+  const x1 = Math.min(W, bike.right.inner.cx + reach * 1.6);
+  const y0 = Math.max(0, Math.min(bike.left.inner.cy, bike.right.inner.cy) - reach * 3);
+  const y1 = Math.min(H, Math.max(bike.left.inner.cy, bike.right.inner.cy) + reach * 1.5);
   const k = 1600 / (x1 - x0);
   const out = createCanvas(1600, Math.round((y1 - y0) * k));
   out.getContext('2d').drawImage(canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, 1600, Math.round((y1 - y0) * k));
@@ -147,3 +147,4 @@ for (const photo of set.photos) {
 }
 
 console.log(`\n${held} of ${asked} photos held to the brief's targets, knowing nothing about the bike.`);
+process.exit(0); // the model's threads would keep the script waiting

@@ -1,0 +1,259 @@
+import { createCanvas } from '@napi-rs/canvas';
+import {
+  RIM_EDGE_RADIUS_MM,
+  SEGMENT_INPUT,
+  SEGMENT_MASK,
+  type BikeReading,
+  type Segmenter,
+  type Shape,
+  type WheelReading,
+} from '../../src/index.ts';
+
+/*
+ * A bike drawn in flat colours, with everything about it known: where its wheels are, and to the
+ * pixel what stands in front of them. And a stand-in for the segmentation model that answers by
+ * colour, so that what is checked is this repository's own work: where it asks, what it believes,
+ * and what it does with the answers.
+ */
+
+export const SCENE = { W: 1500, H: 980, pxPerMm: 0.92, wheelbase: 980 };
+export const RIM_DEPTH = 48;
+export const TYRE_MM = 345;
+
+/** The parts' colours. Each is far from the others, and from the wall and the wheels. */
+export const COLOUR = {
+  wall: [176, 182, 190],
+  tyre: [26, 26, 28],
+  rim: [50, 48, 46],
+  ink: [226, 226, 226],
+  spoke: [96, 98, 104],
+  fork: [205, 60, 60],
+  stay: [60, 66, 205],
+  chainstay: [60, 150, 66],
+  ring: [160, 118, 40],
+  cassette: [128, 60, 20],
+  mech: [175, 60, 175],
+} as const;
+
+type Name = keyof typeof COLOUR;
+const css = (n: Name) => `rgb(${COLOUR[n].join(',')})`;
+
+export interface Scene {
+  px: Uint8ClampedArray;
+  /** 1 wherever something stands in front of a wheel. */
+  front: Uint8Array;
+  bike: BikeReading;
+  shape: Shape;
+}
+
+/** @param facesLeft draw the bike pointing left, as seen from its other side */
+export function scene(facesLeft = false, slant: Shape = { q: 0.93, phi: 0.3 }): Scene {
+  const { W, H, pxPerMm: k, wheelbase } = SCENE;
+  const rear = [(W - wheelbase * k) / 2, 560] as const;
+  const layer = () => {
+    const c = createCanvas(W, H).getContext('2d');
+    if (facesLeft) {
+      c.translate(W, 0);
+      c.scale(-1, 1);
+    }
+    // squeezed about the picture's middle, as a wheel seen from one side is
+    const s = slant.q - 1;
+    const x = Math.cos(slant.phi) * (facesLeft ? -1 : 1);
+    const y = Math.sin(slant.phi);
+    c.translate(W / 2, H / 2);
+    c.transform(1 + s * x * x, s * x * y, s * x * y, 1 + s * y * y, 0, 0);
+    c.translate(-W / 2, -H / 2);
+    c.lineCap = 'round';
+    return c;
+  };
+  type Pen = ReturnType<typeof layer>;
+  const at = (hub: number, mx: number, my: number): [number, number] => [
+    rear[0] + (hub + mx) * k,
+    rear[1] - my * k,
+  ];
+  const bar = (
+    c: Pen,
+    name: Name,
+    hub: number,
+    from: [number, number],
+    to: [number, number],
+    w0: number,
+    w1: number,
+  ) => {
+    const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const nx = -(to[1] - from[1]) / len;
+    const ny = (to[0] - from[0]) / len;
+    c.fillStyle = css(name);
+    c.beginPath();
+    c.moveTo(...at(hub, from[0] + (nx * w0) / 2, from[1] + (ny * w0) / 2));
+    c.lineTo(...at(hub, to[0] + (nx * w1) / 2, to[1] + (ny * w1) / 2));
+    c.lineTo(...at(hub, to[0] - (nx * w1) / 2, to[1] - (ny * w1) / 2));
+    c.lineTo(...at(hub, from[0] - (nx * w0) / 2, from[1] - (ny * w0) / 2));
+    c.fill();
+    disc(c, name, hub, from[0], from[1], w0 / 2);
+  };
+  const disc = (c: Pen, name: Name, hub: number, x: number, y: number, r: number) => {
+    c.fillStyle = css(name);
+    c.beginPath();
+    c.arc(...at(hub, x, y), r * k, 0, Math.PI * 2);
+    c.fill();
+  };
+
+  const wheels = layer();
+  wheels.save();
+  wheels.setTransform(1, 0, 0, 1, 0, 0);
+  wheels.fillStyle = css('wall');
+  wheels.fillRect(0, 0, W, H);
+  wheels.restore();
+  for (const hub of [0, wheelbase]) {
+    const [cx, cy] = at(hub, 0, 0);
+    const ring = (name: Name, outer: number, innerR: number, a0 = 0, a1 = Math.PI * 2) => {
+      wheels.strokeStyle = css(name);
+      wheels.lineCap = 'butt';
+      wheels.lineWidth = (outer - innerR) * k;
+      wheels.beginPath();
+      wheels.arc(cx, cy, ((outer + innerR) / 2) * k, a0, a1);
+      wheels.stroke();
+    };
+    wheels.strokeStyle = css('spoke');
+    wheels.lineWidth = 2.2 * k;
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12 + 0.11;
+      const b = a + (i % 2 ? 0.5 : -0.5);
+      wheels.beginPath();
+      wheels.moveTo(cx + Math.cos(b) * 24 * k, cy + Math.sin(b) * 24 * k);
+      wheels.lineTo(cx + Math.cos(a) * 275 * k, cy + Math.sin(a) * 275 * k);
+      wheels.stroke();
+    }
+    ring('tyre', TYRE_MM, RIM_EDGE_RADIUS_MM - 1);
+    ring('rim', RIM_EDGE_RADIUS_MM, RIM_EDGE_RADIUS_MM - RIM_DEPTH);
+    // lettering, three blocks round the rim
+    for (const a of [0.9, 3.0, 5.1])
+      ring('ink', RIM_EDGE_RADIUS_MM - 12, RIM_EDGE_RADIUS_MM - 36, a, a + 0.42);
+    disc(wheels, 'spoke', hub, 0, 0, 24);
+  }
+
+  const parts = layer();
+  disc(parts, 'cassette', 0, 0, 0, 56);
+  bar(parts, 'mech', 0, [6, -52], [22, -190], 40, 34);
+  // the chain, link by link, on the bottom of the cassette's cogs and round the ring
+  for (const [from, to] of [
+    [
+      [14, 44],
+      [403, 24],
+    ],
+    [
+      [26, -196],
+      [403, -168],
+    ],
+  ]) {
+    const n = 34;
+    for (let i = 0; i <= n; i++) {
+      parts.fillStyle = i % 2 ? 'rgb(214,196,120)' : 'rgb(58,48,14)';
+      const [x, y] = at(0, from[0] + ((to[0] - from[0]) * i) / n, from[1] + ((to[1] - from[1]) * i) / n);
+      parts.beginPath();
+      parts.ellipse(x, y, 7 * k, 4.3 * k, 0, 0, Math.PI * 2);
+      parts.fill();
+    }
+  }
+  bar(parts, 'chainstay', 0, [0, 0], [403, -72], 24, 32);
+  bar(parts, 'stay', 0, [0, 0], [360 * Math.cos(0.9), 360 * Math.sin(0.9)], 22, 26);
+  disc(parts, 'ring', 0, 403, -72, 98);
+  bar(parts, 'fork', wheelbase, [0, 0], [-162, 350], 22, 50);
+
+  const over = parts.canvas.getContext('2d').getImageData(0, 0, W, H).data;
+  const under = wheels.canvas.getContext('2d').getImageData(0, 0, W, H).data;
+  const px = new Uint8ClampedArray(under);
+  const front = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    const a = over[i * 4 + 3] / 255;
+    for (let c = 0; c < 3; c++) px[i * 4 + c] = under[i * 4 + c] * (1 - a) + over[i * 4 + c] * a;
+    if (a > 0.5) front[i] = 1;
+  }
+
+  // where the drawing's own transform puts the hubs
+  const place = (hub: number): [number, number] => {
+    const s = slant.q - 1;
+    const x = Math.cos(slant.phi) * (facesLeft ? -1 : 1);
+    const y = Math.sin(slant.phi);
+    const [hx, hy] = at(hub, 0, 0);
+    const u = hx - W / 2;
+    const v = hy - H / 2;
+    const gx = (1 + s * x * x) * u + s * x * y * v + W / 2;
+    const gy = s * x * y * u + (1 + s * y * y) * v + H / 2;
+    return [facesLeft ? W - gx : gx, gy];
+  };
+  const reading = (hub: number): WheelReading => {
+    const [cx, cy] = place(hub);
+    const ring = (mm: number) => ({ cx, cy, r: mm * k, support: 0.9, strength: 20 });
+    return {
+      shape: slant,
+      inner: ring(RIM_EDGE_RADIUS_MM - RIM_DEPTH),
+      tyre: ring(TYRE_MM),
+      between: [ring(RIM_EDGE_RADIUS_MM)],
+    };
+  };
+  const [a, b] = [reading(0), reading(wheelbase)];
+  return { px, front, shape: slant, bike: facesLeft ? { left: b, right: a } : { left: a, right: b } };
+}
+
+/**
+ * Answers as the model does, but by colour: the thing at a point is everything of its colour that
+ * is joined to it. The other three answers are the kind of wrong the real one gives: the whole
+ * wheel, a scrap, and nothing.
+ */
+export function colourSegmenter(): Segmenter<Float32Array> & { asked: number } {
+  const n = SEGMENT_INPUT * SEGMENT_INPUT;
+  const M = SEGMENT_MASK;
+  const cell = SEGMENT_INPUT / M;
+  return {
+    asked: 0,
+    look: (rgb) => Promise.resolve(rgb),
+    ask(rgb, points, labels) {
+      this.asked++;
+      const masks = new Float32Array(4 * M * M).fill(-8);
+      const colour = (i: number, j: number, c: number) =>
+        rgb[
+          c * n +
+            Math.min(SEGMENT_INPUT - 1, Math.floor((j + 0.5) * cell)) * SEGMENT_INPUT +
+            Math.min(SEGMENT_INPUT - 1, Math.floor((i + 0.5) * cell))
+        ];
+      points.forEach((p, q) => {
+        if (!labels[q]) return;
+        const i0 = Math.min(M - 1, Math.max(0, Math.floor(p[0] / cell)));
+        const j0 = Math.min(M - 1, Math.max(0, Math.floor(p[1] / cell)));
+        const want = [0, 1, 2].map((c) => colour(i0, j0, c));
+        const like = (i: number, j: number) =>
+          [0, 1, 2].every((c) => Math.abs(colour(i, j, c) - want[c]) < 34);
+        const queue = [j0 * M + i0];
+        const seen = new Uint8Array(M * M);
+        seen[queue[0]] = 1;
+        while (queue.length) {
+          const at = queue.pop() as number;
+          masks[at] = 8;
+          const i = at % M;
+          const j = (at / M) | 0;
+          for (const [di, dj] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            const u = i + di;
+            const v = j + dj;
+            if (u < 0 || v < 0 || u >= M || v >= M || seen[v * M + u]) continue;
+            seen[v * M + u] = 1;
+            if (like(u, v)) queue.push(v * M + u);
+          }
+        }
+      });
+      for (let j = 0; j < M; j++) {
+        for (let i = 0; i < M; i++) {
+          if (Math.hypot(i - M / 2, j - M / 2) < M * 0.38) masks[M * M + j * M + i] = 8;
+          if (Math.hypot(i - M / 2, j - M / 2) < 5) masks[2 * M * M + j * M + i] = 8;
+        }
+      }
+      return Promise.resolve({ masks, iou: new Float32Array([0.9, 0.93, 0.7, 0.4]) });
+    },
+  };
+}

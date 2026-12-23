@@ -713,8 +713,12 @@ test.describe('privacy', () => {
     const csp = response.headers()['content-security-policy'];
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("connect-src 'self'");
-    expect(csp).toContain("script-src 'self'");
-    expect(csp).not.toContain('unsafe');
+    // Code from this site only. The one thing more it may do is run compiled code it carries
+    // itself, which the segmentation model needs: not scripts made up on the spot, or inline.
+    expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval';");
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(csp).not.toContain("'unsafe-inline'");
+    expect(csp).not.toMatch(/https?:/);
     expect(response.headers()['referrer-policy']).toBe('no-referrer');
     expect(response.headers()['x-content-type-options']).toBe('nosniff');
   });

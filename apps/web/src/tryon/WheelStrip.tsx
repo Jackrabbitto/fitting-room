@@ -1,0 +1,71 @@
+import { useEffect, useRef } from 'react';
+import type { WheelChoice } from './pictures.ts';
+
+/*
+ * The wheels to try on, as pictures: the maker's own wheel on each card, so the choice is made by
+ * looks. The first card is the rider's own.
+ */
+
+export const YOURS = 'yours';
+
+export function WheelStrip({
+  choices,
+  value,
+  onChange,
+}: {
+  choices: readonly WheelChoice[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const strip = useRef<HTMLDivElement>(null);
+  // keep the wheel that is on in sight, without moving the page
+  useEffect(() => {
+    const el = strip.current;
+    const on = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!el || !on) return;
+    const left = on.offsetLeft - el.offsetLeft;
+    const pad = 32;
+    if (left < el.scrollLeft + pad) el.scrollLeft = left - pad;
+    else if (left + on.offsetWidth > el.scrollLeft + el.clientWidth - pad)
+      el.scrollLeft = left + on.offsetWidth - el.clientWidth + pad;
+  }, [value, choices]);
+  return (
+    <div className="wheel-strip" role="group" aria-label="Wheels" ref={strip}>
+      <button
+        type="button"
+        className="wheel-card"
+        aria-pressed={value === YOURS}
+        aria-label="Your own wheels"
+        onClick={() => onChange(YOURS)}
+      >
+        <span className="wheel-pic own" aria-hidden="true">
+          Yours
+        </span>
+        <small>As</small>
+        <span>Photographed</span>
+      </button>
+      {choices.map(({ set, card }) => (
+        <button
+          key={set.id}
+          type="button"
+          className="wheel-card"
+          aria-pressed={set.id === value}
+          aria-label={`${set.maker} ${set.name}`}
+          onClick={() => onChange(set.id)}
+        >
+          <img
+            className="wheel-pic"
+            src={card}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            width={76}
+            height={76}
+          />
+          <small>{set.maker}</small>
+          <span>{set.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

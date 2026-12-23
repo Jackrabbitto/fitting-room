@@ -10,7 +10,7 @@ import {
   type WheelMeasure,
   type WheelReading,
 } from '@fitting-room/core';
-import type { WorkingPhoto } from './photo.ts';
+import type { PhotoPixels } from './photo.ts';
 
 /* The ruler step, as the page uses it: a photo in, two wheels out. */
 
@@ -29,9 +29,9 @@ export interface Grey {
 
 const SMALL = 4;
 
-export function greyOf(photo: WorkingPhoto): Grey {
-  const from = photo.finer ?? photo;
-  const g = toGray(from.pixels.data, from.W, from.H);
+export function greyOf(photo: PhotoPixels, finer?: PhotoPixels): Grey {
+  const from = finer ?? photo;
+  const g = toGray(from.px, from.W, from.H);
   return { g, W: from.W, H: from.H, small: quarter(g, from.W, from.H), k: photo.W / from.W };
 }
 
@@ -87,7 +87,7 @@ export function rimWheel(reading: WheelReading, measure: WheelMeasure): RimWheel
 
 /** The part of the photo the bike takes up, with room round it, in photo pixels. */
 export function bikeBox(
-  photo: WorkingPhoto,
+  photo: { W: number; H: number },
   bike: BikeReading,
 ): { x: number; y: number; w: number; h: number } {
   const size = (w: WheelReading) => w.tyre?.r ?? w.inner.r * 1.3;

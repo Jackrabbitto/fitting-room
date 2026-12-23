@@ -50,3 +50,17 @@ export { measureBike, tyreStandsMm } from './measure.ts';
 export type { BikeMeasure, KnownSizes, Ruler, WheelMeasure } from './measure.ts';
 export { prepareRim, renderRim, rimLimits } from './rim.ts';
 export type { FrontMask, RimLayer, RimWheel } from './rim.ts';
+
+// A closer look: what stands in front of each wheel, and another wheel put in behind it.
+export { planeAt } from './plane.ts';
+export type { Plane } from './plane.ts';
+export { lookAt, SEGMENT_INPUT, SEGMENT_MASK } from './segment.ts';
+export type { SegmentAnswer, Segmenter, View } from './segment.ts';
+export { findFront, unrolled } from './front.ts';
+export type { BikeFront, WheelFront } from './front.ts';
+export { sharpen } from './outline.ts';
+export type { GreyPhoto } from './outline.ts';
+export { studyBike } from './study.ts';
+export type { BikeStudy } from './study.ts';
+export { prepareSwap, readyPicture, renderSwap } from './swap.ts';
+export type { ReadyPicture, SwapLayer, WheelPicture } from './swap.ts';

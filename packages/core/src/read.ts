@@ -374,6 +374,34 @@ export function readWheel(
   };
 }
 
+/**
+ * The fainter rings between a rim's inner edge and its tyre's outer edge, when both are already
+ * known: one of them may be the line where tyre meets rim.
+ */
+export function ringsBetween(
+  g: Float32Array,
+  W: number,
+  H: number,
+  shape: Shape,
+  inner: RingReading,
+  tyre: RingReading,
+): RingReading[] {
+  const strip = unwrap(g, W, H, inner.cx, inner.cy, shape, inner.r * 0.96, tyre.r * 1.05, 0.5, 720);
+  const rings = findRings(strip, edgePoints(strip, 2.5, 14), {
+    rLo: inner.r * 1.04,
+    rHi: tyre.r * 0.985,
+    maxOff: 0.045,
+    maxOval: 0,
+    tol: 1.25,
+    minSupport: 0.28,
+    seed: 31,
+  });
+  return rings
+    .filter((ring) => ring.r0 > inner.r * 1.05 && ring.r0 < tyre.r * 0.968 && ring.r0 > tyre.r * 0.8)
+    .sort((p, q) => quality(q) - quality(p))
+    .map((ring) => ringOnAxis(strip, ring, shape, inner.cx, inner.cy));
+}
+
 export interface BikeReading {
   /** The wheel on the left of the photo, and the one on the right. */
   left: WheelReading;

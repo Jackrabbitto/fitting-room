@@ -61,6 +61,8 @@ export interface WheelPhoto {
 export interface WheelsetPhotos {
   maker: string;
   page: string;
+  /** A small picture of it, for a card. */
+  card?: string;
   rear: WheelPhoto;
   front: WheelPhoto;
 }

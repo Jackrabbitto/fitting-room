@@ -3,8 +3,11 @@
 # The Content-Security-Policy is the privacy rule in force: the page may load code, styles and
 # fonts only from this site, and may connect only to this site. A rider's photo has nowhere
 # else to go. Loosen `connect-src` on purpose, in M4, when Develop needs its server function.
+#
+# 'wasm-unsafe-eval' lets the page run the segmentation model it carries (models/), which works out
+# what stands in front of a wheel. It runs compiled code from this site only, on the rider's device.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()

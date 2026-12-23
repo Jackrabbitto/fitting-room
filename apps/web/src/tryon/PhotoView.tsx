@@ -2,15 +2,21 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import {
   prepareRim,
   renderRim,
+  renderSwap,
+  unrolled,
   type BikeMeasure,
   type BikeReading,
+  type ReadyPicture,
   type RimLayer,
   type RimWheel,
+  type SwapLayer,
+  type WheelFront,
 } from '@fitting-room/core';
 import type { WorkingPhoto } from './photo.ts';
 
 /*
- * The photo, with its rims redrawn.
+ * The photo, with other wheels on the bike: a maker's own wheel put in, or the rider's own rims
+ * redrawn at another depth.
  *
  * The photo is kept at its working size on a canvas out of sight, where each wheel's box is
  * redrawn as a slider moves. What is on screen is a view of that canvas: framed on the bike, so
@@ -25,10 +31,22 @@ interface Box {
   h: number;
 }
 
+/** A maker's wheel, and the rider's wheel it takes the place of. */
+export interface Fitted {
+  layer: SwapLayer;
+  picture: ReadyPicture;
+  /** Where its rim's inner edge goes, in pixels along the wheel's long axis. */
+  inner: number;
+}
+
 interface Props {
   photo: WorkingPhoto;
-  /** The wheels that can be redrawn: none until the photo has been read. */
+  /** Makers' wheels to put in, or none: the rider's own are shown. */
+  fitted: readonly Fitted[] | null;
+  /** The rider's own wheels that can be redrawn: none until the photo has been read. */
   wheels: readonly RimWheel[];
+  /** What stands in front of each of them, once that is known. */
+  fronts: readonly WheelFront[] | null;
   /** Each wheel's rim inner edge as wanted, in pixels along its long axis. */
   inner: readonly number[];
   /** Show the photo as it was taken. */
@@ -51,7 +69,9 @@ const RING = '#46e463';
 
 export function PhotoView({
   photo,
+  fitted,
   wheels,
+  fronts,
   inner,
   original,
   rings,
@@ -77,26 +97,32 @@ export function PhotoView({
     return () => watch.disconnect();
   }, []);
 
-  // The photo at its working size, out of sight.
-  const work = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = photo.W;
-    canvas.height = photo.H;
-    canvas.getContext('2d')?.putImageData(photo.pixels, 0, 0);
-    return canvas;
+  // The photo at its working size, out of sight: once as taken, once with the changes on it.
+  const [taken, work] = useMemo(() => {
+    const copy = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = photo.W;
+      canvas.height = photo.H;
+      canvas.getContext('2d')?.putImageData(photo.pixels, 0, 0);
+      return canvas;
+    };
+    return [copy(), copy()];
   }, [photo]);
 
   // Each wheel made ready once: its pixels listed and its rim unrolled.
   const layers = useMemo(
     () =>
-      wheels.map((wheel): { layer: RimLayer; box: ImageData } => {
-        const layer = prepareRim(photo.pixels.data, photo.W, photo.H, wheel);
+      wheels.map((wheel, i): { layer: RimLayer; box: ImageData } => {
+        const front = fronts?.[i] && unrolled(fronts[i], wheel);
+        const layer = prepareRim(photo.pixels.data, photo.W, photo.H, wheel, front);
         const box = new ImageData(layer.w, layer.h);
         box.data.set(layer.orig);
         return { layer, box };
       }),
-    [photo, wheels],
+    [photo, wheels, fronts],
   );
+  /** What the hidden canvas holds now, so that it is only drawn again when that changes. */
+  const holds = useRef<unknown[]>([]);
 
   useEffect(() => {
     const el = view.current;
@@ -104,12 +130,23 @@ export function PhotoView({
     const w = work.getContext('2d');
     if (!el || !c || !w || !size.w || !size.h) return;
 
-    // the wheels, at the depth wanted
-    w.putImageData(photo.pixels, 0, 0);
-    layers.forEach(({ layer, box }, i) => {
-      renderRim(layer, original ? layer.wheel.inner : (inner[i] ?? layer.wheel.inner), box.data);
-      w.putImageData(box, layer.x0, layer.y0);
-    });
+    const wanted = [work, layers, fitted, fitted ? null : inner];
+    if (wanted.some((v, i) => v !== holds.current[i])) {
+      holds.current = wanted;
+      w.putImageData(photo.pixels, 0, 0);
+      if (fitted) {
+        for (const { layer, picture, inner: to } of fitted) {
+          const box = new ImageData(layer.w, layer.h);
+          renderSwap(layer, picture, to, box.data);
+          w.putImageData(box, layer.x0, layer.y0);
+        }
+      } else {
+        layers.forEach(({ layer, box }, i) => {
+          renderRim(layer, inner[i] ?? layer.wheel.inner, box.data);
+          w.putImageData(box, layer.x0, layer.y0);
+        });
+      }
+    }
 
     // the view: as much of the photo as holds the frame, in the screen's own shape
     const f = frame ?? { x: 0, y: 0, w: photo.W, h: photo.H };
@@ -129,9 +166,9 @@ export function PhotoView({
     c.clearRect(0, 0, el.width, el.height);
     c.setTransform(dpr * k, 0, 0, dpr * k, -sx * k * dpr, -sy * k * dpr);
     c.imageSmoothingQuality = 'high';
-    c.drawImage(work, 0, 0);
+    c.drawImage(original ? taken : work, 0, 0);
 
-    if (rings && !original) {
+    if (rings) {
       c.strokeStyle = RING;
       c.fillStyle = RING;
       for (const [wheel, measure] of [
@@ -169,7 +206,7 @@ export function PhotoView({
       c.arc(tap.x, tap.y, 12 / k, 0, Math.PI * 2);
       c.stroke();
     }
-  }, [photo, work, layers, inner, original, rings, frame, taps, size]);
+  }, [photo, taken, work, layers, fitted, inner, original, rings, frame, taps, size]);
 
   const letGo = () => {
     const p = press.current;

@@ -7,6 +7,13 @@ import { ASPECT, drawSampleBike } from '@fitting-room/sample-bike';
  * the site's rules (public/_headers) leave it nowhere to go.
  */
 
+/** A picture's pixels, RGBA, as they are handed to the worker. */
+export interface PhotoPixels {
+  W: number;
+  H: number;
+  px: Uint8ClampedArray;
+}
+
 export interface WorkingPhoto {
   W: number;
   H: number;
@@ -86,6 +93,8 @@ export function drawnSample(): WorkingPhoto {
 /** A sample photo a private build carries. */
 export interface Sample {
   image: string;
+  /** What was worked out about it beforehand, so it opens ready to try wheels on. */
+  study?: string;
   label: string;
   bike?: string;
   size?: string;
