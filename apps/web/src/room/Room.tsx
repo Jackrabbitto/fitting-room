@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { NameBike } from '../tryon/NameBike.tsx';
 import { photoFromFile } from '../tryon/photo.ts';
-import { ownOf, sampleOf, type TheBike } from '../tryon/useBike.ts';
+import { ownOf, type TheBike } from '../tryon/useBike.ts';
 import { useNotice } from '../ui/useNotice.ts';
 import { AllWheels } from './AllWheels.tsx';
-import { arrange } from './arrange.ts';
+import { arrange, type BikeIn } from './arrange.ts';
 import { BikeSheet, calledBy } from './BikeSheet.tsx';
 import { Details } from './Details.tsx';
 import { Facts } from './Facts.tsx';
@@ -12,12 +11,13 @@ import { Camera, Chevron, Send } from './icons.tsx';
 import { LineUp } from './LineUp.tsx';
 import { follow, forget, isOwn, notes, ownKey } from './memory.ts';
 import { isMoving } from './motion.ts';
-import { bikeIn, guessIn, ringsOf } from './paint.ts';
 import { pictureOf } from './picture.ts';
+import { bikeIn, guessIn, ringsOf } from './place.ts';
 import { Stage, type Sweep } from './Stage.tsx';
 import { TakeAway, type Keepsake } from './TakeAway.tsx';
 import { useBox } from './useBox.ts';
 import { useRow } from './useRow.ts';
+import { WhichBike } from './WhichBike.tsx';
 import { messageOf, noteOf, type OnBike } from './words.ts';
 import { AS_PHOTOGRAPHED, useWorkshop, type Workshop } from './workshop.ts';
 import './room.css';
@@ -42,22 +42,37 @@ type Opened = 'wheels' | 'own' | 'bikes' | 'name' | 'details' | 'take' | null;
 
 /** What can go wrong, and what to do about it. */
 const TROUBLE = {
-  tracing: 'Wheels could not be put on this photo. Try again',
+  tracing: 'The wheels could not be put on this photo.',
   picture: 'This wheel’s picture could not be fetched. Try again',
   gone: 'Your photo is no longer here. Bring it again',
 };
 
-/** The bike as the layout needs it, and where everything goes on a screen of this size. */
+/** The one thing to press, at each point. */
+const SAYS = {
+  photo: 'Use a photo of my bike',
+  another: 'Use another photo',
+  own: 'Which wheels are on it now?',
+  name: 'Which bike is it?',
+  again: 'Try again',
+  take: 'Save or send this',
+};
+
+/**
+ * The bike as the layout needs it, and where everything goes on a screen of this size.
+ *
+ * @param stated where the bike is, for a photo it was worked out for beforehand
+ */
 function useLaid(
   { photo, reading, measure, status }: TheBike,
-  top: number | undefined,
+  stated: BikeIn | undefined,
   room: { W: number; H: number; head: number; foot: number; short?: number },
 ) {
   const { W, H, head, foot, short } = room;
   const place = useMemo(() => {
-    if (photo && reading && measure) return bikeIn(photo, reading, measure, top);
+    if (stated) return stated;
+    if (photo && reading && measure) return bikeIn(photo, reading, measure);
     return guessIn(photo ?? UPRIGHT, status === 'lost');
-  }, [photo, reading, measure, top, status]);
+  }, [photo, reading, measure, stated, status]);
   const laid = useMemo(() => arrange({ W, H, head, foot, short }, place), [W, H, head, foot, short, place]);
   return { place, laid };
 }
@@ -82,6 +97,7 @@ export function Room({ on }: { on: TheBike }) {
     { bare, ownTyre, choices },
     near.filter((id) => id !== own?.id),
     isMoving,
+    status === 'ready',
   );
   const fitting = isTheirs ? AS_PHOTOGRAPHED : (shop?.get(picked ?? '') ?? null);
   /** The bike some wheels have been on already: while the next are made ready, those stay. */
@@ -121,8 +137,14 @@ export function Room({ on }: { on: TheBike }) {
   const panel = wide ? Math.round(W * PANEL.share) : W;
   const [head, foot] = wide ? [PANEL.head, PANEL.foot] : [overH, underH];
   const rings = useMemo(() => reading && ringsOf(reading), [reading]);
-  const top = on.samples.find((one) => one.image === key)?.top;
-  const { place, laid } = useLaid(on, top, { W: panel, H, head, foot, short: wide ? 0 : undefined });
+  const sample = on.samples.find((one) => one.image === key);
+  const { place, laid } = useLaid(on, sample?.place, {
+    W: panel,
+    H,
+    head,
+    foot,
+    short: wide ? 0 : undefined,
+  });
 
   // --- what is said ---
 
@@ -149,9 +171,12 @@ export function Room({ on }: { on: TheBike }) {
     ? { text: TROUBLE[trouble] }
     : ((set && noteOf(set, onBike)) ?? { text: 'What to check before you buy' });
   const lost = status === 'lost';
+  /** Whether a photo the rider has picked is being opened, which takes a phone a moment. */
+  const [taking, setTaking] = useState(false);
   /** How far the rider's own photo has got, and what is being done to it. */
-  const working =
-    status === 'reading'
+  const working = taking
+    ? { text: 'Opening your photo', share: 0.02 }
+    : status === 'reading'
       ? { text: 'Finding the wheels', share: 0.06 }
       : status === 'closer'
         ? { text: 'Looking closer for the wheels', share: 0.06 + 0.3 * on.looked }
@@ -159,8 +184,19 @@ export function Room({ on }: { on: TheBike }) {
           ? { text: 'Measuring the bike', share: 0.4 + 0.6 * tracing.share }
           : null;
   /** While that goes on there is time to say what makes the comparison exact. */
-  const asks = (what: 'own' | 'name') => working && mine && !askedFor.includes(`${key}/${what}`);
-  const askFor = asks('own') && !own ? 'own' : asks('name') && !on.bike ? 'name' : null;
+  const asks = (what: 'own' | 'name') => working && !taking && !askedFor.includes(`${key}/${what}`);
+  /** The one thing to press. */
+  const next = !mine
+    ? 'photo'
+    : asks('own') && !own
+      ? 'own'
+      : asks('name') && !on.bike
+        ? 'name'
+        : trouble === 'tracing'
+          ? 'again'
+          : lost || status === 'failed' || isTheirs
+            ? 'another'
+            : 'take';
 
   // --- what the rider does ---
 
@@ -182,21 +218,23 @@ export function Room({ on }: { on: TheBike }) {
     const id = photoOf.current ?? ownKey();
     photoOf.current = null;
     setSheet(null);
-    if (!(await on.open(photoFromFile(file).then((photo) => ({ key: id, photo })))))
-      say('That file could not be opened as a photo.');
+    setTaking(true);
+    const opened = await on.open(photoFromFile(file).then((photo) => ({ key: id, photo })));
+    setTaking(false);
+    if (!opened) say('That file could not be opened as a photo.');
   };
   const goTo = async (id: string) => {
     setSheet(null);
     if (id === key) return;
     const to = on.samples.find((one) => one.image === id);
-    const mine = to ? null : await ownOf(id);
-    if (to) void on.open(sampleOf(to));
-    else if (mine) void on.open(mine);
+    const kept = to ? null : await ownOf(id);
+    if (to) void on.openSample(to);
+    else if (kept) void on.open(kept);
     else say('That photo is no longer kept on this device.');
   };
   const pointed = async (x: number, y: number) => {
     if ((await on.pointOut(x, y)) === 'nothing')
-      say('No wheel could be made out there. Tap the middle of each wheel, one after the other.');
+      say('No wheel could be made out there. Tap each one in its middle.');
   };
   /** What the line under the numbers does: puts right what went wrong, or says more. */
   const act = () => {
@@ -216,7 +254,15 @@ export function Room({ on }: { on: TheBike }) {
     setKeepsake({ file, url: URL.createObjectURL(blob) });
   };
 
-  const ready = W > 0 && overH > 0;
+  const press = () => {
+    if (next === 'own' || next === 'name') setSheet(next);
+    else if (next === 'again') on.traceNow();
+    else if (next === 'take') void takeAway();
+    else bring();
+  };
+
+  /** Whether it is known where the bike goes: until then the screen has its shape, and nothing moves in it. */
+  const ready = W > 0 && overH > 0 && (photo !== null || sample?.place !== undefined || status === 'failed');
   return (
     <div
       ref={root}
@@ -235,11 +281,14 @@ export function Room({ on }: { on: TheBike }) {
         ['--head' as string]: `${head}px`,
       }}
     >
+      {!ready && <i className="to-come" />}
       {ready && (
         <>
           <i className="room-wall" />
           <Stage
             photo={photo}
+            soft={sample?.soft}
+            size={place}
             at={laid}
             W={panel}
             head={head}
@@ -249,10 +298,10 @@ export function Room({ on }: { on: TheBike }) {
             sweep={sweep}
             state={
               lost
-                ? { text: on.taps.length ? 'Now the middle of the other' : 'Tap the middle of each wheel' }
+                ? { text: on.taps.length ? 'Now the other wheel' : 'Tap both wheels in your photo' }
                 : status === 'failed'
                   ? { text: 'The photo could not be opened' }
-                  : (working ?? (on.decoding ? { text: 'Opening your photo' } : null))
+                  : working
             }
             onPoint={lost ? (x, y) => void pointed(x, y) : undefined}
             points={on.taps}
@@ -290,30 +339,19 @@ export function Room({ on }: { on: TheBike }) {
           />
         )}
         <div className="acts">
-          {mine && askFor ? (
-            <button type="button" className="go" onClick={() => setSheet(askFor)} data-testid="main">
-              {askFor === 'own' ? 'Which wheels are on it now?' : 'Which bike is it?'}
-            </button>
-          ) : mine && !lost && !isTheirs ? (
-            <>
-              <button
-                type="button"
-                className="go"
-                disabled={!fitting}
-                onClick={() => void takeAway()}
-                data-testid="main"
-              >
-                <Send />
-                Save or send this
-              </button>
-              <button type="button" className="go round" aria-label="Another photo" onClick={() => bring()}>
-                <Camera />
-              </button>
-            </>
-          ) : (
-            <button type="button" className="go" onClick={() => bring()} data-testid="main">
+          <button
+            type="button"
+            className="go"
+            disabled={next === 'take' && !fitting}
+            onClick={press}
+            data-testid="main"
+          >
+            {next === 'take' ? <Send /> : (next === 'photo' || next === 'another') && <Camera />}
+            {SAYS[next]}
+          </button>
+          {(next === 'take' || next === 'again') && (
+            <button type="button" className="go round" aria-label="Use another photo" onClick={() => bring()}>
               <Camera />
-              {mine ? 'Use another photo' : 'Use a photo of my bike'}
             </button>
           )}
         </div>
@@ -383,7 +421,7 @@ export function Room({ on }: { on: TheBike }) {
         }}
         onClose={() => put('bikes')}
       />
-      <NameBike on={on} open={sheet === 'name'} onClose={() => put('name')} />
+      <WhichBike on={on} open={sheet === 'name'} onClose={() => put('name')} />
       <TakeAway
         open={sheet === 'take'}
         picture={keepsake}

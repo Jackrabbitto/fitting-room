@@ -50,6 +50,18 @@ export interface Opening {
   insteadOf?: string;
 }
 
+/** Which bike a sample is of, which is known before its photo is here. */
+const named = ({ image, bike, size, tyreMm, wheels }: Sample): Pick<Opening, 'key' | 'known'> => ({
+  key: image,
+  known: { bike, size, tyreMm, wheels },
+});
+
+/** What the rider has said of a bike before, over what a sample came with. */
+const knownOf = ({ key, known }: Pick<Opening, 'key' | 'known'>): Known => ({
+  ...known,
+  ...notesOn(key).known,
+});
+
 /** A sample photo, with what is known about the bike in it. */
 export async function sampleOf(sample: Sample): Promise<Opening> {
   const saved: Promise<SavedStudy | null> = sample.study
@@ -59,13 +71,11 @@ export async function sampleOf(sample: Sample): Promise<Opening> {
       )
     : Promise.resolve(null);
   const [photo, study] = await Promise.all([photoFrom(sampleUrl(sample.image), sample.label), saved]);
-  const { bike, size, tyreMm, wheels } = sample;
   return {
-    key: sample.image,
+    ...named(sample),
     photo,
     // a study fits only the photo it was made of, at the size it was made at
     study: study && study.W === photo.W && study.H === photo.H ? unpackStudy(study) : undefined,
-    known: { bike, size, tyreMm, wheels },
   };
 }
 
@@ -75,13 +85,22 @@ export async function ownOf(key: string): Promise<Opening | null> {
   return kept && { key, ...kept };
 }
 
-/** The bike to open on: the one that was open last, or else a sample, or the drawn bike where there is none. */
-async function firstOf(samples: readonly Sample[]): Promise<Opening> {
+/**
+ * The bike to open on: the one that was open last, or else a sample, or the drawn bike where there is none.
+ *
+ * @param expect told which it is before its photo is here
+ */
+async function firstOf(
+  samples: readonly Sample[],
+  expect: (next: Pick<Opening, 'key' | 'known'>) => void,
+): Promise<Opening> {
   const { last } = notes();
   const theirs = last && isOwn(last) ? last : undefined;
+  if (theirs) expect({ key: theirs });
   const own = theirs && (await ownOf(theirs));
   if (own) return own;
   const sample = samples.find((s) => s.image === last) ?? samples[0];
+  if (sample) expect(named(sample));
   const first = sample ? await sampleOf(sample) : { key: 'drawn', photo: drawnSample() };
   return { ...first, insteadOf: theirs };
 }
@@ -94,12 +113,11 @@ export function useBike() {
   /** Whether it is known yet which samples and wheels this build carries. */
   const [loaded, setLoaded] = useState(false);
 
-  const [key, setKey] = useState<string | null>(null);
+  /** The bike that is open, or is about to be: from the start, the one that was open last. */
+  const [key, setKey] = useState<string | null>(() => notes().last ?? null);
   const [photo, setPhoto] = useState<WorkingPhoto | null>(null);
   /** The rider's own photo that should have been open, where it is no longer here. */
   const [gone, setGone] = useState<string | null>(null);
-  /** Whether a picked file is being decoded, which takes a phone a moment. */
-  const [decoding, setDecoding] = useState(false);
   const [status, setStatus] = useState<Status>('opening');
   /** How far a second, closer look for the wheels has got. */
   const [looked, setLooked] = useState(0);
@@ -108,7 +126,7 @@ export function useBike() {
   const [tracing, setTracing] = useState<Tracing>({ state: 'idle' });
   const [layers, setLayers] = useState<ReadyWheels | null>(null);
   const [taps, setTaps] = useState<{ x: number; y: number }[]>([]);
-  const [known, setKnown] = useState<Known>({});
+  const [known, setKnown] = useState<Known>(() => notesOn(key).known ?? {});
   /** How many photos have been opened, and how often wheels were found in one: a screen starts afresh on either. */
   const [opened, setOpened] = useState(0);
   const [found, setFound] = useState(0);
@@ -127,9 +145,9 @@ export function useBike() {
     const mine = turn.current;
     if (!helper) return;
     setTracing({ state: 'working', share: 0 });
-    const named = BIKES.find((b) => b.id === about.bike)?.sizes.find((s) => s.id === about.size);
+    const chart = BIKES.find((b) => b.id === about.bike)?.sizes.find((s) => s.id === about.size);
     helper
-      .study(from, { tyreMm: about.tyreMm || undefined, wheelbaseMm: named?.wheelbaseMm.value }, (share) => {
+      .study(from, { tyreMm: about.tyreMm || undefined, wheelbaseMm: chart?.wheelbaseMm.value }, (share) => {
         if (turn.current === mine) setTracing({ state: 'working', share });
       })
       .then((done) => {
@@ -146,31 +164,44 @@ export function useBike() {
   };
 
   /**
+   * Says which bike comes next before its photo is here, so that what is known of it can be on the screen
+   * while that is fetched. The bike before it is put away.
+   */
+  const expect = (next: Pick<Opening, 'key' | 'known'>) => {
+    ++turn.current;
+    setKey(next.key);
+    setKnown(knownOf(next));
+    setPhoto(null);
+    setReading(null);
+    setStudy(null);
+    setLayers(null);
+    setTracing({ state: 'idle' });
+    setTaps([]);
+    setStatus('opening');
+  };
+
+  /**
    * Takes a photo in: shows it at once, then reads it, then traces the bike in it. Says whether it
    * could be opened: where it could not, the photo before it stays as it was.
    */
   const open = async (wait: Promise<Opening> | Opening): Promise<boolean> => {
     const ask = ++asked.current;
-    setDecoding(true);
     let next: Opening;
     try {
       next = await wait;
     } catch {
       if (asked.current !== ask) return true;
-      setDecoding(false);
       setStatus((s) => (s === 'opening' ? 'failed' : s));
       return false;
     }
     if (asked.current !== ask) return true;
     const mine = ++turn.current;
     const live = () => turn.current === mine;
-    // what the rider has said of it before goes over what a sample came with
-    const about = { ...next.known, ...notesOn(next.key).known };
+    const about = knownOf(next);
     if (isOwn(next.key)) note(next.key, {});
     // a stand-in for the rider's own photo is not the bike they had open: that stays the one to come back to
     if (!next.insteadOf) opening(next.key);
     setGone(next.insteadOf ?? null);
-    setDecoding(false);
     setKey(next.key);
     setPhoto(next.photo);
     setKnown(about);
@@ -265,13 +296,16 @@ export function useBike() {
   useEffect(() => {
     if (begun.current) return;
     begun.current = true;
-    void Promise.all([loadSamples(), loadWheels(), remembered(MEMORY_MS)]).then(([list, wheels]) => {
+    const lists = Promise.all([loadSamples(), loadWheels()]).then(([list, wheels]) => {
       setSamples(list);
       setChoices(wheels);
       setLoaded(true);
       tracesFor.current = wheels.length > 0;
-      void open(firstOf(list));
+      // as far as this browser knows nobody has been here before, and then it opens on the first of them
+      if (!notes().last && list[0]) expect(named(list[0]));
+      return list;
     });
+    void Promise.all([lists, remembered(MEMORY_MS)]).then(([list]) => open(firstOf(list, expect)));
   });
   useEffect(
     () => () => {
@@ -357,7 +391,6 @@ export function useBike() {
     loaded,
     key,
     photo,
-    decoding,
     status,
     looked,
     reading,
@@ -380,6 +413,11 @@ export function useBike() {
     /** How deep a rim was read to be, in millimetres. */
     asRead: (name: 'rear' | 'front') => (measure ? measure[sideOf(name, facesLeft)].rimDepthMm : 0),
     open,
+    /** Opens a sample: what is known of it is there at once, and its photo as soon as it has come. */
+    openSample: (sample: Sample) => {
+      expect(named(sample));
+      return open(sampleOf(sample));
+    },
     /** Gets ready for a photo the rider is about to choose: finding one takes them less long than the model does. */
     warm: () => (work.current ??= new BikeWork()).warm(),
     pointOut,

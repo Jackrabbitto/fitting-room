@@ -1,7 +1,8 @@
 import type { Wheelset } from '@fitting-room/catalogue';
 import type { WorkingPhoto } from '../tryon/photo.ts';
 import { arrange, type BikeIn } from './arrange.ts';
-import { paint, type Ring } from './paint.ts';
+import { paint } from './paint.ts';
+import type { Ring } from './place.ts';
 import { called, numbersOf } from './words.ts';
 import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
 

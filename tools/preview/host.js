@@ -40,20 +40,25 @@
     writing = false;
   };
 
+  const read = async () => {
+    const notes = await place;
+    let found = await notes.get();
+    // "nothing" from a copy that may be old does not mean that there is nothing
+    for (let n = 0; !found.exists && found.metadata?.fromCache && n < 8; n++) {
+      await soon(500);
+      found = await notes.get();
+    }
+    if (!found.exists && found.metadata?.fromCache) throw new Error('It is not known what is kept.');
+    const { text } = found.exists ? found.data() : {};
+    kept = wanted = typeof text === 'string' ? text : null;
+    return kept;
+  };
+  // asked for at once: by the time the app is here to want it, it may have come
+  const found = read();
+  found.catch(() => undefined);
+
   window.keeper = {
-    read: async () => {
-      const notes = await place;
-      let found = await notes.get();
-      // "nothing" from a copy that may be old does not mean that there is nothing
-      for (let n = 0; !found.exists && found.metadata?.fromCache && n < 8; n++) {
-        await soon(500);
-        found = await notes.get();
-      }
-      if (!found.exists && found.metadata?.fromCache) throw new Error('It is not known what is kept.');
-      const { text } = found.exists ? found.data() : {};
-      kept = wanted = typeof text === 'string' ? text : null;
-      return kept;
-    },
+    read: () => found,
     write: (text) => {
       wanted = text;
       void write();

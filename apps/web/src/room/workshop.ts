@@ -157,11 +157,16 @@ export class Workshop {
   }
 }
 
-/** The workshop for the bike that is open: a new one whenever its photo, its scale or its tyres change. */
+/**
+ * The workshop for the bike that is open: a new one whenever its photo, its scale or its tyres change.
+ *
+ * @param soon whether there will be one shortly, once the old wheels are out of the photo
+ */
 export function useWorkshop(
   { bare, ownTyre, choices }: { bare: Bare | null } & Omit<Bike, 'bare'>,
   wanted: readonly string[],
   moving: () => boolean,
+  soon: boolean,
 ): Workshop | null {
   const [, hear] = useReducer((n: number) => n + 1, 0);
   const shop = useMemo(
@@ -172,6 +177,11 @@ export function useWorkshop(
     shop?.open();
     return () => shop?.close();
   }, [shop]);
+  // until then the first wheels' picture can come, so that nothing is waited for twice
+  const first = soon && !shop ? choices.find(({ set }) => set.id === wanted[0])?.photos : undefined;
+  useEffect(() => {
+    if (first) void Promise.all([wheelPicture(first.rear), wheelPicture(first.front)]).catch(() => undefined);
+  }, [first]);
   const list = wanted.join(' ');
   useEffect(() => shop?.want(list.split(' ').filter(Boolean)), [shop, list]);
   return shop;

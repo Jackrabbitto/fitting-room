@@ -172,6 +172,37 @@ test.describe('wheels on the bike', () => {
     await expect(page.getByTestId('room')).not.toContainText(/\bfits?\b/i);
   });
 
+  test('has its shape before the photo is here, and nothing moves when it comes', async ({ page }) => {
+    let come: () => void = () => undefined;
+    const held = new Promise<void>((done) => (come = done));
+    await photos(page, 'many');
+    await page.route('**/bike.png', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.setViewportSize(PHONE);
+    await page.goto('/?photos');
+    /** What is on the screen, and where each of it is. */
+    const seen = () =>
+      page.evaluate(() =>
+        ['h1', '.which', '[data-testid="row"]', '.wheel[data-wheel]', '[data-testid="name"]', '.go'].map(
+          (what) => {
+            const el = document.querySelector(what)!;
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return `${what} “${el.textContent}” ${[x, y, width, height].map(Math.round).join(' ')}`;
+          },
+        ),
+      );
+    await expect(name(page)).toHaveText('Zipp 404 Firecrest');
+    await expect(wheel(page, 'zipp-404-firecrest')).toBeVisible();
+    // it is the example's photo that is waited for: a rider who has given none is not told of theirs
+    await expect(page.getByTestId('state')).toHaveCount(0);
+    const before = await seen();
+    come();
+    await wheelsOn(page);
+    expect(await seen()).toEqual(before);
+  });
+
   test('puts on whichever wheel is tapped, and the old ones back', async ({ page }) => {
     await visit(page);
     await wheelsOn(page);
@@ -439,9 +470,9 @@ test.describe('the rider’s own bike', () => {
       .getByRole('button', { name: 'Not here, or not sure' })
       .click();
     await main(page).click();
-    const naming = sheet(page, 'Name your bike');
+    const naming = sheet(page, 'Which bike is it?');
     await naming.getByRole('button', { name: /Cervélo.*S5/ }).click();
-    await naming.getByRole('button', { name: 'Close' }).click();
+    await naming.getByRole('button', { name: 'Done' }).click();
     await wheelsOn(page);
     await main(page).click();
     const take = sheet(page, 'Save or send');
@@ -487,22 +518,10 @@ test.describe('the rider’s own bike', () => {
   test('is asked for again where the device no longer has it, and goes on with the wheels it had', async ({
     page,
   }) => {
-    // what the first version left in a browser that has since dropped the photos
+    // the notes on it are still here, and the photo is not
     const key = `own-${Date.UTC(2026, 11, 20).toString(36)}`;
-    const deep = {
-      q: 'deep',
-      duels: [
-        { a: 'zipp-303-firecrest', b: 'zipp-808-firecrest', kept: 'zipp-808-firecrest' },
-        { a: 'zipp-404-firecrest', b: 'yours', kept: 'yours' },
-      ],
-      said: 'Yours are deep enough.',
-      on: '2026-12-20',
-    };
-    const left = {
-      v: 1,
-      last: key,
-      bikes: { [key]: { known: { wheels: 'scope-artech-6' }, settled: [deep] } },
-    };
+    const bike = { known: { wheels: 'scope-artech-6' }, tried: ['zipp-303-firecrest', 'zipp-808-firecrest'] };
+    const left = { v: 2, last: key, bikes: { [key]: bike } };
     await page.addInitScript((notes) => {
       if (!localStorage.getItem('fitting-room')) localStorage.setItem('fitting-room', notes);
     }, JSON.stringify(left));
@@ -535,18 +554,18 @@ test.describe('the rider’s own bike', () => {
   test('is asked for by a tap on each wheel where none can be made out', async ({ page }) => {
     await visit(page);
     await page.getByTestId('picker').setInputFiles({ ...mine, buffer: drawing('empty') });
-    await expect(page.getByTestId('state')).toHaveText('Tap the middle of each wheel', TRACED);
+    await expect(page.getByTestId('state')).toHaveText('Tap both wheels in your photo', TRACED);
     await expect(main(page)).toHaveText('Use another photo');
     const photo = page.getByTestId('touch');
     await photo.click({ position: { x: 100, y: 150 } });
-    await expect(page.getByTestId('state')).toHaveText('Now the middle of the other');
+    await expect(page.getByTestId('state')).toHaveText('Now the other wheel');
     const mark = (await page.locator('.stage-point').boundingBox())!;
     const box = (await photo.boundingBox())!;
     expect(mark.x + mark.width / 2 - box.x).toBeCloseTo(100, 0);
     expect(mark.y + mark.height / 2 - box.y).toBeCloseTo(150, 0);
     await photo.click({ position: { x: 280, y: 150 } });
     await expect(page.locator('.notice')).toContainText('No wheel could be made out there.', TRACED);
-    await expect(page.getByTestId('state')).toHaveText('Tap the middle of each wheel');
+    await expect(page.getByTestId('state')).toHaveText('Tap both wheels in your photo');
     expect(await muddled(page)).toEqual([]);
   });
 

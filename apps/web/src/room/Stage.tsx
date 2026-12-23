@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type Ref
 import type { WorkingPhoto } from '../tryon/photo.ts';
 import type { Arranged } from './arrange.ts';
 import { isStill, moves } from './motion.ts';
-import { paint, type Ring } from './paint.ts';
+import { paint } from './paint.ts';
+import type { Ring } from './place.ts';
 import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
 
 /*
@@ -16,6 +17,8 @@ import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
 /** How long the line takes to go across, and one pair of wheels to give way to the next. */
 const SWEEP_MS = 560;
 const FADE_MS = 220;
+/** How long a photo takes to come into focus. */
+const FOCUS_MS = 380;
 /** How far a finger goes before it is dragging the line and not tapping the bike. */
 const DRAG_PX = 7;
 /** This near to a side the line goes all the way. */
@@ -29,6 +32,10 @@ export interface Sweep {
 
 interface Props {
   photo: WorkingPhoto | null;
+  /** A very small copy of it, shown out of focus until it is here. */
+  soft?: string;
+  /** How large the photo is in its own pixels, which is known before it is here. */
+  size: { W: number; H: number };
   at: Arranged;
   /** How wide the screen is, and where what is written over the photo ends. */
   W: number;
@@ -101,7 +108,8 @@ function useAfter(
 }
 
 export function Stage(props: Props) {
-  const { photo, at, W, head, rings, fitting, compares, sweep, state, onPoint, points, label } = props;
+  const { photo, soft, size, at, W, head, rings, fitting, compares, sweep, state, onPoint, points, label } =
+    props;
   const before = useRef<HTMLCanvasElement>(null);
   const one = useRef<HTMLCanvasElement>(null);
   const other = useRef<HTMLCanvasElement>(null);
@@ -121,6 +129,11 @@ export function Stage(props: Props) {
     const c = source && before.current && clean(before.current, W, H);
     if (c) paint(c, { photo: source, at, rings, on: AS_PHOTOGRAPHED });
   }, [source, at, rings, W, H]);
+  useLayoutEffect(() => {
+    if (!source || isStill()) return;
+    moves(FOCUS_MS);
+    before.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FOCUS_MS, easing: 'ease-out' });
+  }, [source]);
   useAfter(afters, source, scene, fitting);
 
   // --- the line ---
@@ -189,6 +202,18 @@ export function Stage(props: Props) {
       data-line={compares && seen > 0 && seen < 1}
       style={{ height: H, ['--line' as string]: `${seen * W}px` }}
     >
+      {soft && !compares && (
+        <div
+          className="stage-soft"
+          style={{ top: at.from, left: at.left, width: at.right - at.left, height: at.edge - at.from }}
+        >
+          <img
+            src={soft}
+            alt=""
+            style={{ left: at.x - at.left, top: at.y - at.from, width: at.k * size.W, height: at.k * size.H }}
+          />
+        </div>
+      )}
       {at.out.map(
         (out, i) =>
           out &&

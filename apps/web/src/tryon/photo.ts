@@ -1,4 +1,5 @@
 import { ASPECT, drawSampleBike } from '@fitting-room/sample-bike';
+import type { BikeIn } from '../room/arrange.ts';
 
 /*
  * A photo to try parts on, held as pixels at a working size.
@@ -109,8 +110,10 @@ export interface Sample extends Known {
   thumb?: string;
   /** The wheel it is first shown with. */
   tries?: string;
-  /** The highest the bike reaches in it, in the photo's own pixels. */
-  top?: number;
+  /** Where the bike is in it, so that the screen has its shape before the photo is here. */
+  place?: BikeIn;
+  /** The whole photo, some sixty pixels wide and in the list itself: shown out of focus until the photo is here. */
+  soft?: string;
 }
 
 declare const __HAS_SAMPLES__: boolean;

@@ -144,10 +144,8 @@ const manifest = {
   },
 };
 
-/**
- * Enough wheels to ask about: three that differ in depth alone, lighter ones, and one for gravel. The
- * sample bike has the red ones on it.
- */
+/** Enough wheels for a row: shallow and deep ones, heavier and lighter, and two for gravel. The sample bike has
+ *  the red ones on it. */
 const MANY = {
   'enve-ses-4-5-pro': pictured('ENVE', 'red'),
   'zipp-303-firecrest': pictured('Zipp', 'green'),
@@ -166,6 +164,15 @@ const samples = [
     size: '54',
     tyreMm: 28,
     wheels: 'enve-ses-4-5-pro',
+    // as `tools/photos/samples.ts` works it out for a real one
+    place: {
+      ...{ W: 1500, H: 1000 },
+      wheels: [
+        { cx: 360.9, cy: 598.8, rx: 266.9, ry: 267 },
+        { cx: 1139.8, cy: 598.1, rx: 266.9, ry: 266.8 },
+      ],
+      ...{ rim: 250.1, cut: true, top: 0 },
+    },
   },
 ];
 
@@ -179,7 +186,7 @@ const pictures: Record<string, Buffer> = {
 
 /**
  * Serve stand-in photos to the page, or none at all: two wheels for the bench, or many and a sample
- * bike with wheels of its own for the questions.
+ * bike with wheels of its own for the first screen.
  */
 export async function photos(page: Page, on: boolean | 'many') {
   // a machine that holds real photos builds a page that asks for the lists: give it empty ones

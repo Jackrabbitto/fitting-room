@@ -1,6 +1,5 @@
 import type { BikeStudy } from '@fitting-room/core';
 import { photoFromFile, type Known, type WorkingPhoto } from '../tryon/photo.ts';
-import { YOURS } from '../tryon/own.ts';
 import { packStudy, unpackStudy, type SavedStudy } from '../tryon/study.ts';
 
 /*
@@ -66,22 +65,11 @@ const isList = (all: unknown): all is string[] =>
 const inOrder = (all: readonly string[]): string[] =>
   all.filter((id, i) => all.lastIndexOf(id) === i).slice(-TRIED_KEPT);
 
-/**
- * The notes on one bike, or none where they are in no form that is known. The first version of the app
- * kept the questions settled on a bike: the wheels chosen in them were tried on it, and are taken over.
- */
+/** The notes on one bike, or none where they are in no form that is known. */
 function bikeFrom(one: unknown): BikeNotes | null {
-  const { known, tried, settled } = (one ?? {}) as { known?: Known; tried?: unknown; settled?: unknown };
+  const { known, tried } = (one ?? {}) as { known?: Known; tried?: unknown };
   const about = known && typeof known === 'object' ? { known } : {};
-  if (isList(tried)) return { ...about, tried: inOrder(tried) };
-  if (!Array.isArray(settled)) return null;
-  const chosen = (settled as { duels?: { kept?: unknown }[] }[]).flatMap((round) =>
-    Array.isArray(round?.duels) ? round.duels.map((duel) => duel?.kept) : [],
-  );
-  return {
-    ...about,
-    tried: inOrder(chosen.filter((id): id is string => typeof id === 'string' && id !== YOURS)),
-  };
+  return isList(tried) ? { ...about, tried: inOrder(tried) } : null;
 }
 
 /** Reads notes back: whatever is not in a form this app has written is left behind, not guessed at. */
@@ -95,15 +83,15 @@ export function notesFrom(text: string | null): Notes {
     return blank;
   }
   if ((read?.v !== 1 && read?.v !== 2) || typeof read.bikes !== 'object' || read.bikes === null) return blank;
+  // The first version of the app put questions about the wheels. What was said of a bike is taken over from
+  // it, and what was answered is not: whoever comes from there starts this one at its beginning.
+  const first = read.v === 1;
   const bikes = Object.entries(read.bikes).flatMap(([key, one]): [string, BikeNotes][] => {
-    const bike = bikeFrom(one);
+    const bike = bikeFrom(first ? { known: (one as { known?: unknown } | null)?.known, tried: [] } : one);
     return bike ? [[key, bike]] : [];
   });
-  return {
-    v: 2,
-    last: typeof read.last === 'string' ? read.last : undefined,
-    bikes: Object.fromEntries(bikes),
-  };
+  const last = typeof read.last === 'string' && (!first || isOwn(read.last)) ? read.last : undefined;
+  return { v: 2, last, bikes: Object.fromEntries(bikes) };
 }
 
 /** The rider's own photos there are too many of, the oldest first. */

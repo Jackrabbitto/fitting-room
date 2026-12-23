@@ -25,31 +25,13 @@ describe('the notes kept between visits', () => {
     expect(back({ v: 2, bikes }).bikes).toEqual({ a: { tried: [deep] } });
   });
 
-  it('take over the wheels chosen in the first version’s questions, and what was said of the bike', () => {
-    const settled = [
-      {
-        q: 'deep',
-        duels: [
-          { a: 'zipp-303-firecrest', b: deep, kept: deep },
-          { a: light, b: 'yours', kept: 'yours' },
-        ],
-        said: 'Yours are deep enough.',
-        on: '2026-12-20',
-      },
-      {
-        q: 'light',
-        duels: [
-          { a: deep, b: light, kept: light },
-          { a: light, b: 'yours' },
-        ],
-      },
-    ];
-    const open = { round: { q: 'any', duels: [], then: [] }, before: 2 };
-    expect(back({ v: 1, last: 'a', bikes: { a: { known: { wheels: round }, settled, open } } })).toEqual({
-      v: 2,
-      last: 'a',
-      bikes: { a: { known: { wheels: round }, tried: [deep, light] } },
-    });
+  it('take over what was said of a bike in the first version, and not what was answered there', () => {
+    const settled = [{ q: 'deep', duels: [{ a: light, b: deep, kept: deep }], said: '', on: '2026-12-20' }];
+    const bikes = { a: { known: { wheels: round }, settled }, 'own-1': { settled } };
+    const taken = { a: { known: { wheels: round }, tried: [] }, 'own-1': { tried: [] } };
+    // whoever comes from there starts at the beginning, unless a photo of their own was open
+    expect(back({ v: 1, last: 'a', bikes })).toEqual({ v: 2, last: undefined, bikes: taken });
+    expect(back({ v: 1, last: 'own-1', bikes })).toEqual({ v: 2, last: 'own-1', bikes: taken });
   });
 
   it('let the oldest of the rider’s own photos go, and never a sample', () => {
