@@ -9,20 +9,43 @@ for it before planning work beyond what `docs/STATUS.md` lists.
 
 ## What this is
 
-A mobile web app that shows a rider new parts on a photo of their own bike, at true scale, before
-they buy. The first screen is the photo. It is measured by its own wheels, on the device; what
-stands in front of the wheels is traced; and picking a wheel puts the maker's own picture of that
-wheel on the bike, behind the frame, at its published depth, on a tyre it takes. The founder's
-test, 23 December 2026: the point is "understanding what different wheel brands and models will
-look like on the user's bike". So offer a part only if picking it changes the picture into that
-part, and keep any control that only feeds the measuring off the main tabs.
+A mobile web app that shows a rider new wheels on a photo of their own bike, at true scale, before
+they buy. It opens on a bike and a question worth money about it ("How deep is too deep?"), with two
+real wheels to choose between by eye, and always finishes against the wheels the rider owns.
+
+The photo is measured by its own wheels, on the device; what stands in front of the wheels is
+traced; and a wheel goes on as its maker's own picture, behind the frame, at its published depth, on
+a tyre it takes. The founder's test, 23 December 2026: the point is "understanding what different
+wheel brands and models will look like on the user's bike". So offer a part only if picking it
+changes the picture into that part, and keep any control that only feeds the measuring out of the
+way.
 
 Riders' photos are often taken from an angle, with leaves in front or a wheel cut by the frame's
 edge. They get wheels too, with nothing to tap: hold every change to those photos as well.
 
 A 3D showroom and makers' studio photos were both tried first and set aside. Both are still in the
-code, behind the Photo tab's "3D showroom", and get no more work unless the founder asks. Real
-bikes and parts bring their makers' published numbers, from `packages/catalogue`.
+code, behind the bench's Photo tab, and get no more work unless the founder asks. Real bikes and
+parts bring their makers' published numbers, from `packages/catalogue`.
+
+## The rule for every screen
+
+The founder's, 23 December 2026, for every visit and not just the first minute:
+
+> Every screen must leave me able to do something I couldn't do before it: read something, respond
+> differently, or decide something. If a screen only welcomes, explains, tests, encourages or reports
+> progress, cut it.
+
+The loop: open straight on something real; do one thing with it; do it again with less help; leave
+with something of use in real life; the next round builds on what was just done. In this app:
+
+- Two real options at a time, in the same spot on the bike. The rider chooses by eye, and only then
+  sees names, depth, weight and limits.
+- Every question finishes against what the rider already owns. "Keep your wheels" is a good answer:
+  never write one that makes it look like a lesser one.
+- The rider's own photo and own question are always one tap away.
+- The renderer and the measuring stay as they are unless the founder asks.
+- Before adding a line of text or a control, say what the rider can do after it that they could not
+  do before. If there is no answer, leave it out.
 
 ## Hard rules
 
@@ -66,8 +89,9 @@ bikes and parts bring their makers' published numbers, from `packages/catalogue`
    purpose, for a named server function.
 6. **Ask the founder first** before adding a brand, a paid service, a licensed 3D model, or any
    dependency that sends photos anywhere.
-7. **Deploys cost the founder credits.** Do not deploy to Netlify unless asked. Check work with the local
-   preview and screenshots; deploy once per milestone or batch of fixes.
+7. **Deploys cost the founder credits.** Do not deploy to Netlify, or change what is live, unless
+   the founder says yes. A new direction is shown in a private preview of its own first. Check work
+   with the local preview and screenshots; deploy once per milestone or batch of fixes.
 8. **`prototype/` is frozen.** Do not edit `prototype/app`. The core is checked against it.
 
 ## The look
@@ -126,14 +150,22 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 
 ## Map
 
-- `apps/web/src/App.tsx`: opens the photo screen, or the 3D showroom when the address asks.
-- `apps/web/src/TryOn.tsx`, `apps/web/src/tryon/`: the photo screen. `photo.ts` takes a photo
-  in; `bike.worker.ts` does the slow work off the page's thread (reading, tracing, taking the old
-  wheels out) and `work.ts` talks to it; `segmenter.ts` runs the model; `pictures.ts` lists the
-  wheels there are pictures of; `PhotoView.tsx` draws the result; `study.ts` is the form a
-  sample's tracing is kept in. `tyres.ts` decides which tyre a wheel is shown on and what is said
-  of it; `WheelStrip.tsx` and `WheelFacts.tsx` are the Wheels tab, `TyrePanel.tsx` and
-  `TyreGauge.tsx` (the tyre end-on, between the frame's limits) the Tyres tab.
+- `apps/web/src/App.tsx`: opens the question screen, or the bench or the 3D showroom when the
+  address asks (`#bench`, `#showroom`). With no wheel pictures in the build it opens the bench.
+- `apps/web/src/settle/`: the question screen. `questions.ts` works out which wheels meet and what
+  settles it, and `words.ts` what is said of them; neither knows about the page. `memory.ts` is what
+  this browser keeps between visits. `Settle.tsx` is the screen; `Layer.tsx` one pair of wheels on
+  the photo, drawn before it is asked for so that a flip is instant; `SideRow.tsx` a wheel's row;
+  `WheelPicker.tsx`, `BikeSheet.tsx` and `TakeAway.tsx` its sheets; `picture.ts` the picture to keep.
+- `apps/web/src/tryon/useBike.ts`: the bike in the photo, shared by the question screen and the
+  bench: opened, read, traced and named.
+- `apps/web/src/TryOn.tsx`, `apps/web/src/tryon/`: the bench, with every wheel, tyre and depth to
+  try. `photo.ts` takes a photo in; `bike.worker.ts` does the slow work off the page's thread
+  (reading, tracing, taking the old wheels out) and `work.ts` talks to it; `segmenter.ts` runs the
+  model; `pictures.ts` lists the wheels there are pictures of; `PhotoView.tsx` draws the result;
+  `study.ts` is the form a sample's tracing is kept in. `tyres.ts` decides which tyre a wheel is
+  shown on and what is said of it; `WheelStrip.tsx` and `WheelFacts.tsx` are the Wheels tab,
+  `TyrePanel.tsx` and `TyreGauge.tsx` (the tyre end-on, between the frame's limits) the Tyres tab.
 - `apps/web/public/models/`: the segmentation model, with its licence and what was changed.
 - `packages/core/src/{locate,field,trace,read,measure,shape}.ts`: the ruler for real photos.
   `read.ts` says how the steps fit together; `measure.ts` says which ruler gives millimetres.
@@ -170,5 +202,7 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 - `tools/photos/`: fetches makers' photos (`build.py`, `sources.json`) and cuts them out
   (`layers.py`), in Python with OpenCV; `samples.ts` traces the sample photos beforehand, and has
   to be run again after a change to the tracing.
-- `apps/web/e2e/`: `tryon.spec.ts` drives the photo screen on drawings, `showroom.spec.ts` the
-  showroom. Neither uses a rider's or a maker's photo.
+- `apps/web/e2e/`: `settle.spec.ts` drives the question screen on drawings, `tryon.spec.ts` the
+  bench, `showroom.spec.ts` the showroom. `drawings.ts` draws the photos and `photos.ts` the
+  stand-in wheels, told apart by colour. None uses a rider's or a maker's photo. `?photos` in the
+  address makes a build without pictures look for them, which is how the stand-ins are handed over.

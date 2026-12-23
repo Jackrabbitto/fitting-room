@@ -1,26 +1,34 @@
 # Fitting Room
 
-See new parts on a bike before buying them, at true scale. The name is a working title.
+See new wheels on your own bike before buying them, at true scale. The name is a working title.
 
-The app opens on a photo of a bike. Pick a wheel, and the maker's own picture of that wheel goes
-onto the bike: rim, lettering, spokes and hub, at its published depth, behind the fork, the stays
-and the chain. The photo is measured by its own wheels, so it is all to scale. It can be taken from
-the side or from an angle.
+The app opens on a bike and a question worth money about it, such as "How deep is too deep?". Two
+real wheels at a time go on the same photo, in the same spot. You flip between them and keep one by
+eye, and only then see which they were, how deep, how heavy and what tyres they take. The last to
+come is always what the bike already has, so "keep your wheels" is an answer like any other. Then
+bring a photo of your own bike, and ask your own question.
+
+Each wheel is its maker's own picture: rim, lettering, spokes and hub, at its published depth,
+behind the fork, the stays and the chain. The photo is measured by its own wheels, so it is all to
+scale. It can be taken from the side or from an angle.
 
 A gravel wheel will not take a road tyre, so a wheel goes on with a tyre it does take, drawn at its
 true height, and the app sets that beside the widest the frame's maker lists. Whether to run it is
 the rider's call. Tyre width, walls and tread can be changed on their own too.
 
 Everything happens on the rider's device, including the small open segmentation model that works
-out what stands in front of the wheels. The photo is sent nowhere.
+out what stands in front of the wheels. The photo is sent nowhere. Bikes, photos and answers are
+kept in the browser for the next visit, until the rider clears them.
 
 Makers' pictures are the makers' property and are not in this repository, so a copy built from it
-alone has no wheels to put on. It still measures a photo, and redraws the rider's own rims deeper
-or shallower as a ruler is dragged. A named wheel or bike brings its maker's published numbers,
-and the app says where each was read. It is not affiliated with any maker.
+alone has no wheels to compare. It opens on the bench instead, where it still measures a photo, and
+redraws the rider's own rims deeper or shallower as a ruler is dragged. A named wheel or bike brings
+its maker's published numbers, and the app says where each was read. It is not affiliated with any
+maker.
 
-Behind the Photo tab there is also a 3D showroom, which draws bikes from their geometry charts in
-shapes of the app's own.
+Behind the first screen is a bench, with every wheel, tyre and depth to try (`#bench` in the
+address), and behind that a 3D showroom, which draws bikes from their geometry charts in shapes of
+the app's own.
 
 ## Run it
 
@@ -42,7 +50,7 @@ npm run prototype  # the original browser prototype
 
 | Path                   | What it holds                                                                                                                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/web`             | The app: React and Vite. `src/TryOn.tsx` and `src/tryon` are the photo screen; `src/Showroom.tsx` and `src/showroom` the 3D showroom, in three.js.                                                                 |
+| `apps/web`             | The app: React and Vite. `src/settle` is the first screen, a question and two wheels; `src/TryOn.tsx` and `src/tryon` the bench; `src/Showroom.tsx` and `src/showroom` the 3D showroom, in three.js.               |
 | `packages/core`        | Plain TypeScript, no page code. The ruler that reads a real photo, the wheel swap, the tyres, the rim change, the first ruler ported from the prototype, and the skeleton that turns a geometry chart into points. |
 | `packages/catalogue`   | Real bikes, wheelsets and groupsets as numbers. Every number carries the page it was read on, the day, and whose number it is.                                                                                     |
 | `tools/photos`         | Fetches makers' product photos and lifts the wheels and bikes off their backdrops. The photos are the makers' property and are never committed.                                                                    |

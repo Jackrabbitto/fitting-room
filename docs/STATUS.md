@@ -4,11 +4,18 @@ Updated 23 December 2026.
 
 ## Where the build stands
 
-**The app opens on a photo of a bike and puts real wheels on it.** Pick a wheel and the maker's
-own picture of that wheel goes onto the bike: rim, lettering, spokes and hub, at its published
-depth, behind the fork, the stays and the chain, in the photo's own light, and on a tyre it
-takes. It works on photos taken from the side and on photos taken from an angle. The photo is
-measured by its own wheels, so all of it is to scale, and it never leaves the rider's device.
+**The app opens on a bike and a question worth money about it**, such as "How deep is too deep?".
+Two real wheels at a time go on the same photo, in the same spot. The rider flips between them and
+keeps one by eye, and only then sees which they were, how deep, how heavy and what tyres they take.
+The one kept meets the next, and the last to come is always the rider's own, so "keep your wheels"
+is an answer like any other. It ends in something to use: what to check before buying, and a
+picture and a message for a shop or a friend. The next question starts from the wheel that was
+kept, on this visit or the next. Riders can bring a photo of their own and a question of their own.
+
+Each wheel is its maker's own picture: rim, lettering, spokes and hub, at its published depth,
+behind the fork, the stays and the chain, in the photo's own light, and on a tyre it takes. It works
+on photos taken from the side and on photos taken from an angle. The photo is measured by its own
+wheels, so all of it is to scale, and it never leaves the rider's device.
 
 How it came to this, over 22 and 23 December 2026:
 
@@ -31,10 +38,39 @@ How it came to this, over 22 and 23 December 2026:
   discretion. How do we solve for this and provide a good experience". And, with two photos of a
   bike leaning on a tree, taken from three-quarters: "how can we make sure the wheels could be
   thrown onto here as well?" See "Tyres" and "Photos taken from an angle" under Built.
+- Later that day the founder changed the direction. The rule: "Every screen must leave me able to do
+  something I couldn't do before it: read something, respond differently, or decide something. If a
+  screen only welcomes, explains, tests, encourages or reports progress, cut it." For this app: open
+  on a bike and a question to spend money on, compare two real options in the same spot, choose by
+  eye before seeing the numbers, always finish against what is owned already, then let riders ask
+  about their own photo. The renderer and the measuring stay as they are. So the five tabs are no
+  longer the first screen: they are the bench, behind it.
 
 ### Built
 
-1. **The photo screen** (`apps/web/src/TryOn.tsx`: the first screen).
+1. **The question screen** (`apps/web/src/settle`: the first screen).
+   - Which wheels meet is worked out from the makers' published numbers (`questions.ts`), so a
+     question works on any bike, whether or not anyone has said which wheels are on it. "How deep is
+     too deep?" sets the shallow and the deep one of three alike against each other, and brings the
+     one in between. The others: the same look lighter, loud lettering or quiet, going shallow,
+     gravel wheels on a road bike or road ones on a gravel bike, and whether anything beats the
+     wheel kept last. A rider can also set any two wheels against each other.
+   - Neither wheel is named until one is kept. Then both show their numbers, with a link to the page
+     each was read on, and one line says what the choice came to: "You went 22 mm shallower, and
+     76 g lighter." It can be changed there and then.
+   - The answer sets the wheel kept beside the rider's own and says what to check before buying:
+     the maker's tyre sizes beside the rider's, the frame maker's widest, the UCI's limit, and what
+     the app has not checked. "Save or send" makes one picture of the bike on both pairs and a
+     message with the numbers and their pages. Nothing is sent: the rider copies or saves it.
+   - The next visit opens on the next question, from the wheel that was kept, or takes up one left
+     half way (`memory.ts`). The bikes, up to four of the rider's own photos and the answers are kept
+     in that one browser, and one button forgets them all.
+   - While a rider's own photo is traced, the main button asks which wheels are on it and which bike
+     it is, since the answer can use both. Neither has to be said. The two wheels to come can be seen
+     meanwhile, as their makers show them. What traces the photo is fetched as soon as the rider
+     reaches for one, so that it is there by the time one is chosen.
+2. **The bench** (`apps/web/src/TryOn.tsx`): the five tabs that were the first screen until
+   23 December. It is behind the bike's own button, under "Try anything on it".
    - Wheels: every wheel there is a picture of, as picture cards, all together or by road, gravel
      or maker. Picking one puts it on both wheels. Its depth, widths and weight are given beside
      the rider's own depth, with a link to where they were read. Over 65 mm is flagged against the
@@ -49,7 +85,7 @@ How it came to this, over 22 and 23 December 2026:
      and brings the widest tyre the frame's maker lists. A rider whose bike is not in the
      catalogue can give that width. Where two wheels cannot be made out, the rider taps each one.
    - Compare: press and hold the photo, or the button over it, to see it as taken.
-2. **The ruler for real photos** (`packages/core`: `locate`, `field`, `trace`, `read`, `measure`,
+3. **The ruler for real photos** (`packages/core`: `locate`, `field`, `trace`, `read`, `measure`,
    `shape`). A wheel is read as an ellipse at any slant, and each ring keeps its own centre.
    - Every edge votes for where a circle's centre would be: that finds the wheels.
    - Every ring of a wheel is the same ellipse at a different size, so one rule says which way
@@ -61,7 +97,7 @@ How it came to this, over 22 and 23 December 2026:
    - Millimetres come from that line where both wheels show it and agree (317 mm from the hub on
      a 700c wheel), else from one wheel's, else from the tyre's size if given, else from a typical
      tyre. A named bike's chart wheelbase checks the choice and, if nothing agrees, sets the scale.
-3. **Tracing the bike in front of its wheels** (`packages/core`: `segment`, `front`, `outline`,
+4. **Tracing the bike in front of its wheels** (`packages/core`: `segment`, `front`, `outline`,
    `study`; run by `apps/web/src/tryon/bike.worker.ts`). A small open segmentation model
    (MobileSAM, 19 MB, in `apps/web/public/models`) runs on the rider's device and answers "what
    thing is at this point?".
@@ -83,7 +119,7 @@ How it came to this, over 22 and 23 December 2026:
    - `beside.ts` traces the frame, bars and crank past each tyre's edge, so that a wider tyre goes
      behind them.
    - The model draws nothing and moves nothing. It only says which pixels are what.
-4. **Photos taken from an angle** (`packages/core/src/angled.ts`). From three-quarters a wheel is
+5. **Photos taken from an angle** (`packages/core/src/angled.ts`). From three-quarters a wheel is
    a narrow ellipse, the nearer one is drawn much bigger than the other, the front one is often
    turned, and either can run out of the picture. The first reader has nothing to hold on to there,
    so a second takes over, with nothing for the rider to do. It looks for wheels in copies of the
@@ -93,7 +129,7 @@ How it came to this, over 22 and 23 December 2026:
    - Two things cannot be had from an angle and the app says so: the distance between the hubs, and
      tyres narrower than the rider's own (their tread shows beside their wall, and a narrower tyre
      would leave it standing).
-5. **The wheel swap** (`packages/core/src/swap.ts`). The rider's rim, spokes, valve and lettering
+6. **The wheel swap** (`packages/core/src/swap.ts`). The rider's rim, spokes, valve and lettering
    come out; the maker's picture goes in, in the same slanted ellipse, its outer edge where the
    rider's tyre meets the rim and its inner edge at the published depth. The studio's blacks and
    whites are carried to what black and white came out as on the old rim, and the old rim's light
@@ -106,7 +142,7 @@ How it came to this, over 22 and 23 December 2026:
    - What was behind a spoke is drawn in from its two sides. Where they go together they are joined, so
      the edge of a door, the seam between two boards or the rib of a leaf runs on. Where they do not, as
      in grass, each side is folded over it.
-6. **Tyres** (`packages/core/src/tyre.ts` draws them; `apps/web/src/tryon/tyres.ts` decides which).
+7. **Tyres** (`packages/core/src/tyre.ts` draws them; `apps/web/src/tryon/tyres.ts` decides which).
    The photo's own tyre is unrolled, what hides it filled in from either side, and drawn back as
    high as the new width stands, behind the frame. What a lower tyre leaves bare is drawn in from
    the ground or wall past it. Knobs and tan walls are this app's own drawing, and no maker's.
@@ -122,33 +158,33 @@ How it came to this, over 22 and 23 December 2026:
      any wheel by hand, the rider's own included.
    - **Walls are told by their colour**, not by how bright they are: low sun makes black walls pale.
      Only the walls that would change the picture are offered, or both where the two tyres differ.
-7. **The rim change** (`packages/core/src/rim.ts`), behind the Depth tab. The band between the
+8. **The rim change** (`packages/core/src/rim.ts`), behind the Depth tab. The band between the
    rim's inner edge and the line where tyre meets rim is unrolled once and redrawn at any depth.
    It now keeps what stands in front of the wheel still, by the same tracing.
-8. **44 real wheels.** `tools/photos` fetches each maker's own side-on picture, lifts the wheel
+9. **44 real wheels.** `tools/photos` fetches each maker's own side-on picture, lifts the wheel
    off its backdrop and measures its rim: Zipp (11), ENVE (10), Scope (5), Roval (5), Cadex (4),
    Bontrager (4), Reserve (3) and Campagnolo (2). Thirteen are gravel wheels and four more are sold
    for road and gravel both. Scope photographs its wheels with a brake disc on; it is taken out from
    behind the spokes, since the rider's own disc stays. The pictures are the makers' and are not in
    the repository.
-9. **The first ruler, in TypeScript** (`packages/core`: `find`, `rings`, `ruler`, `morph`). The
-   prototype's measuring, wheel finder and rim-depth morph, ported with no page code. It gives
-   the prototype's answers to the last bit on every function. This was the brief's M0. It reads
-   generated photos and is no longer what the app uses.
-10. **The skeleton** (`packages/core/src/skeleton.ts`). A geometry chart in, the frame's points
+10. **The first ruler, in TypeScript** (`packages/core`: `find`, `rings`, `ruler`, `morph`). The
+    prototype's measuring, wheel finder and rim-depth morph, ported with no page code. It gives
+    the prototype's answers to the last bit on every function. This was the brief's M0. It reads
+    generated photos and is no longer what the app uses.
+11. **The skeleton** (`packages/core/src/skeleton.ts`). A geometry chart in, the frame's points
     out: axles, bottom bracket, head tube, seat tube, and where spacers and a stem put the bar. It
     takes a chart's head tube length or its fork length, whichever the chart prints.
-11. **The catalogue** (`packages/catalogue`). Real bikes and parts as numbers, each with the page
+12. **The catalogue** (`packages/catalogue`). Real bikes and parts as numbers, each with the page
     it was read on, the day, whose number it is, and how it was read.
     - Six bikes, every size: Cervélo S5, Canyon Aeroad CFR, Specialized S-Works Tarmac SL9 and
       SL8, Specialized S-Works Crux 5, Canyon Grail CFR. Each has the widest tyre its maker lists,
       read from the maker's own page.
-    - 44 wheelsets from the eight makers above. 38 of them were read from the makers' own pages on
-      23 December. 41 have a narrowest or a widest tyre, as a limit or as advice: Bontrager gives
+    - 44 wheelsets from the eight makers above, read from the makers' own pages on 23 December but
+      for a few widths and spoke counts. 41 have a narrowest or a widest tyre, as a limit or as advice: Bontrager gives
       none for three.
     - Four groupsets: Shimano Dura-Ace R9200, Campagnolo Super Record 13, SRAM Red AXS, SRAM Red
       XPLR AXS, with every chainring pairing and cassette read.
-12. **The 3D showroom** (`apps/web/src/Showroom.tsx`, reached from the Photo tab). One bike in 3D on a dark polished floor or in a white studio,
+13. **The 3D showroom** (`apps/web/src/Showroom.tsx`, reached from the bench's Photo tab). One bike in 3D on a dark polished floor or in a white studio,
     with a tray of seven tabs:
 
 - Bike: the sample frame or a real bike, and its size. A real bike is drawn as one of three
@@ -174,7 +210,7 @@ How it came to this, over 22 and 23 December 2026:
 - Sources: a sheet listing every published number on the bike shown, the page it was read on
   and the day.
 
-13. **The makers' photo view**, inside the 3D showroom. A maker's own studio photo of a bike with another maker's wheels put in
+14. **The makers' photo view**, inside the 3D showroom. A maker's own studio photo of a bike with another maker's wheels put in
     at true scale: the rims and spokes are lifted out of the bike photo, the new wheels' photos
     go in behind, and the bike's own frame, tyres, chain, cassette and rotors stay in front.
 
@@ -185,9 +221,10 @@ How it came to this, over 22 and 23 December 2026:
 - Each bike photo is measured by its own wheels. Its scale is set from the maker's wheelbase
   chart, and a wheel is drawn so its rim is as deep as its maker publishes.
 
-14. **Checks.** Format, lint and types; unit checks; the wheel finder on generated photos; the
+15. **Checks.** Format, lint and types; unit checks; the wheel finder on generated photos; the
     catalogue's data check; the app driven in Chrome at phone and desktop sizes, served with its
-    live headers. GitHub runs them on every push (`.github/workflows/checks.yml`).
+    live headers. GitHub runs them on every push to `main` and on every pull request
+    (`.github/workflows/checks.yml`).
 
 ### Not built
 
@@ -195,7 +232,9 @@ How it came to this, over 22 and 23 December 2026:
   tread and lettering, does not go on.
 - Every other part on a photo: handlebars, saddles, groupsets, cages, pedals.
 - A different wheel front and rear.
-- Nudging the rings by hand, a camera guide, pinning looks to flick between, saving and sharing.
+- **Prices.** The app gives none and says to ask the shop.
+- Nudging the rings by hand, and a camera guide.
+- Sharing by link, or carrying what is kept to another device.
 - Photoreal "Develop" renders and accounts.
 - Any maker's own shapes or logos in the 3D showroom.
 
@@ -237,10 +276,21 @@ How it came to this, over 22 and 23 December 2026:
   lower one stands at its own height; a wider one goes behind the frame, the derailleur, a petal
   and the grass; lettering on the old tyre is covered; knobs come out the size of a real knob's;
   ground drawn in behind a much lower tyre is as sharp as the ground beside it.
+- **Which wheels meet, and what is said of them**: on a road bike and a gravel one, with their wheels
+  named and not, every question ends against the rider's own whichever way it goes; the next starts
+  from the wheel kept; a choice is told in the makers' own millimetres and grams, front and rear
+  apart where they differ; published numbers at odds are flagged and the call is left to the rider;
+  and what this device kept is read back as it was written, or left alone if it is something else.
+- **The question screen in Chrome**, with the real model running in the page, at 390 by 760, 390 by
+  664, 360 by 640 and 320 by 568: no name or number shows before a wheel is kept; the last to come is
+  always the rider's own; "keep mine" and "I'd swap to these" both end in an answer; everything stays
+  on the screen; a wheel's picture that does not come is said, and fetched when asked again; a
+  rider's own photo is there on the next visit with the next question on it, a question left half
+  way goes on, and one button forgets the lot; and it all works where the browser keeps nothing.
 - **Which tyre a wheel is shown on**, for every wheel in the catalogue, every bike and any tyre:
   always inside its maker's sizes unless the rider picks otherwise, and nothing the app says ever
   claims a tyre or wheel fits.
-- **The photo screen in Chrome** at 390 by 760, 390 by 664, 360 by 640 and 1280 by 800, with the
+- **The bench in Chrome** at 390 by 760, 390 by 664, 360 by 640 and 1280 by 800, with the
   real model running in the page, on the drawn sample and on drawings handed over as a rider's
   photo: picking a wheel puts its picture on both wheels, behind the fork, and changes nothing
   above them by a pixel; a gravel wheel goes on a road bike with the tyre it needs, and both
@@ -323,7 +373,24 @@ What this does and does not show:
 
 Found while building.
 
-The photo screen and the new ruler:
+The question screen:
+
+- **No rider has tried it, and it has not been on a real phone.** Whether two at a time, by eye,
+  settles a question for someone is the first thing to find out.
+- **A photo of the rider's own takes a while before the first wheel is on it**: in a desktop Chrome,
+  about 20 seconds from the side and 30 to 45 from an angle, once the model has been fetched. The
+  model is fetched while the rider is finding the photo. Naming the wheels and the bike fills the
+  first few seconds, and the two wheels to come can be seen; the rest is waiting, which is against
+  the rule. After that, and on the next visit, the bike is there in 3.
+- **No prices**, so an answer is about looks, depth, weight and published limits, not value.
+- **Loud or quiet lettering is judged by eye**, from a list of seven loud wheels and eleven quiet. A
+  wheel on neither list never comes up in that question.
+- **A wheel whose maker gives no weight never comes up as a lighter one**: Bontrager's four and the
+  Zipp 303 XPLR S.
+- **What is kept can be lost.** It lives in one browser. Safari clears what a site has kept after
+  about a week without a visit, and a private window keeps nothing.
+
+The bench, the ruler and the wheel swap:
 
 - **Hard photos read a few millimetres out**: see the section above. Black rims on a dark wall,
   grass over the tyres, and a floor as dark as the tyre are the hard cases. The app says "about"
@@ -367,10 +434,10 @@ The photo screen and the new ruler:
   Tyre width is the only thing set beside the frame's.
 - **Three of Bontrager's wheels have no published tyre sizes**, so they are shown on whatever is on
   the bike. Trek's pages also leave out rim widths, and some of ENVE's do.
-- **The first wheel on a new photo takes a while.** In a desktop Chrome, on the one thread the page
-  is allowed, a photo from the side is read in 1 to 2 seconds and has its first wheel about 14
-  later; one from an angle takes 9 to 18 to read and then about 18. Each wheel or tyre after that
-  goes on in about a third of a second. It has not been timed on a phone. The first photo also
+- **Where that time goes.** In a desktop Chrome, on the one thread the page is allowed, a photo from
+  the side is read in 1 to 2 seconds and traced in about 14 to 18; one from an angle takes 9 to 18 to
+  read and then about 18. Each wheel or tyre after that goes on in about a third of a second. It has
+  not been timed on a phone. The first photo also
   fetches 19 MB of model and 15 MB of runtime (4 MB packed). The page stays usable meanwhile: the
   work is off its main thread.
 - **The first screen of a build with no photos is the drawn sample bike**, which the founder
@@ -405,12 +472,13 @@ prototype's too, since the port matches it.
   the rim to the published depth where the cut leaves room, within 1.5 mm otherwise.
 - **Specialized's bikes have no photos yet**: its product photos are on a host the build session
   cannot reach (`media.specialized.com`).
-- **The bikes' geometry charts, the groupsets and six of the wheels are provisional.** The makers'
-  sites could not be opened when those were read, so each number is from a search engine's extract
-  of the page, read twice, and the two reads agreed. The Sources sheet marks them provisional. They
-  need reading again from the pages before the app goes public. The other 38 wheels, every tyre size
-  and each frame's widest tyre were read from the makers' own pages. Where sources disagreed, the
-  entry's note says so.
+- **The bikes' geometry charts and the groupsets are provisional.** The makers' sites could not be
+  opened when those were read, so each number is from a search engine's extract of the page, read
+  twice, and the two reads agreed. The Sources sheet marks them provisional. They need reading again
+  from the pages before the app goes public. Of the wheels, only the outer widths and spoke counts of
+  three of ENVE's and the spoke count of Zipp's 303 XPLR SW still are. Every wheel's depth, weight
+  and tyre sizes, and each frame's widest tyre, were read from the makers' own pages: that is all
+  the question screen shows. Where sources disagreed, the entry's note says so.
 - **Canyon prints no fork offset.** For the Aeroad and the Grail it is worked out from the
   chart's own wheelbase, and labelled as worked out.
 - **A named bike is not a model of that bike.** It is one of three generic frames on the maker's
@@ -442,7 +510,13 @@ Each can be changed.
   `tools/segmenter/shrink.py`, and each travels inside a WebAssembly file, because the private
   preview's host serves no `.onnx`. The site's rules now let the page run compiled code of its own.
 - A wheel is offered only where the build carries a picture of it. A build from the repository
-  alone carries none, so it opens on the Depth tab with no Wheels tab.
+  alone carries none, so it has no question to ask, and opens on the bench's Depth tab.
+- The two wheels of a question are not named until one is kept, so that the eye goes first. A wheel
+  that has been met before, and the rider's own, are named.
+- Which wheels meet follows from published numbers and the two short lists of loud and quiet
+  lettering. Nobody can pay to be in it.
+- The rider's own wheels come last in every question, so that keeping them is always an answer.
+- What a rider settles, and up to four of their photos, are kept in their browser and nowhere else.
 - A wheel that will not take the rider's tyres is shown, on the narrowest tyre it does take, and not
   greyed out or hidden. The brief's rule holds: the app sets published numbers side by side, and
   never says a part fits or does not.
@@ -457,27 +531,30 @@ Each can be changed.
 
 ## Waiting on the founder
 
-1. **DT Swiss.** Cleared, but not in: every picture found on its shop pages is taken from
+1. **The question screen: yes or no.** It is on the branch `claude/settle-a-question` and in a private
+   preview of its own. `main` and the first private preview still open on the bench, and stay as they
+   are until the founder says yes.
+2. **DT Swiss.** Cleared, but not in: every picture found on its shop pages is taken from
    three-quarters. Its side-on ones are probably on its brand site, `brandplatform.dtswiss.com`,
    which this environment does not allow.
-2. **More photos, and the files as the camera made them.** The brief asks for twelve. Seven have
+3. **More photos, and the files as the camera made them.** The brief asks for twelve. Seven have
    come, of two bikes, shrunk in sending to about a sixth of a phone photo's pixels. More pixels
    are more millimetres, and other bikes and wheels would show whether the ruler's thresholds hold.
-3. **What is on the gravel bike.** Its tyres read about 45 mm tall against a labelled 55.
-4. **The founder's photos in the private preview.** Three of the seven open it as samples. The one
+4. **What is on the gravel bike.** Its tyres read about 45 mm tall against a labelled 55.
+5. **The founder's photos in the private preview.** Three of the seven open it as samples. The one
    taken indoors and the three in a garden are not in it: they show a home. Say if any should go in
    or come out. None is in the repository.
-5. **Makers' permission before anything public.** The founder approved fetching makers' photos
+6. **Makers' permission before anything public.** The founder approved fetching makers' photos
    for the private preview. They are the makers' property. A public launch needs each maker's
    permission, or a dealer or affiliate agreement that covers its images.
-6. **The repository is public.** Makers' and riders' photos are kept out of it. The brief names
+7. **The repository is public.** Makers' and riders' photos are kept out of it. The brief names
    the founder and sets out the business plan, so no copy of it has been added either. Say
    whether to make the repository private.
-7. **Shimano's wheels.** Its site refuses automated visits, and was left alone.
-8. **Netlify.** Nothing has been deployed. A deploy from the repository would open on the drawn
+8. **Shimano's wheels.** Its site refuses automated visits, and was left alone.
+9. **Netlify.** Nothing has been deployed. A deploy from the repository would open on the drawn
    sample bike.
-9. **From the brief, still open:** the name, the monthly spend cap for Develop, where saved
-   photos live and for how long.
+10. **From the brief, still open:** the name, the monthly spend cap for Develop, and where saved
+    photos live and for how long: for now in the rider's browser, until they or it clears them.
 
 ## The 3D trial, and the question it raised
 
@@ -519,14 +596,15 @@ around the rider's own photo the same day.
 
 Suggested order, for the founder to confirm or change.
 
-1. **Try it on a real phone**, and shorten the wait on the first photo.
-2. **A different wheel front and rear**, and two looks side by side.
-3. **Save and share the picture.**
+1. **Try it on a real phone**, and shorten the wait on a rider's own photo.
+2. **Prices**, so that an answer can weigh money too. Where they would come from is the founder's
+   choice: makers' own pages, a shop, or an affiliate agreement.
+3. **A different wheel front and rear.**
 4. **Steady the ruler**, with more real photos: which line is where tyre meets rim, the wheelbase
    for a camera that stood close, and rims seen from an angle.
 5. **DT Swiss**, and any wheel a rider asks for that is not there.
 6. **Handlebars and cockpits, then groupsets**, on the photo. A crank or bar is not flat to the
    camera the way a wheel is, so these are harder than wheels and may need a paid image service
    ("Develop" in the brief): that needs the founder's say-so, a key and a spend cap.
-7. **Read the first catalogue entries again from the makers' pages**: the bikes' geometry charts,
-   the groupsets and six wheels are still from search extracts.
+7. **Read the rest of the catalogue again from the makers' pages**: the bikes' geometry charts,
+   the groupsets and a few wheels' widths and spoke counts are still from search extracts.
