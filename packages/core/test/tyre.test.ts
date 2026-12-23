@@ -1,0 +1,285 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  prepareSwap,
+  prepareTyre,
+  renderTyre,
+  RIM_EDGE_RADIUS_MM,
+  studyBike,
+  toGray,
+  toRound,
+  tyreStandsMm,
+  type BikeStudy,
+  type TyreLayer,
+  type TyreLook,
+} from '../src/index.ts';
+import {
+  COLOUR,
+  colourSegmenter,
+  LAWN,
+  PETAL,
+  PRINT,
+  scene,
+  SCENE,
+  TYRE_MM,
+  type Extras,
+  type Scene,
+} from './support/scene.ts';
+
+const { W, H, pxPerMm, wheelbase } = SCENE;
+/** The drawn tyre's own width, from how far it stands past the rim. */
+const OWN_MM = (TYRE_MM - RIM_EDGE_RADIUS_MM + 6) / 1.04;
+
+/** A drawn bike, studied, with both tyres ready to be drawn again. */
+class Drawn {
+  readonly s: Scene;
+  readonly model: ReturnType<typeof colourSegmenter>;
+  study!: BikeStudy;
+  layers!: Record<'rear' | 'front', TyreLayer>;
+
+  constructor(extras: Extras, model: Parameters<typeof colourSegmenter>[0] = {}) {
+    this.s = scene(false, undefined, SCENE, extras);
+    this.model = colourSegmenter(model);
+  }
+
+  async ready() {
+    const { px, bike } = this.s;
+    const grey = { g: toGray(px, W, H), W, H, k: 1 };
+    this.study = await studyBike(px, W, H, grey, bike, this.model, { wheelbaseMm: wheelbase });
+    const layer = (side: 'left' | 'right', which: 'rear' | 'front') => {
+      const w = this.study.bike[side];
+      const m = this.study.measure[side];
+      const front = this.study.front[which];
+      const wheel = { shape: w.shape, cx: w.inner.cx, cy: w.inner.cy, inner: w.inner.r, edge: m.edge };
+      const { white } = prepareSwap(px, W, H, wheel, m.pxPerMm, front);
+      if (!w.tyre) throw new Error('no tyre');
+      return prepareTyre(px, W, H, { shape: w.shape, edge: m.edge, tyre: w.tyre }, m.pxPerMm, front, white);
+    };
+    this.layers = { rear: layer('left', 'rear'), front: layer('right', 'front') };
+  }
+
+  /** The photo with a tyre this wide on one wheel, and which of its pixels were drawn over. */
+  draw(which: 'rear' | 'front', widthMm: number, how: Partial<TyreLook> = {}) {
+    const layer = this.layers[which];
+    const tall = layer.tall + (tyreStandsMm(widthMm) - tyreStandsMm(OWN_MM)) * layer.pxPerMm;
+    const over = new Uint8ClampedArray(layer.w * layer.h * 4);
+    const changed = renderTyre(layer, { tall, tread: 'own', wall: 'own', ...how }, over);
+    const px = new Uint8ClampedArray(this.s.px);
+    const touched = new Uint8Array(W * H);
+    for (let y = 0; y < layer.h; y++) {
+      for (let x = 0; x < layer.w; x++) {
+        const o = (y * layer.w + x) * 4;
+        const p = (layer.y0 + y) * W + layer.x0 + x;
+        const a = over[o + 3] / 255;
+        if (a > 0.02) touched[p] = 1;
+        for (let c = 0; c < 3; c++) px[p * 4 + c] = px[p * 4 + c] * (1 - a) + over[o + c] * a;
+      }
+    }
+    return { px, touched, changed };
+  }
+
+  /** Every pixel near a wheel, with its distance from the hub in millimetres and its direction in degrees. */
+  *near(which: 'rear' | 'front', from: number, to: number) {
+    const { inner, shape } = this.s.bike[which === 'rear' ? 'left' : 'right'];
+    const m = toRound(shape);
+    // straight up on the bike is straight up the photo, or near enough, on a wheel this little turned
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const dx = x + 0.5 - inner.cx;
+        const dy = y + 0.5 - inner.cy;
+        const u = m.a * dx + m.b * dy;
+        const v = m.c * dx + m.d * dy;
+        const mm = Math.hypot(u, v) / pxPerMm;
+        if (mm < from || mm > to) continue;
+        yield { p: y * W + x, mm, deg: ((Math.atan2(-v, u) * 180) / Math.PI + 360) % 360 };
+      }
+    }
+  }
+
+  /** The mean colour of a band round a wheel, over directions nothing stands in front of. */
+  band(px: Uint8ClampedArray, which: 'rear' | 'front', from: number, to: number, a = 0, b = 360) {
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (const { p, deg } of this.near(which, from, to)) {
+      if (this.s.front[p] || deg < a || deg > b) continue;
+      for (let c = 0; c < 3; c++) sum[c] += px[p * 4 + c];
+      n++;
+    }
+    return sum.map((v) => v / n);
+  }
+}
+
+/** Directions clear of the frame, the stays and the fork, on both wheels. */
+const CLEAR = { rear: [100, 240], front: [-0, 70] } as const;
+const like = (a: readonly number[], b: readonly number[]) => Math.max(...a.map((v, c) => Math.abs(v - b[c])));
+const at = (px: Uint8ClampedArray, p: number) => [px[p * 4], px[p * 4 + 1], px[p * 4 + 2]];
+
+describe('another tyre', () => {
+  const bike = new Drawn({ frame: true, changer: true });
+  beforeAll(() => bike.ready());
+
+  for (const which of ['rear', 'front'] as const) {
+    const [a, b] = CLEAR[which];
+
+    it(`leaves the photo alone where the ${which} tyre is the one asked for`, () => {
+      expect(bike.draw(which, OWN_MM).changed).toBe(false);
+    });
+
+    it(`stands a wider ${which} tyre at its own height`, () => {
+      const wide = 45;
+      const edge = RIM_EDGE_RADIUS_MM + tyreStandsMm(wide);
+      expect(edge).toBeGreaterThan(TYRE_MM + 10);
+      const { px } = bike.draw(which, wide);
+      expect(like(bike.band(px, which, TYRE_MM + 1, edge - 2, a, b), COLOUR.tyre)).toBeLessThan(8);
+      expect(like(bike.band(px, which, edge + 2, edge + 8, a, b), COLOUR.wall)).toBeLessThan(6);
+    });
+
+    it(`draws in what a lower ${which} tyre leaves bare`, () => {
+      const edge = RIM_EDGE_RADIUS_MM + tyreStandsMm(23);
+      expect(edge).toBeLessThan(TYRE_MM - 7);
+      const { px } = bike.draw(which, 23);
+      expect(like(bike.band(px, which, RIM_EDGE_RADIUS_MM + 3, edge - 2, a, b), COLOUR.tyre)).toBeLessThan(8);
+      expect(like(bike.band(px, which, edge + 2, TYRE_MM + 6, a, b), COLOUR.wall)).toBeLessThan(6);
+    });
+
+    it(`passes a wider ${which} tyre behind the frame`, () => {
+      const { px, touched } = bike.draw(which, 50);
+      let there = 0;
+      let kept = 0;
+      for (const { p } of bike.near(which, RIM_EDGE_RADIUS_MM + 3, RIM_EDGE_RADIUS_MM + tyreStandsMm(50))) {
+        // the body of each part: its edge is half wall already, and may be drawn either way
+        if ([p, p - 1, p + 1, p - W, p + W].some((q) => !bike.s.front[q])) continue;
+        there++;
+        if (!touched[p] || like(at(px, p), at(bike.s.px, p)) < 12) kept++;
+      }
+      expect(there).toBeGreaterThan(1500);
+      expect(kept / there).toBeGreaterThan(0.96);
+    });
+  }
+
+  it('finds the front derailleur over the tyre', () => {
+    expect(bike.study.front.rear.parts.map((p) => p.name)).toContain('front derailleur');
+  });
+
+  it('gives a tyre tan walls, and leaves its tread black', () => {
+    const stands = tyreStandsMm(OWN_MM);
+    const { px } = bike.draw('front', OWN_MM, { wall: 'tan' });
+    const across = (from: number, to: number) =>
+      bike.band(
+        px,
+        'front',
+        RIM_EDGE_RADIUS_MM + from * stands,
+        RIM_EDGE_RADIUS_MM + to * stands,
+        ...CLEAR.front,
+      );
+    const [r, g, b] = across(0.2, 0.5);
+    expect(r).toBeGreaterThan(g + 10);
+    expect(g).toBeGreaterThan(b + 10);
+    expect(like(across(0.8, 0.95), COLOUR.tyre)).toBeLessThan(8);
+  });
+
+  it('gives a gravel tyre knobs of a knob’s real size, whatever the photo’s', () => {
+    const wide = 45;
+    const { px } = bike.draw('front', wide, { tread: 'knobs' });
+    // brightness along the outer part of the tyre, over a stretch clear of everything
+    const edge = RIM_EDGE_RADIUS_MM + tyreStandsMm(wide);
+    const by = new Map<number, number[]>();
+    for (const { p, deg } of bike.near('front', edge - 7, edge - 4)) {
+      if (deg > 65) continue;
+      const key = Math.floor(deg * 4);
+      by.set(key, [...(by.get(key) ?? []), px[p * 4]]);
+    }
+    const along = [...by.entries()]
+      .sort((p, q) => p[0] - q[0])
+      .map(([, v]) => v.reduce((t, n) => t + n, 0) / v.length);
+    const middle = along.reduce((t, v) => t + v, 0) / along.length;
+    let turns = 0;
+    for (let i = 1; i < along.length; i++) if (along[i - 1] < middle && along[i] >= middle) turns++;
+    const pitch = (65 * (Math.PI / 180) * edge) / turns;
+    expect(pitch).toBeGreaterThan(8);
+    expect(pitch).toBeLessThan(11);
+  });
+});
+
+describe('a narrow strip of wall between a tyre and a tube', () => {
+  const bike = new Drawn({ frame: true }, { runsIn: true });
+  beforeAll(() => bike.ready());
+
+  it('is covered by a wider tyre, which is seen to meet the tube', () => {
+    for (const which of ['rear', 'front'] as const) {
+      const { px } = bike.draw(which, 45, { tread: 'slick' });
+      let wall = 0;
+      let left = 0;
+      let tube = 0;
+      let kept = 0;
+      const [from, to] = which === 'rear' ? [0, 45] : [115, 160];
+      for (const { p, deg } of bike.near(which, TYRE_MM + 2, TYRE_MM + 11)) {
+        if (deg < from || deg > to) continue;
+        const was = at(bike.s.px, p);
+        if (like(was, COLOUR.wall) < 8) {
+          wall++;
+          if (like(at(px, p), COLOUR.wall) < 60) left++;
+        } else if (like(was, COLOUR.tube) < 8) {
+          tube++;
+          if (like(at(px, p), COLOUR.tube) < 40) kept++;
+        }
+      }
+      expect(wall).toBeGreaterThan(200);
+      expect(left / wall).toBeLessThan(0.04);
+      expect(kept / tube).toBeGreaterThan(0.93);
+    }
+  });
+});
+
+describe('what is on a tyre and what is in front of it', () => {
+  const bike = new Drawn({ frame: true, print: true, petal: true });
+  beforeAll(() => bike.ready());
+
+  it('takes lettering for the tyre’s own, and covers it with another tyre', () => {
+    const { px } = bike.draw('front', 40, { tread: 'slick' });
+    let printed = 0;
+    let left = 0;
+    for (const { p } of bike.near('front', PRINT.low + 1, PRINT.high - 1)) {
+      if (like(at(bike.s.px, p), COLOUR.print) > 30) continue;
+      printed++;
+      if (px[p * 4] > 90) left++;
+    }
+    expect(printed).toBeGreaterThan(600);
+    expect(left / printed).toBeLessThan(0.03);
+  });
+
+  it('keeps a petal in front of a wider tyre, on the old tyre and past it', () => {
+    const { px } = bike.draw('rear', 45, { tread: 'slick' });
+    const out = Math.hypot(PETAL.x, PETAL.y);
+    let there = 0;
+    let kept = 0;
+    for (const { p } of bike.near('rear', out - 30, out + 30)) {
+      if (like(at(bike.s.px, p), COLOUR.petal) > 20) continue;
+      there++;
+      if (like(at(px, p), COLOUR.petal) < 40) kept++;
+    }
+    expect(there).toBeGreaterThan(600);
+    expect(kept / there).toBeGreaterThan(0.92);
+  });
+});
+
+describe('a bike standing in grass', () => {
+  const bike = new Drawn({ lawn: true });
+  beforeAll(() => bike.ready());
+
+  it('stands a wider tyre in the same grass, not on top of it', () => {
+    for (const which of ['rear', 'front'] as const) {
+      const { px } = bike.draw(which, 45, { tread: 'slick' });
+      let lawn = 0;
+      let covered = 0;
+      for (const { p, mm, deg } of bike.near(which, TYRE_MM + 1, TYRE_MM + 12)) {
+        const down = -mm * Math.sin((deg * Math.PI) / 180);
+        if (down < LAWN.low + 4) continue;
+        if (like(at(bike.s.px, p), COLOUR.lawn) > 20) continue;
+        lawn++;
+        if (like(at(px, p), COLOUR.lawn) > 60) covered++;
+      }
+      expect(lawn).toBeGreaterThan(300);
+      expect(covered / lawn).toBeLessThan(0.12);
+    }
+  });
+});

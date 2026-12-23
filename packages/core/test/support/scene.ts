@@ -33,6 +33,11 @@ export const COLOUR = {
   ring: [160, 118, 40],
   cassette: [128, 60, 20],
   mech: [175, 60, 175],
+  tube: [96, 40, 150],
+  changer: [40, 130, 140],
+  print: [230, 120, 20],
+  petal: [235, 70, 150],
+  lawn: [90, 170, 40],
 } as const;
 
 type Name = keyof typeof COLOUR;
@@ -40,11 +45,32 @@ const css = (n: Name) => `rgb(${COLOUR[n].join(',')})`;
 
 export interface Scene {
   px: Uint8ClampedArray;
-  /** 1 wherever something stands in front of a wheel. */
+  /** 1 wherever something stands in front of a wheel, or would in front of a larger one. */
   front: Uint8Array;
   bike: BikeReading;
   shape: Shape;
 }
+
+/** What else can be drawn. */
+export interface Extras {
+  /** A seat tube and a down tube, each a few millimetres clear of its tyre. */
+  frame?: boolean;
+  /** A front derailleur, half over the rear tyre. */
+  changer?: boolean;
+  /** Orange lettering along the front tyre's side wall. */
+  print?: boolean;
+  /** A petal over the back of the rear tyre, and past it. */
+  petal?: boolean;
+  /** A lawn the wheels stand in, its blades coming up in front of both tyres. */
+  lawn?: boolean;
+}
+
+/** Where the lettering is on the front tyre: its first direction and its last, and how far out, in millimetres. */
+export const PRINT = { from: -0.95, to: -0.45, low: 326, high: 336 };
+/** The petal: its middle, and half its length and half its width, in millimetres from the rear hub. */
+export const PETAL = { x: -300, y: 172, long: 26, wide: 14 };
+/** How far below the hubs the lawn's surface is, and how far its blades come up, in millimetres. */
+export const LAWN = { low: 336, tips: 318 };
 
 /**
  * @param facesLeft draw the bike pointing left, as seen from its other side
@@ -54,6 +80,7 @@ export function scene(
   facesLeft = false,
   slant: Shape = { q: 0.93, phi: 0.3 },
   { W, H }: { W: number; H: number } = SCENE,
+  extras: Extras = {},
 ): Scene {
   const { pxPerMm: k, wheelbase } = SCENE;
   const rear = [(W - wheelbase * k) / 2, 560] as const;
@@ -137,6 +164,13 @@ export function scene(
     // lettering, three blocks round the rim
     for (const a of [0.9, 3.0, 5.1])
       ring('ink', RIM_EDGE_RADIUS_MM - 12, RIM_EDGE_RADIUS_MM - 36, a, a + 0.42);
+    if (extras.print && hub) {
+      // a dozen letters with gaps between them; a canvas turns the other way to a protractor
+      for (let i = 0; i < 12; i++) {
+        const a = PRINT.from + ((PRINT.to - PRINT.from) * i) / 12;
+        ring('print', PRINT.high, PRINT.low, -a - 0.028, -a);
+      }
+    }
     disc(wheels, 'spoke', hub, 0, 0, 24);
   }
 
@@ -166,7 +200,31 @@ export function scene(
   bar(parts, 'chainstay', 0, [0, 0], [403, -72], 24, 32);
   bar(parts, 'stay', 0, [0, 0], [360 * Math.cos(0.9), 360 * Math.sin(0.9)], 22, 26);
   disc(parts, 'ring', 0, 403, -72, 98);
+  if (extras.frame) {
+    bar(parts, 'tube', 0, [403, -72], [262, 404], 32, 32);
+    bar(parts, 'tube', 0, [403, -72], [wheelbase - 140, 395], 40, 40);
+    disc(parts, 'ring', 0, 403, -72, 98);
+  }
+  if (extras.changer) bar(parts, 'changer', 0, [344, 50], [350, 86], 58, 58);
   bar(parts, 'fork', wheelbase, [0, 0], [-162, 350], 22, 50);
+  if (extras.petal) {
+    parts.fillStyle = css('petal');
+    parts.beginPath();
+    parts.ellipse(...at(0, PETAL.x, PETAL.y), PETAL.long * k, PETAL.wide * k, 0.5, 0, Math.PI * 2);
+    parts.fill();
+  }
+  if (extras.lawn) {
+    parts.fillStyle = css('lawn');
+    const [, top] = at(0, 0, -LAWN.low);
+    parts.fillRect(-W, top, 3 * W, H);
+    for (let mm = -400; mm < wheelbase + 400; mm += 15) {
+      parts.beginPath();
+      parts.moveTo(...at(0, mm - 3, -LAWN.low - 2));
+      parts.lineTo(...at(0, mm + 1, -LAWN.tips - (mm % 2 ? 0 : 5)));
+      parts.lineTo(...at(0, mm + 3, -LAWN.low - 2));
+      parts.fill();
+    }
+  }
 
   const over = parts.canvas.getContext('2d').getImageData(0, 0, W, H).data;
   const under = wheels.canvas.getContext('2d').getImageData(0, 0, W, H).data;
@@ -208,8 +266,10 @@ export function scene(
  * Answers as the model does, but by colour: the thing at a point is everything of its colour that
  * is joined to it. The other three answers are the kind of wrong the real one gives: the whole
  * wheel, a scrap, and nothing.
+ *
+ * @param runsIn fill narrow gaps in what is found, as the real model does between a tyre and a tube
  */
-export function colourSegmenter(): Segmenter<Float32Array> & { asked: number } {
+export function colourSegmenter({ runsIn = false } = {}): Segmenter<Float32Array> & { asked: number } {
   const n = SEGMENT_INPUT * SEGMENT_INPUT;
   const M = SEGMENT_MASK;
   const cell = SEGMENT_INPUT / M;
@@ -254,9 +314,24 @@ export function colourSegmenter(): Segmenter<Float32Array> & { asked: number } {
           }
         }
       });
+      if (runsIn) {
+        const reach = 3;
+        const grown = (v: Uint8Array, to: 0 | 1) =>
+          v.map((_, at) => {
+            for (let dj = -reach; dj <= reach; dj++)
+              for (let di = -reach; di <= reach; di++) {
+                const i = (at % M) + di;
+                const j = ((at / M) | 0) + dj;
+                if (i >= 0 && j >= 0 && i < M && j < M && v[j * M + i] === to) return to;
+              }
+            return v[at];
+          });
+        const found = Uint8Array.from({ length: M * M }, (_, at) => (masks[at] > 0 ? 1 : 0));
+        grown(grown(found, 1), 0).forEach((on, at) => (masks[at] = on ? 8 : -8));
+      }
       for (let j = 0; j < M; j++) {
         for (let i = 0; i < M; i++) {
-          if (Math.hypot(i - M / 2, j - M / 2) < M * 0.38) masks[M * M + j * M + i] = 8;
+          if (Math.hypot(i - M / 2, j - M / 2) < M * 0.35) masks[M * M + j * M + i] = 8;
           if (Math.hypot(i - M / 2, j - M / 2) < 5) masks[2 * M * M + j * M + i] = 8;
         }
       }

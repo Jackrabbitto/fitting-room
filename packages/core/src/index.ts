@@ -65,3 +65,5 @@ export { studyBike } from './study.ts';
 export type { BikeStudy } from './study.ts';
 export { prepareSwap, readyPicture, renderSwap } from './swap.ts';
 export type { ReadyPicture, SwapLayer, WheelPicture } from './swap.ts';
+export { prepareTyre, renderTyre } from './tyre.ts';
+export type { SideWall, Tread, TyreLayer, TyreLook, TyreWheel } from './tyre.ts';
