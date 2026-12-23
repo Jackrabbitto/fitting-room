@@ -41,6 +41,8 @@ export const COLOUR = {
   lawn: [90, 170, 40],
   valve: [0, 96, 190],
   brass: [222, 190, 110],
+  door: [240, 240, 236],
+  seam: [150, 150, 146],
 } as const;
 
 type Name = keyof typeof COLOUR;
@@ -76,6 +78,8 @@ export interface Extras {
   hedge?: boolean;
   /** A blue valve on each wheel, midway between two spokes, with a brass tip. */
   valve?: boolean;
+  /** A white door with thin seams behind each wheel, its side and its foot in the opening. */
+  door?: boolean;
 }
 
 /** How large the gravel's grains are, in photo pixels. */
@@ -91,6 +95,11 @@ export const FALLEN = { x: -220, y: -184, long: 17, wide: 12 };
 export const BADGE = { half: 13, way: 2.38 };
 /** The valve: the direction it is in, as a canvas turns, and how far in from the rim it and its tip reach. */
 export const VALVE = { way: (12.5 * Math.PI) / 12 + 0.11, long: 34, tip: 41 };
+/**
+ * The door: how far its side is to the right of the hub, leaning by this much, and its foot below it;
+ * and three thin seams, how far above the hub each is where it meets the side, falling by `fall`.
+ */
+export const DOOR = { side: 96, lean: 0.12, foot: 128, seams: [196, 128, -92], fall: 0.08, seam: 3.4 };
 /** How far below the hubs the lawn's surface is, and how far its blades come up, in millimetres. */
 export const LAWN = { low: 336, tips: 318 };
 
@@ -204,6 +213,26 @@ export function scene(
   wheels.restore();
   for (const hub of [0, wheelbase]) {
     const [cx, cy] = at(hub, 0, 0);
+    if (extras.door) {
+      const { side, lean, foot, seams, fall, seam } = DOOR;
+      wheels.fillStyle = css('door');
+      wheels.beginPath();
+      wheels.moveTo(...at(hub, -400, 400));
+      wheels.lineTo(...at(hub, side + lean * 400, 400));
+      wheels.lineTo(...at(hub, side - lean * foot, -foot));
+      wheels.lineTo(...at(hub, -400, -foot));
+      wheels.fill();
+      wheels.strokeStyle = css('seam');
+      wheels.lineCap = 'butt';
+      wheels.lineWidth = seam * k;
+      for (const y of seams) {
+        wheels.beginPath();
+        wheels.moveTo(...at(hub, -260, y + fall * 260));
+        const end = side + lean * y - 16; // clear of the side, which leans
+        wheels.lineTo(...at(hub, end, y - fall * end));
+        wheels.stroke();
+      }
+    }
     const ring = (name: Name, outer: number, innerR: number, a0 = 0, a1 = Math.PI * 2) => {
       wheels.strokeStyle = css(name);
       wheels.lineCap = 'butt';

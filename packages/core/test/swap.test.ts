@@ -15,7 +15,16 @@ import {
   type SwapLayer,
   type WheelPicture,
 } from '../src/index.ts';
-import { COLOUR, colourSegmenter, RIM_DEPTH, scene, SCENE, TYRE_MM, type Scene } from './support/scene.ts';
+import {
+  COLOUR,
+  colourSegmenter,
+  DOOR,
+  RIM_DEPTH,
+  scene,
+  SCENE,
+  TYRE_MM,
+  type Scene,
+} from './support/scene.ts';
 
 const { W, H, pxPerMm, wheelbase } = SCENE;
 const KNOWN = { wheelbaseMm: wheelbase };
@@ -390,5 +399,59 @@ describe('an old wheel in front of a hedge', () => {
       expect(left(COLOUR.valve, 200).share).toBeLessThan(0.05);
       expect(left(COLOUR.brass, 200).share).toBeLessThan(0.3);
       expect(left(COLOUR.spoke, 90).share).toBeLessThan(0.12);
+    });
+});
+
+describe('a door behind the old spokes', () => {
+  const drawn = scene(false, undefined, SCENE, { door: true });
+  let seen: BikeStudy;
+  beforeAll(async () => {
+    seen = await study(drawn);
+  });
+
+  for (const [name, side] of [
+    ['rear', 'left'],
+    ['front', 'right'],
+  ] as const)
+    it(`keeps its edges straight and its seams whole once they are out, the ${name} ones`, () => {
+      const w = seen.bike[side];
+      const m = seen.measure[side];
+      const wheel = { shape: w.shape, cx: w.inner.cx, cy: w.inner.cy, inner: w.inner.r, edge: m.edge };
+      const layer = prepareSwap(drawn.px, W, H, wheel, m.pxPerMm, seen.front[name]);
+      const round = toRound(wheel.shape);
+      const middle = (a: readonly number[], b: readonly number[]) => (a[0] + b[0]) / 2;
+      /** Whether part of the bike is so near that a strip has only one side to go by. */
+      const covered = (i: number) => {
+        for (let dy = -10; dy <= 10; dy += 2)
+          for (let dx = -10; dx <= 10; dx += 2) if (layer.front[i + dy * layer.w + dx] > 0) return true;
+        return false;
+      };
+      const edge = { near: 0, wrong: 0 };
+      const seam = { near: 0, wrong: 0 };
+      for (let i = 0; i < layer.w * layer.h; i++) {
+        const dx = layer.x0 + (i % layer.w) + 0.5 - wheel.cx;
+        const dy = layer.y0 + Math.floor(i / layer.w) + 0.5 - wheel.cy;
+        const x = (round.a * dx + round.b * dy) / m.pxPerMm;
+        const y = (round.c * dx + round.d * dy) / m.pxPerMm; // downward
+        const out = Math.hypot(x, y);
+        if (out < 95 || out > 246 || covered(i)) continue;
+        const beside = x - (DOOR.side - DOOR.lean * y);
+        const below = y - DOOR.foot;
+        const far = below < 0 ? Math.abs(beside) : beside < 0 ? below : Math.hypot(beside, below);
+        if (far > 1.6 && far < 9) {
+          edge.near++;
+          const door = beside < 0 && below < 0;
+          if (layer.bare[i * 4] > middle(COLOUR.door, COLOUR.wall) !== door) edge.wrong++;
+        }
+        if (beside > -24) continue; // past the seams' ends
+        if (DOOR.seams.some((up) => Math.abs(-y - (up - DOOR.fall * x)) < 0.5)) {
+          seam.near++;
+          if (layer.bare[i * 4] > middle(COLOUR.door, COLOUR.seam)) seam.wrong++;
+        }
+      }
+      expect(edge.near).toBeGreaterThan(2000);
+      expect(edge.wrong / edge.near).toBeLessThan(0.001);
+      expect(seam.near).toBeGreaterThan(200);
+      expect(seam.wrong / seam.near).toBeLessThan(0.04);
     });
 });

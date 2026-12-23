@@ -1,7 +1,7 @@
 import type { WheelFront } from './front.ts';
 import type { RimWheel } from './rim.ts';
 import { toPhoto, toRound } from './shape.ts';
-import { oldSpokes } from './spokes.ts';
+import { oldSpokes, type Strip } from './spokes.ts';
 import type { Pixels } from './types.ts';
 
 /*
@@ -463,28 +463,42 @@ export function prepareSwap(
     if (hole[i] && (rho[i] > inner - 2 || rho[i] < keep)) hole[i] = 0;
   }
   // Each strip is filled with what lies either side of it, folded over its edges and blended across,
-  // so grass stays grass and corrugated iron stays corrugated.
+  // so grass stays grass and corrugated iron stays corrugated. Where its two sides go together they
+  // are joined instead, so the side of a door stays straight and the seams in it whole.
   const rest = new Uint8Array(w * h);
+  const usable = (strip: Strip) => {
+    const lc = Math.cos(strip.psi);
+    const ls = Math.sin(strip.psi);
+    return (along: number, across: number) => {
+      const o = strip.d + across;
+      const [x, y] = placeOf(lc * along - ls * o, ls * along + lc * o);
+      const j = Math.round(y) * w + Math.round(x);
+      return hole[j] || wall[j] ? -1 : j;
+    };
+  };
+  const ways = strips.map((strip) => {
+    const at = usable(strip);
+    const beside = strip.half + widen(strip.psi);
+    return { at, beside, slant: joined(strip, beside, at, orig) };
+  });
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       if (!hole[i]) continue;
       const strip = strips[owner[i]];
-      const lc = Math.cos(strip.psi);
-      const ls = Math.sin(strip.psi);
+      const { at, beside, slant } = ways[owner[i]];
       const o = off[i];
+      const th = turn[i] * 2 * Math.PI - strip.psi;
+      const along = Math.cos(th) * rho[i];
+      const across = rho[i] > NEAR_HUB_MM * k ? slant(along, o) : null;
       let r = 0;
       let g = 0;
       let b = 0;
       let sum = 0;
       for (const side of [1, -1]) {
-        const over = side * (2 * strip.half - side * o + 0.4) - o; // how far across, from here
-        const [sx, sy] = placeOf(
-          Math.cos(turn[i] * 2 * Math.PI) * rho[i] - ls * over,
-          Math.sin(turn[i] * 2 * Math.PI) * rho[i] + lc * over,
-        );
-        const j = Math.round(sy) * w + Math.round(sx);
-        if (hole[j] || wall[j]) continue;
+        const to = across === null ? side * (2 * strip.half + 0.4) - o : side * beside;
+        const j = at(along + (across ?? 0) * (to - o), to);
+        if (j < 0) continue;
         const f = 0.5 + (side * o) / (2 * strip.half) + 0.02;
         r += orig[j * 4] * f;
         g += orig[j * 4 + 1] * f;
@@ -588,6 +602,118 @@ export function prepareSwap(
     lightDeep,
     spokes: spokes.length,
     holes,
+  };
+}
+
+/** Nearer the hub than this the two sides of a strip are not joined: a brake disc is all edges. */
+const NEAR_HUB_MM = 85;
+/**
+ * In lining up the two sides of a strip, in grey levels: what each pixel of slant costs, what each
+ * pixel of change costs, and what a place counts for that cannot be seen. And when they go together
+ * well enough to be joined: when they are this nearly the same, or this much nearer than chance.
+ */
+const JOIN = { slant: 0.15, change: 1.5, unseen: 6, alike: 7, chance: 0.4 };
+
+/**
+ * How the picture on one side of a strip goes on to the other: for a place in the strip, how far the
+ * line through it moves along the strip for every pixel across, or nothing where the two sides do
+ * not go together, as in grass.
+ *
+ * The two sides are lined up from one end to the other, each place on one with a place on the other
+ * and in the same order. So the side of a door, the seam between two planks or the rib of a leaf
+ * meets itself across the strip, and none can be left out.
+ *
+ * @param near how far across it is to what lies right beside the strip
+ * @param at   the pixel at a place along and across the strip, or -1 where there is none to go by
+ */
+function joined(
+  { from, to }: Strip,
+  near: number,
+  at: (along: number, across: number) => number,
+  px: Uint8ClampedArray,
+): (along: number, across: number) => number | null {
+  const most = Math.ceil(3.5 * near); // how far either side may be moved, in half pixels
+  const many = 2 * most + 1;
+  const first = Math.floor(from);
+  const n = Math.ceil(to) + 1 - first;
+  if (n < 2) return () => null;
+  // the pixels on either side, two to each pixel along
+  const side = (o: number) =>
+    Int32Array.from({ length: 2 * (n + most) }, (_, i) => at(first + (i - most) / 2, o));
+  const one = side(-near);
+  const two = side(near);
+  // how unlike the two sides are at each place along the middle, for each way they could be moved
+  const each = new Float32Array(n * many).fill(JOIN.unseen);
+  const seen = new Uint8Array(n * many);
+  const chance = new Float32Array(n);
+  for (let i = 0; i < n; i++)
+    for (let s = 0; s < many; s++) {
+      const a = one[2 * (i + most) - s];
+      const b = two[2 * i + s];
+      if (a >= 0 && b >= 0) {
+        seen[i * many + s] = 1;
+        each[i * many + s] =
+          (Math.abs(px[a * 4] - px[b * 4]) +
+            Math.abs(px[a * 4 + 1] - px[b * 4 + 1]) +
+            Math.abs(px[a * 4 + 2] - px[b * 4 + 2])) /
+          3;
+      }
+      chance[i] += each[i * many + s] / many;
+    }
+  // a place is taken with the ones before and after it, so that one pixel's likeness counts for less
+  const unlike = each.map((v, j) => ((each[j - many] ?? v) + v + (each[j + many] ?? v)) / 3);
+  // the cheapest way along the strip: by how much the sides are moved at each place
+  let cost = new Float32Array(many);
+  let next = new Float32Array(many);
+  const came = new Uint8Array(n * many);
+  for (let i = 0; i < n; i++) {
+    for (let s = 0; s < many; s++) {
+      let least = Infinity;
+      // no more than a pixel at each step, so that no two lines cross
+      for (let was = Math.max(0, s - 2); was <= Math.min(many - 1, s + 2); was++) {
+        const c = cost[was] + (JOIN.change * Math.abs(s - was)) / 2;
+        if (c >= least) continue;
+        least = c;
+        came[i * many + s] = was;
+      }
+      next[s] = least + unlike[i * many + s] + (JOIN.slant * Math.abs(s - most)) / 2;
+    }
+    [cost, next] = [next, cost];
+  }
+  const way = new Int32Array(n);
+  let last = cost.indexOf(Math.min(...cost));
+  for (let i = n - 1; i >= 0; i--) {
+    way[i] = i * many + last;
+    last = came[way[i]];
+  }
+  const goes = Uint8Array.from(way, (_, i) => {
+    let left = 0;
+    let byChance = 0;
+    let count = 0;
+    for (let j = Math.max(0, i - 5); j <= Math.min(n - 1, i + 5); j++) {
+      if (!seen[way[j]]) continue;
+      left += unlike[way[j]];
+      byChance += chance[j];
+      count++;
+    }
+    return left < Math.max(JOIN.alike * count, JOIN.chance * byChance) ? 1 : 0;
+  });
+  return (along, across) => {
+    // the line through this place is the one that comes nearest to it
+    const reach = Math.ceil(1.75 * Math.abs(across)) + 1;
+    const mid = Math.round(along) - first;
+    let best = Infinity;
+    let line = -1;
+    let slant = 0;
+    for (let i = Math.max(0, mid - reach); i <= Math.min(n - 1, mid + reach); i++) {
+      const leans = ((way[i] % many) - most) / 2 / near;
+      const off = Math.abs(first + i + leans * across - along);
+      if (off >= best) continue;
+      best = off;
+      line = i;
+      slant = leans;
+    }
+    return line >= 0 && goes[line] ? slant : null;
   };
 }
 
