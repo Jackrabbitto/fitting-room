@@ -33,6 +33,11 @@ export interface TyreLook {
   tall: number;
   tread: Tread;
   wall: SideWall;
+  /**
+   * Whether the rim beside it is the one in the photo. The tan of its old wall shows over that one's
+   * edge, and black walls have to cover it; nothing of a new rim is to be covered.
+   */
+  ownRim?: boolean;
 }
 
 export interface TyreLayer {
@@ -75,6 +80,8 @@ export interface TyreLayer {
   white: readonly [number, number, number];
   /** Whether the tyre in the photo has tan side walls, or cream or brown ones. */
   tanWalls: boolean;
+  /** How far in over the rim's edge their tan shows, all the way round, in photo pixels. */
+  tanIn: Float32Array;
 }
 
 const EVEN_TURNS = 180;
@@ -101,6 +108,8 @@ const SHOULDER = 0.68;
 const KNOBS_FROM = 0.77;
 /** How much warmer in colour than its tread a tyre's walls are, at least, if they are tan: see `tanWalled`. */
 const TAN_FROM = 0.09;
+/** The rim's edge is not read to better than this, in millimetres: a tan wall may show that far inside it. */
+const TAN_IN_MM = 3;
 /** A gravel tyre's knobs: from one to the next, in millimetres, along the tyre's edge. */
 const KNOB_MM = 9.5;
 
@@ -198,6 +207,40 @@ function tanWalled(even: Float32Array, sure: Uint8Array, white: readonly [number
     .filter((v) => !Number.isNaN(v))
     .sort((p, q) => p - q);
   return warmer.length > 0 && warmer[Math.floor(warmer.length / 3)] > TAN_FROM;
+}
+
+/**
+ * How far in over the rim's edge the tan of a tyre's walls shows in each direction, in photo pixels.
+ * A camera blurs the two together there, and the edge is read a little out: painted black from the
+ * edge as read, a tan wall leaves a bright line round the rim.
+ *
+ * @param rim the ring just inside the edge, unrolled from the edge inward, `steps` to `inPx`
+ */
+function tanOverRim(
+  rim: { v: Float32Array; known: Uint8Array },
+  steps: number,
+  inPx: number,
+  even: Float32Array,
+  white: readonly [number, number, number],
+): Float32Array {
+  const warmth = (v: Float32Array, o: number) => {
+    const [r, g, b] = white.map((w, c) => (v[o * 3 + c] * 255) / Math.max(1, w));
+    return (r - b) / (lum(r, g, b) + 24);
+  };
+  const middle = (v: number[]) => v.sort((p, q) => p - q)[v.length >> 1] ?? 0;
+  const turns = rim.known.length / steps;
+  const deep: number[] = [];
+  for (let j = 0; j < turns; j++)
+    if (rim.known[(j + 1) * steps - 1]) deep.push(warmth(rim.v, (j + 1) * steps - 1));
+  const wall = middle(Array.from({ length: EVEN_TURNS }, (_, j) => warmth(even, j * EVEN_ROWS + 3)));
+  const bare = middle(deep);
+  const tan = bare + 0.12 * (wall - bare);
+  const reach = Float32Array.from({ length: turns }, (_, j) => {
+    let r = 0;
+    while (r < steps && rim.known[j * steps + r] && warmth(rim.v, j * steps + r) > tan) r++;
+    return (r * inPx) / steps;
+  });
+  return evenly(reach, 4, 3, Math.max);
 }
 
 /** Gives an unrolled picture back the edge that being drawn from twice over takes off it. */
@@ -313,6 +356,7 @@ export function prepareTyre(
   const ex = round.a * (tyre.cx - edge.cx) + round.b * (tyre.cy - edge.cy);
   const ey = round.c * (tyre.cx - edge.cx) + round.d * (tyre.cy - edge.cy);
   const far = (FAR_MM * pxPerMm) / tall;
+  const inPx = 2 + TAN_IN_MM * pxPerMm;
   const most = Math.max((MOST_MM * pxPerMm) / tall, 1 + far) + 2 / tall;
 
   const reach = R + most * tall + most * Math.hypot(ex, ey);
@@ -347,7 +391,7 @@ export function prepareTyre(
       const D = B * B - A * C;
       if (D < 0) continue; // two rings that cross leave places outside them that none passes through
       const t = C / (B + Math.sqrt(D));
-      if (!(t >= -1 / tall && t <= most)) continue;
+      if (!(t >= -(inPx + 1) / tall && t <= most)) continue;
       const a = Math.atan2(uy - t * ey, ux - t * ex) / (2 * Math.PI);
       at.push(y * w + x);
       across.push(t);
@@ -432,6 +476,10 @@ export function prepareTyre(
     }
   }
   const tanWalls = tanWalled(even, sure, white);
+  const steps = Math.ceil(2 * inPx);
+  const tanIn = tanWalls
+    ? tanOverRim(unroll(NEAR_TURNS, steps, 0, -inPx / tall, hides), steps, inPx, even, white)
+    : new Float32Array(NEAR_TURNS);
   doubt(even, sure);
   fillRound(own.v, own.known, turns, rows);
   fillRound(even, sure, EVEN_TURNS, EVEN_ROWS);
@@ -500,6 +548,7 @@ export function prepareTyre(
     stops,
     white,
     tanWalls,
+    tanIn,
   };
 }
 
@@ -549,9 +598,12 @@ const ease = (v: number, from: number, to: number) => {
  */
 export function renderTyre(layer: TyreLayer, look: TyreLook, out: Uint8ClampedArray): boolean {
   const { tall, at, across, turn, front, strip, turns, rows, even, past, far, ends, stops, pxPerMm } = layer;
+  const { tanIn } = layer;
   out.fill(0);
   const wall = look.wall === 'black' && !layer.tanWalls ? 'own' : look.wall;
   const g = look.tall / tall;
+  /** Where across the old tyre its tread begins: well clear of the shoulder, if that is still half tan. */
+  const tread = layer.tanWalls ? 0.82 : SHOULDER + 0.06;
   if (Math.abs(look.tall - tall) < 0.4 && look.tread === 'own' && wall === 'own') return false;
 
   // a ring of whole knobs, each as long as on a real tyre whatever the photo's size
@@ -577,7 +629,11 @@ export function renderTyre(layer: TyreLayer, look: TyreLook, out: Uint8ClampedAr
     if (f >= 255) continue;
     const t = across[n];
     const th = turn[n];
-    const inner = clamp(t * tall + 0.5, 0, 1);
+    const way = Math.floor(th * ends.length) % ends.length;
+    // On a new wheel, half a pixel: where rim and tyre meet, each covers half of what was there before
+    // them, and the tan would show through.
+    const lap = wall !== 'black' ? 0 : look.ownRim ? tanIn[way] : 0.5;
+    const inner = clamp(t * tall + lap + 0.5, 0, 1);
     if (inner <= 0) continue;
     let edge = g;
     const here = t / g; // how far across the new tyre
@@ -617,7 +673,7 @@ export function renderTyre(layer: TyreLayer, look: TyreLook, out: Uint8ClampedAr
       else lookUp(even, EVEN_TURNS, EVEN_ROWS, th, here, base);
       if (wall !== 'own') {
         // the tread's own colour, all the way in, and tan over it where that is wanted
-        lookUp(even, EVEN_TURNS, EVEN_ROWS, th, SHOULDER + 0.06 + (0.94 - SHOULDER) * here, got);
+        lookUp(even, EVEN_TURNS, EVEN_ROWS, th, tread + (1 - tread) * here, got);
         // what was printed on the old side wall is not on this one, nor over the shoulder from it
         if (strayed(base, got)) base.set(got);
         const inWall = 1 - ease(here, SHOULDER - 0.05, SHOULDER + 0.03);
@@ -632,7 +688,6 @@ export function renderTyre(layer: TyreLayer, look: TyreLook, out: Uint8ClampedAr
       for (let c = 0; c < 3; c++) colour[c] = shade === 1 ? base[c] : base[c] * shade + (shade - 1) * 9;
     }
     let alpha = cover;
-    const way = Math.floor(th * ends.length) % ends.length;
     const end = ends[way];
     const stop = stops[way];
     if (g < end && t < stop) {

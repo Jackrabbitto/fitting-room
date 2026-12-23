@@ -379,7 +379,8 @@ export function TryOn() {
       if (!layer) return [];
       const now = measure[(name === 'rear') !== facesLeft ? 'left' : 'right'].tyreStandsMm;
       const more = mm === null || now === null ? 0 : tyreStandsMm(mm) - now;
-      return [{ layer, look: { tall: layer.tall + more * layer.pxPerMm, tread, wall: tyre.wall } }];
+      const tall = layer.tall + more * layer.pxPerMm;
+      return [{ layer, look: { tall, tread, wall: tyre.wall, ownRim: !fitted } }];
     });
   }, [layers, measure, ownTyre, fitted, arrived, tyre, facesLeft]);
 

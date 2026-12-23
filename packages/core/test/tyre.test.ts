@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   prepareSwap,
   prepareTyre,
+  readyPicture,
+  renderSwap,
   renderTyre,
   RIM_EDGE_RADIUS_MM,
   studyBike,
@@ -54,27 +56,58 @@ class Drawn {
     this.layers = { rear: this.layer('rear', px), front: this.layer('front', px) };
   }
 
-  /** A tyre made ready to be drawn again, from this photo or a copy with other colours. */
-  layer(which: 'rear' | 'front', px: Uint8ClampedArray): TyreLayer {
-    const { W, H } = this;
+  /** A wheel made ready to be taken out, from this photo or a copy with other colours. */
+  swap(which: 'rear' | 'front', px: Uint8ClampedArray) {
     const side = which === 'rear' ? 'left' : 'right';
     const w = this.study.bike[side];
     const m = this.study.measure[side];
-    const front = this.study.front[which];
     const wheel = { shape: w.shape, cx: w.inner.cx, cy: w.inner.cy, inner: w.inner.r, edge: m.edge };
-    const { white } = prepareSwap(px, W, H, wheel, m.pxPerMm, front);
-    if (!w.tyre) throw new Error('no tyre');
-    return prepareTyre(px, W, H, { shape: w.shape, edge: m.edge, tyre: w.tyre }, m.pxPerMm, front, white);
+    const swap = prepareSwap(px, this.W, this.H, wheel, m.pxPerMm, this.study.front[which]);
+    return { swap, wheel, tyre: w.tyre, pxPerMm: m.pxPerMm };
   }
 
-  /** The photo with a tyre this wide on one wheel, and which of its pixels were drawn over. */
-  draw(which: 'rear' | 'front', widthMm: number, how: Partial<TyreLook> = {}) {
+  /** A tyre made ready to be drawn again, from this photo or a copy with other colours. */
+  layer(which: 'rear' | 'front', px: Uint8ClampedArray): TyreLayer {
+    const { swap, wheel, tyre, pxPerMm } = this.swap(which, px);
+    if (!tyre) throw new Error('no tyre');
+    const { shape, edge } = wheel;
+    const front = this.study.front[which];
+    return prepareTyre(px, this.W, this.H, { shape, edge, tyre }, pxPerMm, front, swap.white);
+  }
+
+  /** A photo with a new wheel in it: a plain grey disc, so whatever else shows is the old one's. */
+  wheeled(which: 'rear' | 'front', px: Uint8ClampedArray): Uint8ClampedArray {
+    const { swap, wheel } = this.swap(which, px);
+    const w = 400;
+    const disc = { w, h: w, px: new Uint8ClampedArray(w * w * 4), cx: 200, cy: 200, rimOut: 196, rimIn: 160 };
+    for (let i = 0; i < w * w; i++)
+      if (Math.hypot((i % w) - 199.5, Math.floor(i / w) - 199.5) <= 199)
+        disc.px.set([60, 60, 60, 255], i * 4);
+    const out = new Uint8ClampedArray(swap.w * swap.h * 4);
+    renderSwap(swap, readyPicture(disc), wheel.edge.r * (160 / 196), out);
+    const all = new Uint8ClampedArray(px);
+    for (let y = 0; y < swap.h; y++)
+      all.set(out.subarray(y * swap.w * 4, (y + 1) * swap.w * 4), ((swap.y0 + y) * this.W + swap.x0) * 4);
+    return all;
+  }
+
+  /**
+   * The photo with a tyre this wide on one wheel, and which of its pixels were drawn over.
+   *
+   * @param photo another photo of the same bike to draw it on, with that one's own layer
+   */
+  draw(
+    which: 'rear' | 'front',
+    widthMm: number,
+    how: Partial<TyreLook> = {},
+    photo = { px: this.s.px, layer: this.layers[which] },
+  ) {
     const { W, H } = this;
-    const layer = this.layers[which];
+    const { layer } = photo;
     const tall = layer.tall + (tyreStandsMm(widthMm) - tyreStandsMm(OWN_MM)) * layer.pxPerMm;
     const over = new Uint8ClampedArray(layer.w * layer.h * 4);
     const changed = renderTyre(layer, { tall, tread: 'own', wall: 'own', ...how }, over);
-    const px = new Uint8ClampedArray(this.s.px);
+    const px = new Uint8ClampedArray(photo.px);
     const touched = new Uint8Array(W * H);
     for (let y = 0; y < layer.h; y++) {
       for (let x = 0; x < layer.w; x++) {
@@ -110,6 +143,11 @@ class Drawn {
   /** Whether a pixel is in the body of a part. Its edge is half wall already, and may be drawn either way. */
   solid(p: number) {
     return [p, p - 1, p + 1, p - this.W, p + this.W].every((q) => this.s.front[q]);
+  }
+
+  /** Whether a pixel is on a part or right beside one, where it is half the part's. */
+  touches(p: number) {
+    return [p, p - 1, p + 1, p - this.W, p + this.W].some((q) => this.s.front[q]);
   }
 
   /** The mean colour of a band round a wheel, over directions nothing stands in front of. */
@@ -221,14 +259,16 @@ describe('the side walls of the tyre in the photo', () => {
   beforeAll(() => bike.ready());
 
   type Paint = (deg: number) => readonly number[];
-  /** Whether the front tyre is taken for a tan-walled one, with its walls and its tread in these colours. */
-  const tan = (wall: Paint, tread: Paint = () => COLOUR.tyre) => {
+  /** The front tyre with its walls and its tread in these colours, the walls from this far out. */
+  const painted = (wall: Paint, tread: Paint = () => COLOUR.tyre, from = RIM_EDGE_RADIUS_MM) => {
     const px = new Uint8ClampedArray(bike.s.px);
     const shoulder = RIM_EDGE_RADIUS_MM + 0.68 * (TYRE_MM - RIM_EDGE_RADIUS_MM);
-    for (const { p, mm, deg } of bike.near('front', RIM_EDGE_RADIUS_MM, TYRE_MM))
+    for (const { p, mm, deg } of bike.near('front', from, TYRE_MM))
       if (!bike.s.front[p]) px.set((mm < shoulder ? wall : tread)(deg), p * 4);
-    return bike.layer('front', px).tanWalls;
+    return { px, layer: bike.layer('front', px) };
   };
+  /** Whether it is taken for a tan-walled one. */
+  const tan = (wall: Paint, tread?: Paint) => painted(wall, tread).layer.tanWalls;
 
   it('are black however grey the sun turns them', () => {
     expect(tan(() => COLOUR.tyre)).toBe(false);
@@ -249,6 +289,30 @@ describe('the side walls of the tyre in the photo', () => {
         tan(() => wall),
         wall.join(' '),
       ).toBe(true);
+  });
+
+  /** How many pixels in a band round the wheel are warm in colour, clear of the fork and of its edge. */
+  const warm = (px: Uint8ClampedArray, from: number, to: number) => {
+    let n = 0;
+    for (const { p } of bike.near('front', from, to))
+      if (!bike.touches(p) && px[p * 4] - px[p * 4 + 2] > 14) n++;
+    return n;
+  };
+
+  it('leave no line of tan at the rim’s edge under black ones, though a photo blurs them over it', () => {
+    const photo = painted(() => [176, 138, 97], undefined, RIM_EDGE_RADIUS_MM - 1.8);
+    const { px } = bike.draw('front', OWN_MM, { wall: 'black', ownRim: true }, photo);
+    expect(warm(photo.px, RIM_EDGE_RADIUS_MM - 4, TYRE_MM + 1)).toBeGreaterThan(20000);
+    expect(warm(px, RIM_EDGE_RADIUS_MM - 4, TYRE_MM + 1)).toBe(0);
+  });
+
+  it('leave none between them and a new wheel, and take nothing off its rim', () => {
+    const photo = painted(() => [176, 138, 97], undefined, RIM_EDGE_RADIUS_MM - 1.8);
+    const px = bike.wheeled('front', photo.px);
+    const fitted = bike.draw('front', OWN_MM, { wall: 'black' }, { px, layer: photo.layer });
+    expect(warm(fitted.px, RIM_EDGE_RADIUS_MM - 8, TYRE_MM + 1)).toBe(0);
+    for (const { p } of bike.near('front', RIM_EDGE_RADIUS_MM - 8, RIM_EDGE_RADIUS_MM - 1.4))
+      expect(fitted.touched[p]).toBe(0);
   });
 });
 
