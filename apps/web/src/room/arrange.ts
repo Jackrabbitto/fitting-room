@@ -40,8 +40,11 @@ export interface Room {
   head: number;
   /** How much the words and the button under the row take up. */
   foot: number;
-  /** Where the photo begins if there is enough of it: the top of the screen, unless this says otherwise. */
-  from?: number;
+  /**
+   * Where a photo begins that has too little wall above the bike for what is over it: under that, unless
+   * this says otherwise. Any other photo begins at the top of the screen.
+   */
+  short?: number;
 }
 
 export interface Arranged {
@@ -81,7 +84,7 @@ const NEAR = 12;
 
 export function arrange(room: Room, bike: BikeIn): Arranged {
   const { W, H, head, foot } = room;
-  const start = room.from ?? 0;
+  const short = room.short ?? head;
   const [left, right] = bike.wheels;
   const across = right.cx + right.rx - (left.cx - left.rx);
   const lowest = Math.max(left.cy + left.ry, right.cy + right.ry);
@@ -113,10 +116,10 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
       wheel -= (wheel - ROW_LEAST) * share;
       if (over > give) k = (H - above - wheel - taken) / tall;
       // a photo that does not reach the sides has a good deal of floor beside it, or none
-      const short = (W / bike.W - k) * tall;
-      if (short > 0 && short < ROW_GIVES) {
+      const sliver = (W / bike.W - k) * tall;
+      if (sliver > 0 && sliver < ROW_GIVES) {
         k = W / bike.W;
-        wheel -= short;
+        wheel -= sliver;
       }
     }
     return { k, wheel, spare: Math.max(0, H - above - k * tall - wheel - taken) };
@@ -124,16 +127,16 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
 
   // over the photo, if there is enough wall above the bike for what stands there; if not, above it
   let { k, wheel, spare } = sized(head, bike.top);
-  const over = k * bike.top >= head - start - NEAR;
+  const over = k * bike.top >= head - NEAR;
   let edge: number;
   if (over) {
     edge = head + k * (edgeAt - bike.top);
-    const wall = Math.min(spare, Math.max(0, start + k * edgeAt - edge));
-    edge = Math.min(edge + wall, start + k * edgeAt);
+    const wall = Math.min(spare, Math.max(0, k * edgeAt - edge));
+    edge = Math.min(edge + wall, k * edgeAt);
     spare -= wall;
   } else {
-    ({ k, wheel, spare } = sized(head, 0));
-    edge = head + k * edgeAt;
+    ({ k, wheel, spare } = sized(short, 0));
+    edge = short + k * edgeAt;
   }
   const more = Math.min(spare, ROW_MOST - wheel);
   if (more > 0) {
@@ -150,7 +153,7 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
     k,
     x,
     y: edge - k * edgeAt,
-    from: over ? start : head,
+    from: over ? 0 : short,
     edge,
     left: Math.max(0, x),
     right: Math.min(W, x + k * bike.W),

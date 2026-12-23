@@ -148,10 +148,13 @@ describe('arrange', () => {
     }
   });
 
-  it('gives a wide screen’s photo a place of its own, under the bar', () => {
-    const at = arrange({ W: 760, H: 800, head: 110, foot: 24, from: 72 }, PHOTOS['upright, square on']);
-    expect(at.from).toBe(72);
-    expect(at.y).toBeLessThanOrEqual(72);
-    expect(at.stand + at.wheel).toBeLessThan(800 - 24);
+  it('begins every photo at the top of a wide screen, where nothing is written over it', () => {
+    const room = { W: 760, H: 800, head: 24, foot: 48, short: 0 };
+    for (const [photo, bike] of Object.entries(PHOTOS)) {
+      const at = arrange(room, bike);
+      expect(at.from, photo).toBe(0);
+      expect(at.y, photo).toBeLessThanOrEqual(0.5);
+      expect(at.stand + at.wheel, photo).toBeLessThanOrEqual(800 - 48);
+    }
   });
 });

@@ -38,8 +38,10 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
     row.findIndex(({ set }) => set.id === picked),
   );
   const [near, setNear] = useState(at);
-  /** Where the row is going by itself, so that the wheels it passes are not picked on the way. */
-  const going = useRef<number | null>(null);
+  /** The wheel the row stands at or is on its way to, however it was picked. */
+  const there = useRef<string | undefined>(undefined);
+  /** Whether it is going there by itself, so that the wheels it passes are not picked on the way. */
+  const going = useRef(false);
   const state = useRef({ row, picked, step, size, x: 0, t: 0, frame: 0, rest: 0 });
   useLayoutEffect(() => {
     Object.assign(state.current, { row, picked, step, size });
@@ -65,15 +67,16 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
     const to = at * step;
     if (laid.current !== lay || isStill()) {
       laid.current = lay;
-      going.current = at;
+      going.current = Math.abs(el.scrollLeft - to) > 1;
       el.scrollTo({ left: to, behavior: 'instant' });
       setNear(at);
       roll();
-    } else if (Math.abs(el.scrollLeft - to) > 1 && going.current === null) {
-      going.current = at;
+    } else if (there.current !== picked) {
+      going.current = true;
       el.scrollTo({ left: to, behavior: 'smooth' });
     }
-  }, [row, at, step, W]);
+    there.current = picked;
+  }, [row, at, step, W, picked]);
   // wheels that come near later are turned to where they belong before they are seen
   useLayoutEffect(roll, [near, row]);
 
@@ -83,14 +86,16 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
     const s = state.current;
     const pick = (i: number) => {
       const next = s.row[i]?.set.id;
-      if (next && next !== s.picked) onPick(next);
+      if (!next || next === s.picked) return;
+      there.current = next;
+      onPick(next);
     };
     const nearest = () => Math.min(s.row.length - 1, Math.max(0, Math.round(el.scrollLeft / s.step)));
     const moved = () => {
       moves(REST_MS + 60);
       window.clearTimeout(s.rest);
       s.rest = window.setTimeout(() => {
-        going.current = null;
+        going.current = false;
         pick(nearest());
       }, REST_MS);
       if (s.frame) return;
@@ -101,12 +106,12 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
         roll();
         const i = nearest();
         setNear(i);
-        if (going.current === null && speed < SLOW && Math.abs(el.scrollLeft / s.step - i) < 0.3) pick(i);
+        if (!going.current && speed < SLOW && Math.abs(el.scrollLeft / s.step - i) < 0.3) pick(i);
       });
     };
     /** A finger on the row takes it over. */
     const taken = () => {
-      going.current = null;
+      going.current = false;
     };
     el.addEventListener('scroll', moved, { passive: true });
     el.addEventListener('touchstart', taken, { passive: true });
@@ -125,7 +130,8 @@ export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }
     const el = rail.current;
     const next = row[i];
     if (!el || !next) return;
-    going.current = i;
+    going.current = Math.abs(el.scrollLeft - i * step) > 1;
+    there.current = next.set.id;
     moves(600);
     el.scrollTo({ left: i * step, behavior: isStill() ? 'instant' : 'smooth' });
     if (focus) el.querySelector<HTMLElement>(`[data-i="${i}"]`)?.focus({ preventScroll: true });

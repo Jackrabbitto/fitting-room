@@ -51,14 +51,14 @@ const TROUBLE = {
 function useLaid(
   { photo, reading, measure, status }: TheBike,
   top: number | undefined,
-  room: { W: number; H: number; head: number; foot: number },
+  room: { W: number; H: number; head: number; foot: number; short?: number },
 ) {
-  const { W, H, head, foot } = room;
+  const { W, H, head, foot, short } = room;
   const place = useMemo(() => {
     if (photo && reading && measure) return bikeIn(photo, reading, measure, top);
     return guessIn(photo ?? UPRIGHT, status === 'lost');
   }, [photo, reading, measure, top, status]);
-  const laid = useMemo(() => arrange({ W, H, head, foot }, place), [W, H, head, foot, place]);
+  const laid = useMemo(() => arrange({ W, H, head, foot, short }, place), [W, H, head, foot, short, place]);
   return { place, laid };
 }
 
@@ -77,7 +77,7 @@ export function Room({ on }: { on: TheBike }) {
 
   // --- the wheels to choose from, put on the bike before they are asked for, the one in the middle first ---
 
-  const { use, own, before, row, picked, set, near, isTheirs, look, startOver } = useRow(on);
+  const { use, own, before, row, picked, set, near, isTheirs, chosen, look, startOver } = useRow(on);
   const shop = useWorkshop(
     { bare, ownTyre, choices },
     near.filter((id) => id !== own?.id),
@@ -96,9 +96,10 @@ export function Room({ on }: { on: TheBike }) {
   useEffect(() => {
     if (!compares || opened.current === shop) return;
     opened.current = shop;
-    // an example shows both at once, so that nobody has to be told what this is; their own bike, the new
-    setSweep(({ n }) => ({ to: mine ? 0 : 0.5, n: n + 1 }));
-  }, [compares, shop, mine]);
+    // an example shows both at once, so that nobody has to be told what this is; their own bike, and one
+    // they have picked a wheel for already, the new ones
+    setSweep(({ n }) => ({ to: mine || chosen ? 0 : 0.5, n: n + 1 }));
+  }, [compares, shop, mine, chosen]);
 
   const pick = useCallback(
     (id: string) => {
@@ -121,7 +122,7 @@ export function Room({ on }: { on: TheBike }) {
   const [head, foot] = wide ? [PANEL.head, PANEL.foot] : [overH, underH];
   const rings = useMemo(() => reading && ringsOf(reading), [reading]);
   const top = on.samples.find((one) => one.image === key)?.top;
-  const { place, laid } = useLaid(on, top, { W: panel, H, head, foot });
+  const { place, laid } = useLaid(on, top, { W: panel, H, head, foot, short: wide ? 0 : undefined });
 
   // --- what is said ---
 

@@ -63,42 +63,42 @@
 }
 
 /* The bike. */
-.stage {
+.room .stage {
   position: absolute;
   inset: 0 auto auto 0;
   width: var(--panel);
   transition: --line 560ms cubic-bezier(0.3, 0.7, 0.15, 1);
 }
-.stage[data-held='true'] {
+.room .stage[data-held='true'] {
   transition: none;
 }
-.stage canvas {
+.room .stage canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.stage-before,
-.stage-after {
+.room .stage-before,
+.room .stage-after {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.stage-before {
+.room .stage-before {
   clip-path: inset(0 calc(100% - var(--line)) 0 0);
 }
-.stage-after {
+.room .stage-after {
   isolation: isolate;
   clip-path: inset(0 0 0 var(--line));
 }
-.stage-shadow {
+.room .stage-shadow {
   position: absolute;
   height: 20px;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.2) 55%, transparent);
   transform: translate(-50%, -62%);
 }
-.stage-touch {
+.room .stage-touch {
   position: absolute;
   left: 0;
   right: 0;
@@ -108,7 +108,7 @@
   user-select: none;
   -webkit-user-select: none;
 }
-.stage-line {
+.room .stage-line {
   position: absolute;
   left: 0;
   width: 2px;
@@ -119,11 +119,11 @@
   pointer-events: none;
   transition: opacity 180ms;
 }
-.stage[data-line='false'] .stage-line {
+.room .stage[data-line='false'] .stage-line {
   opacity: 0;
 }
 /* What it is held by: slim, because the bike is behind it. */
-.stage-line b {
+.room .stage-line b {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -134,7 +134,7 @@
   box-shadow: 0 1px 8px rgb(0 0 0 / 0.45);
   transform: translate(-50%, -50%);
 }
-.flip {
+.room .flip {
   position: absolute;
   left: 50%;
   display: flex;
@@ -144,7 +144,7 @@
   box-shadow: 0 3px 14px rgb(0 0 0 / 0.28);
   transform: translate(-50%, -50%);
 }
-.flip button {
+.room .flip button {
   position: relative;
   width: 56px;
   height: 30px;
@@ -155,18 +155,18 @@
     background var(--dur) var(--ease),
     color var(--dur) var(--ease);
 }
-.flip button::after {
+.room .flip button::after {
   content: ''; /* a taller target than what is seen */
   position: absolute;
   inset: -8px 0;
 }
-.flip button[aria-pressed='true'] {
+.room .flip button[aria-pressed='true'] {
   background: var(--ink);
   color: #fff;
 }
 
 /* What is said over the photo. */
-.over {
+.room .over {
   position: absolute;
   inset: 0 0 auto;
   display: grid;
@@ -179,7 +179,7 @@
 .room[data-on-photo='false'] .over {
   color: var(--ink);
 }
-.over h1 {
+.room .over h1 {
   grid-column: 1 / -1;
   margin: 0;
   /* as large as the height allows, and never so wide that it runs under the button beside it */
@@ -187,16 +187,16 @@
   font-stretch: 125%;
   letter-spacing: -0.045em;
 }
-.mark + .which + h1 {
+.room .mark + .which + h1 {
   margin-top: 8px;
 }
-.mark {
+.room .mark {
   font:
     400 13.75px/1 'Departure Mono',
     ui-monospace,
     monospace;
 }
-.which {
+.room .which {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -210,10 +210,13 @@
   color: inherit;
   pointer-events: auto;
 }
-.which svg {
+.room .which svg {
   width: 17px;
   height: 17px;
   transform: rotate(90deg);
+}
+.room[data-on-photo='false'] .which {
+  background: rgb(11 12 14 / 0.07);
 }
 @media (max-height: 699px) {
   .room[data-mine='false'] .mark {
@@ -230,12 +233,12 @@
 }
 
 /* The wheels in their row. */
-.lineup {
+.room .lineup {
   position: absolute;
   inset: var(--stand) auto auto 0;
   width: var(--panel);
 }
-.lineup-rail {
+.room .lineup-rail {
   display: flex;
   gap: var(--gap);
   padding-block: 0 calc(var(--size) * 0.2);
@@ -244,10 +247,10 @@
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
-.lineup-rail::-webkit-scrollbar {
+.room .lineup-rail::-webkit-scrollbar {
   display: none;
 }
-.wheel {
+.room .wheel {
   position: relative;
   flex: none;
   width: var(--size);
@@ -258,7 +261,7 @@
   transform: scale(calc(1 - 0.14 * var(--aside, 1)));
   transform-origin: 50% 100%;
 }
-.wheel img {
+.room .wheel img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -267,14 +270,14 @@
   user-select: none;
   -webkit-user-drag: none;
 }
-.wheel-shadow {
+.room .wheel-shadow {
   position: absolute;
   inset: calc(100% - 7px) 9% auto;
   height: 13px;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.2) 55%, transparent);
 }
-.wheel-mirror {
+.room .wheel-mirror {
   position: absolute;
   inset: calc(100% - 1px) 0 auto;
   height: calc(var(--size) * 0.3);
@@ -283,11 +286,11 @@
   -webkit-mask: linear-gradient(#000, transparent 80%);
   mask: linear-gradient(#000, transparent 80%);
 }
-.wheel-mirror img {
+.room .wheel-mirror img {
   height: var(--size);
   scale: 1 -1;
 }
-.wheel-own {
+.room .wheel-own {
   position: absolute;
   left: 50%;
   bottom: 15%;
@@ -299,12 +302,12 @@
   white-space: nowrap;
   transform: translateX(-50%);
 }
-/* For a mouse, which cannot swipe. */
-.lineup-step {
+/* For a mouse, which cannot swipe. On a narrow screen the wheels at either side do as well. */
+.room .lineup-step {
   display: none;
 }
-@media (hover: hover) and (pointer: fine) {
-  .lineup-step {
+@media (hover: hover) and (pointer: fine) and (min-width: 560px) {
+  .room .lineup-step {
     position: absolute;
     top: calc(var(--size) * 0.57 - 22px);
     left: 16px;
@@ -318,36 +321,36 @@
     transform: rotate(180deg);
     transition: opacity 180ms;
   }
-  .lineup-step + .lineup-step {
+  .room .lineup-step + .lineup-step {
     right: 16px;
     left: auto;
     transform: none;
   }
-  .lineup-step:disabled {
+  .room .lineup-step:disabled {
     opacity: 0;
   }
 }
 
 /* The numbers of the one in the middle, and the one thing to press. */
-.under {
+.room .under {
   position: absolute;
   inset: auto 0 0;
   padding: 0 var(--gutter) max(14px, env(safe-area-inset-bottom));
 }
-.spec-top {
+.room .spec-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-.spec h2 {
+.room .spec h2 {
   margin: 0;
   min-width: 0;
   font: 600 22px/1.1 var(--font-ui);
   font-stretch: 112%;
   letter-spacing: -0.02em;
 }
-.chip-button {
+.room .chip-button {
   position: relative;
   flex: none;
   height: 32px;
@@ -356,26 +359,26 @@
   border-radius: 16px;
   font: 600 14px/1 var(--font-ui);
 }
-.spec dl {
+.room .spec dl {
   display: grid;
   grid-template-columns: repeat(3, auto);
   justify-content: space-between;
   margin: 9px 0 0;
 }
-.spec dl div {
+.room .spec dl div {
   display: flex;
   flex-direction: column-reverse;
 }
-.spec dt {
+.room .spec dt {
   font: 450 13px/1.3 var(--font-ui);
   color: var(--ink-muted);
 }
-.spec dd {
+.room .spec dd {
   margin: 0;
   font: 600 17px/1.2 var(--font-ui);
   letter-spacing: -0.01em;
 }
-.note {
+.room .note {
   display: flex;
   align-items: center;
   gap: 3px;
@@ -385,20 +388,20 @@
   text-align: left;
   font: 450 14px/1.25 var(--font-ui);
 }
-.note svg {
+.room .note svg {
   flex: none;
   width: 16px;
   height: 16px;
 }
-.note[data-flag='true'] {
+.room .note[data-flag='true'] {
   color: var(--flag);
 }
-.acts {
+.room .acts {
   display: flex;
   gap: 10px;
   margin-top: 5px;
 }
-.go {
+.room .go {
   flex: 1;
   display: flex;
   align-items: center;
@@ -412,7 +415,7 @@
   font: 600 17.5px/1.15 var(--font-ui);
   font-stretch: 104%;
 }
-.go.round {
+.room .go.round {
   flex: none;
   width: 54px;
   padding: 0;
@@ -428,7 +431,7 @@
 
 /* Between a phone and a desk, the words keep to a width that can be read across. */
 @media (min-width: 560px) {
-  .under {
+  .room .under {
     right: auto;
     left: 50%;
     width: min(100%, 520px);
@@ -441,9 +444,6 @@
   left: var(--panel);
   color: var(--ink);
   padding: 30px clamp(28px, 3.4vw, 64px);
-}
-.room[data-wide='true'] .which {
-  background: rgb(11 12 14 / 0.07);
 }
 .room[data-wide='true'] .over h1 {
   margin-top: clamp(32px, 9vh, 104px);
@@ -472,14 +472,14 @@
 }
 
 /* What is being done to a photo, on its edge, where the two buttons come when it is ready. */
-.stage-progress {
+.room .stage-progress {
   position: absolute;
   height: 4px;
   margin-top: -4px;
   background: var(--blue);
   transition: width 600ms linear;
 }
-.stage-state {
+.room .stage-state {
   position: absolute;
   left: 50%;
   margin: 0;
@@ -491,7 +491,7 @@
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
-.stage-point {
+.room .stage-point {
   position: absolute;
   width: 26px;
   height: 26px;
@@ -565,24 +565,24 @@
 .room .sheet-body h3:first-child {
   margin-top: 0;
 }
-.go.quiet {
+.room .go.quiet {
   background: none;
   border: 1.5px solid var(--ink);
   color: var(--ink);
 }
-.go:disabled {
+.room .go:disabled {
   opacity: 0.4;
   cursor: default;
 }
-.go:not(:disabled):active {
+.room .go:not(:disabled):active {
   transform: scale(0.985);
 }
-.sheet-body .go {
+.room .sheet-body .go {
   width: 100%;
   margin-top: 4px;
 }
-.sheet-body p + .go,
-.sheet-body .message + .go {
+.room .sheet-body p + .go,
+.room .sheet-body .message + .go {
   margin-top: 12px;
 }
 .room .inline {
@@ -616,7 +616,7 @@
   border-color: var(--ink);
   color: #fff;
 }
-.finder {
+.room .finder {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -624,134 +624,134 @@
   padding: 0 var(--gutter) 12px;
   background: #fff;
 }
-.finder .segmented {
+.room .finder .segmented {
   display: flex;
   margin: 0 calc(-1 * var(--gutter));
   padding: 0 var(--gutter);
 }
 
 /* Every wheel. */
-.tiles {
+.room .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
   gap: 20px 14px;
   align-items: start;
   padding-top: 4px;
 }
-.tile {
+.room .tile {
   display: grid;
   gap: 1px;
   text-align: left;
   color: var(--ink);
 }
-.tile img,
-.tile-blank {
+.room .tile img,
+.room .tile-blank {
   width: 100%;
   aspect-ratio: 1;
   margin-bottom: 7px;
   border-radius: 50%;
 }
-.tile-blank {
+.room .tile-blank {
   display: grid;
   place-items: center;
   border: 2px dashed var(--ink-faint);
   font: 500 34px/1 var(--font-ui);
 }
-.tile small,
-.bike-tile small,
-.rows small {
+.room .tile small,
+.room .bike-tile small,
+.room .rows small {
   font: 450 13px/1.3 var(--font-ui);
   color: var(--ink-muted);
 }
-.tile b,
-.bike-tile b,
-.rows b {
+.room .tile b,
+.room .bike-tile b,
+.room .rows b {
   font: 600 15px/1.2 var(--font-ui);
   color: var(--ink);
 }
-.tile[aria-pressed='true'] img {
+.room .tile[aria-pressed='true'] img {
   box-shadow:
     0 0 0 4px #fff,
     0 0 0 7px var(--blue);
 }
 
 /* The wheel tried beside the ones on the bike now. */
-.beside {
+.room .beside {
   width: 100%;
   border-collapse: collapse;
   font: 450 15px/1.3 var(--font-ui);
   color: var(--ink);
 }
-.beside :is(th, td) {
+.room .beside :is(th, td) {
   padding: 10px 10px 10px 0;
   border-top: 1px solid var(--ink-faint);
   text-align: left;
   vertical-align: top;
   font-weight: 450;
 }
-.beside thead :is(th, td) {
+.room .beside thead :is(th, td) {
   border: 0;
   padding-top: 0;
   vertical-align: bottom;
 }
-.beside thead small {
+.room .beside thead small {
   display: block;
   font-size: 13px;
   color: var(--ink-muted);
 }
-.beside thead th {
+.room .beside thead th {
   width: 39%;
   font-weight: 600;
 }
-.beside tbody th {
+.room .beside tbody th {
   color: var(--ink-muted);
 }
-.beside td:last-child {
+.room .beside td:last-child {
   font-weight: 600;
 }
 
 /* What to check, and where it was read. */
-.checks,
-.pages {
+.room .checks,
+.room .pages {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.checks li {
+.room .checks li {
   padding: 10px 0;
   border-top: 1px solid var(--ink-faint);
   color: var(--ink);
 }
-.checks li[data-flag='true'] {
+.room .checks li[data-flag='true'] {
   color: var(--flag);
 }
-.pages li + li {
+.room .pages li + li {
   margin-top: 8px;
 }
-.pages a {
+.room .pages a {
   font-weight: 600;
   color: var(--blue);
   text-underline-offset: 3px;
 }
-.pages span {
+.room .pages span {
   display: block;
   font-size: 13px;
 }
 
 /* The bikes. */
-.bike-tiles {
+.room .bike-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 16px 12px;
   margin-top: 18px;
 }
-.bike-tile {
+.room .bike-tile {
   display: grid;
   gap: 1px;
   text-align: left;
 }
-.bike-tile img,
-.bike-tile i {
+.room .bike-tile img,
+.room .bike-tile i {
   width: 100%;
   aspect-ratio: 4 / 3;
   margin-bottom: 7px;
@@ -760,17 +760,17 @@
   object-position: 50% 78%;
   background: linear-gradient(#171b1f, #2a3036);
 }
-.bike-tile[aria-current='true'] :is(img, i) {
+.room .bike-tile[aria-current='true'] :is(img, i) {
   box-shadow:
     0 0 0 3px #fff,
     0 0 0 6px var(--blue);
 }
-.rows {
+.room .rows {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.rows :is(button, a) {
+.room .rows :is(button, a) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -782,11 +782,11 @@
   text-align: left;
   text-decoration: none;
 }
-.rows span {
+.room .rows span {
   display: grid;
   gap: 2px;
 }
-.rows svg {
+.room .rows svg {
   flex: none;
   width: 18px;
   height: 18px;
@@ -794,7 +794,7 @@
 }
 
 /* To take away. */
-.keepsake {
+.room .keepsake {
   display: block;
   width: 100%;
   margin-bottom: 14px;

@@ -60,6 +60,8 @@ export function useRow(on: TheBike) {
     /** The one in the middle, then its neighbours, the nearest first. */
     near: at < 0 ? [] : [at, at + 1, at - 1, at + 2, at - 2].flatMap((i) => sets[i]?.id ?? []),
     isTheirs: picked !== undefined && picked === own?.id,
+    /** Whether the rider has moved to it on this visit. */
+    chosen: looking?.key === key,
     look,
     /** Goes back to where a first visit starts. */
     startOver: () => setLooking(null),
