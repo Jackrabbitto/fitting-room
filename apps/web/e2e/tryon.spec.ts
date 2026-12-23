@@ -4,8 +4,8 @@ import { photos } from './photos.ts';
 
 /*
  * The bench, driven in Chrome: a photo of a bike, with every wheel, tyre and depth to try on it. It is
- * behind the question the app opens on (settle.spec.ts), and the first screen of a build that carries
- * no pictures of wheels.
+ * behind the screen the app opens on (room.spec.ts), and the first screen of a build that carries no
+ * pictures of wheels.
  *
  * Neither riders' photos nor makers' are in the repository, so these run on the drawn sample bike
  * (`?drawn` asks for it even on a machine that holds real samples), on drawings made here and

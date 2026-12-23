@@ -10,8 +10,9 @@ for it before planning work beyond what `docs/STATUS.md` lists.
 ## What this is
 
 A mobile web app that shows a rider new wheels on a photo of their own bike, at true scale, before
-they buy. It opens on a bike and a question worth money about it ("How deep is too deep?"), with two
-real wheels to choose between by eye, and always finishes against the wheels the rider owns.
+they buy. It opens on an example: a bike with its old wheels on one side of a line and new ones on the
+other, one line that says what it is for, a row of real wheels to put on it, and one button for a photo
+of the rider's own bike.
 
 The photo is measured by its own wheels, on the device; what stands in front of the wheels is
 traced; and a wheel goes on as its maker's own picture, behind the frame, at its published depth, on
@@ -36,13 +37,20 @@ The founder's, 23 December 2026, for every visit and not just the first minute:
 > progress, cut it.
 
 The loop: open straight on something real; do one thing with it; do it again with less help; leave
-with something of use in real life; the next round builds on what was just done. In this app:
+with something of use in real life; the next round builds on what was just done.
 
-- Two real options at a time, in the same spot on the bike. The rider chooses by eye, and only then
-  sees names, depth, weight and limits.
-- Every question finishes against what the rider already owns. "Keep your wheels" is a good answer:
-  never write one that makes it look like a lesser one.
-- The rider's own photo and own question are always one tap away.
+The first screen made from this put two unnamed wheels on a bike and asked which was better. The
+founder turned it down the same day: "I have no idea what this is for and took a long time to figure it
+out. Even when i had context about what this is, it took me a long time, imagine someone without
+context". So, in this app:
+
+- What it is for has to be plain at a glance to somebody who has never heard of it. No quiz, no "A or
+  B", nothing hidden: every wheel has its picture, and the one on the bike its name and its numbers.
+- The wheel in the middle of the row is the one on the bike. One tap or one swipe puts on another.
+- What the rider already owns is always there to compare with: "Before", the wheels on it now in the
+  same row, and one line that sets the new wheel beside them. "Keep your wheels" is a good answer: never
+  write one that makes it look like a lesser one.
+- The rider's own photo is always one tap away, and the next visit opens on it.
 - The renderer and the measuring stay as they are unless the founder asks.
 - Before adding a line of text or a control, say what the rider can do after it that they could not
   do before. If there is no answer, leave it out.
@@ -97,17 +105,25 @@ with something of use in real life; the next round builds on what was just done.
 ## The look
 
 The founder's direction: a showroom for a high-end car, a polished and modern interface, Bonk's
-design language, nothing cartoonish.
+design language, nothing cartoonish, and room for a brighter white background.
 
-- Tokens are at the top of `apps/web/src/styles.css`: a near-black with a breath of green, warm
-  off-white ink, hairlines, glass over the scene, and one accent, the Studio's green. Flags use
-  the logo's pink.
-- Type: Departure Mono for every label, button and number, on its 11 px grid (11, 13.75, 16.5,
-  22, 44). IBM Plex Sans for sentences. Both are self-hosted; the page asks no other site for
-  anything.
-- The 3D scene is lit by `apps/web/src/showroom/environment.ts`. Chrome mirrors Bonk's room: a
-  chequered floor, a gridded window, blue and pink light.
-- Motion is short and answers a touch. Everything has a still version for Reduce Motion.
+The first screen (`apps/web/src/room/room.css`, all of it under `.room`):
+
+- The photo is the hero, and as large as the screen allows. In front of it is a white floor where the
+  wheels stand. Everything else is quiet: when in doubt, take something away.
+- One colour, Bonk's blue `#0000fc`, for the one thing to press. Black marks what is chosen. Published
+  numbers at odds are in purple.
+- One typeface, Mona Sans, set wide where it is large. Its tabular figures come with slashed zeros:
+  leave them off. Nothing under 13 px, nothing in capitals.
+- A filled or outlined capsule is something to do or to choose. Words with a small arrow head open more.
+- The one in the middle leads: the other wheels are smaller and paler, and grow as they come there.
+- Motion is short and answers a touch, but for the line that sweeps across as the page opens.
+  Everything has a still version for Reduce Motion.
+
+The bench and the 3D showroom keep the look from before it: tokens at the top of
+`apps/web/src/styles.css`, Departure Mono on its 11 px grid for labels and numbers, IBM Plex Sans for
+sentences. The 3D scene is lit by `apps/web/src/showroom/environment.ts`. All fonts are self-hosted: the
+page asks no other site for anything.
 
 ## How to work
 
@@ -120,8 +136,8 @@ design language, nothing cartoonish.
 - Checks use drawings, and real photos have caught what drawings did not every time. Look at each
   change to the tracing or the swap on every photo in `.cache/real-photos`, enlarged.
 - Look at a real screenshot at phone size before calling any screen done: `npm run shots` writes
-  them to `shots/`. Sizes that matter: 390 by 760, 390 by 664 (an iPhone with Safari's bars
-  showing), 360 by 640.
+  them to `shots/`. Sizes that matter: 390 by 664 (an iPhone with Safari's bars showing), 390 by 610 (the
+  same in another app's page), 390 by 760, 360 by 640.
 - A change is done when `npm run check` and `npm run e2e` pass and the screenshots have been
   looked at.
 - Commit in small steps with messages that say what changed and why. `main` is what gets
@@ -152,15 +168,19 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 
 ## Map
 
-- `apps/web/src/App.tsx`: opens the question screen, or the bench or the 3D showroom when the
+- `apps/web/src/App.tsx`: opens the try-on screen, or the bench or the 3D showroom when the
   address asks (`#bench`, `#showroom`). With no wheel pictures in the build it opens the bench.
-- `apps/web/src/settle/`: the question screen. `questions.ts` works out which wheels meet and what
-  settles it, and `words.ts` what is said of them; neither knows about the page. `memory.ts` is what
-  this browser keeps between visits. `Settle.tsx` is the screen; `Layer.tsx` one pair of wheels on
-  the photo, drawn before it is asked for so that a flip is instant; `SideRow.tsx` a wheel's row;
-  `WheelPicker.tsx`, `BikeSheet.tsx` and `TakeAway.tsx` its sheets; `picture.ts` the picture to keep,
-  and `hand.ts` the way it is handed to the phone.
-- `apps/web/src/tryon/useBike.ts`: the bike in the photo, shared by the question screen and the
+- `apps/web/src/room/`: the try-on screen. `Room.tsx` is the screen, and knows what is said and
+  pressed at each point; `Stage.tsx` the bike in its photo, before and after with the line between;
+  `LineUp.tsx` the row of wheels; `Facts.tsx` the name and numbers under it. `AllWheels.tsx`,
+  `Details.tsx`, `BikeSheet.tsx`, `WhichBike.tsx` and `TakeAway.tsx` are its sheets.
+  - With no page in them: `arrange.ts` says where everything goes on a screen of any size, `place.ts`
+    where the bike is in its photo, `row.ts` which wheels stand in the row and how far apart, `words.ts`
+    what is said of a wheel.
+  - `workshop.ts` puts wheels on the bike before they are asked for, the one in the middle first;
+    `useRow.ts` keeps which that is; `memory.ts` is what this browser keeps between visits; `picture.ts`
+    the picture to keep, and `hand.ts` the way it is handed to the phone.
+- `apps/web/src/tryon/useBike.ts`: the bike in the photo, shared by the try-on screen and the
   bench: opened, read, traced and named.
 - `apps/web/src/TryOn.tsx`, `apps/web/src/tryon/`: the bench, with every wheel, tyre and depth to
   try. `photo.ts` takes a photo in; `bike.worker.ts` does the slow work off the page's thread
@@ -206,8 +226,8 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
   (`layers.py`), in Python with OpenCV; `samples.ts` traces the sample photos beforehand, and has
   to be run again after a change to the tracing.
 - `tools/preview/`: `make.ts` packs the app for the founder's private preview. `host.js` runs before
-  the app there, and lends it the site's own ways of keeping the answers and saving a picture.
-- `apps/web/e2e/`: `settle.spec.ts` drives the question screen on drawings, `tryon.spec.ts` the
+  the app there, and lends it the site's own ways of keeping its notes and saving a picture.
+- `apps/web/e2e/`: `room.spec.ts` drives the try-on screen on drawings, `tryon.spec.ts` the
   bench, `showroom.spec.ts` the showroom. `drawings.ts` draws the photos and `photos.ts` the
   stand-in wheels, told apart by colour. None uses a rider's or a maker's photo. `?photos` in the
   address makes a build without pictures look for them, which is how the stand-ins are handed over.

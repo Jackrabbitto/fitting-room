@@ -3,8 +3,9 @@
  *
  * There the app sits in another site's frame, where a page may not save a file, and where an iPhone
  * drops whatever a page has kept as soon as the browser is closed. The site has ways of its own for
- * both, and this hands them to the app: see `hand.ts` and `memory.ts` in `apps/web/src/room`. The
- * rider's answers are kept in a place only they can read. Photos and their tracing are not sent there.
+ * both, and this hands them to the app: see `hand.ts` and `memory.ts` in `apps/web/src/room`. Which
+ * wheels a rider has tried, and what they have said of their bike, is kept in a place only they can read.
+ * Photos and their tracing are not sent there.
  */
 (() => {
   const { claude } = window;
@@ -35,7 +36,7 @@
         kept = text;
       }
     } catch {
-      // it is still in this browser, and goes there with the next thing that is settled
+      // it is still in this browser, and goes there with the next wheel that is tried
     }
     writing = false;
   };

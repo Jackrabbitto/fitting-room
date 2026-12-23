@@ -2,11 +2,10 @@
 
 See new wheels on your own bike before buying them, at true scale. The name is a working title.
 
-The app opens on a bike and a question worth money about it, such as "How deep is too deep?". Two
-real wheels at a time go on the same photo, in the same spot. You flip between them and keep one by
-eye, and only then see which they were, how deep, how heavy and what tyres they take. The last to
-come is always what the bike already has, so "keep your wheels" is an answer like any other. Then
-bring a photo of your own bike, and ask your own question.
+The app opens on a bike with its old wheels on one side of a line and new ones on the other, and a row of
+real wheels under it. Tap or swipe to one and it goes on the bike, with its maker's depth, weight and tyre
+sizes, and what they mean beside the wheels that are on it now. One button puts a photo of your own bike
+there. From there you can check what to ask before buying, and save or send the picture.
 
 Each wheel is its maker's own picture: rim, lettering, spokes and hub, at its published depth,
 behind the fork, the stays and the chain. The photo is measured by its own wheels, so it is all to
@@ -17,8 +16,8 @@ true height, and the app sets that beside the widest the frame's maker lists. Wh
 the rider's call. Tyre width, walls and tread can be changed on their own too.
 
 Everything happens on the rider's device, including the small open segmentation model that works
-out what stands in front of the wheels. The photo is sent nowhere. Bikes, photos and answers are
-kept in the browser for the next visit, until the rider clears them.
+out what stands in front of the wheels. The photo is sent nowhere. Bikes, photos and the wheels tried
+on them are kept in the browser for the next visit, until the rider clears them.
 
 Makers' pictures are the makers' property and are not in this repository, so a copy built from it
 alone has no wheels to compare. It opens on the bench instead, where it still measures a photo, and
@@ -50,7 +49,7 @@ npm run prototype  # the original browser prototype
 
 | Path                   | What it holds                                                                                                                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/web`             | The app: React and Vite. `src/settle` is the first screen, a question and two wheels; `src/TryOn.tsx` and `src/tryon` the bench; `src/Showroom.tsx` and `src/showroom` the 3D showroom, in three.js.               |
+| `apps/web`             | The app: React and Vite. `src/room` is the first screen, a bike and a row of wheels; `src/TryOn.tsx` and `src/tryon` the bench; `src/Showroom.tsx` and `src/showroom` the 3D showroom, in three.js.                |
 | `packages/core`        | Plain TypeScript, no page code. The ruler that reads a real photo, the wheel swap, the tyres, the rim change, the first ruler ported from the prototype, and the skeleton that turns a geometry chart into points. |
 | `packages/catalogue`   | Real bikes, wheelsets and groupsets as numbers. Every number carries the page it was read on, the day, and whose number it is.                                                                                     |
 | `tools/photos`         | Fetches makers' product photos and lifts the wheels and bikes off their backdrops. The photos are the makers' property and are never committed.                                                                    |
