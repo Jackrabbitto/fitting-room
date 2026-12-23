@@ -1,0 +1,202 @@
+import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import type { WheelChoice } from '../tryon/pictures.ts';
+import { Chevron } from './icons.tsx';
+import { isStill, moves } from './motion.ts';
+import { gapFor, turnOf } from './row.ts';
+import { called } from './words.ts';
+
+/*
+ * The wheels to choose from, standing in a row on the same floor as the bike. They roll: each turns by as
+ * much as it has moved. The one in the middle is the one on the bike, whether it was tapped, swiped to or
+ * picked from the list of all of them.
+ */
+
+/** How many wheels to either side of the middle have their picture, and roll. */
+const NEAR = 4;
+/** The row has come to rest when it has not moved for so long. */
+const REST_MS = 110;
+/** Slower than this, in pixels a millisecond, the wheel nearest the middle is where the row will stop. */
+const SLOW = 0.45;
+
+interface Props {
+  row: readonly WheelChoice[];
+  /** The one in the middle. */
+  picked: string | undefined;
+  /** The one that is on the bike in the photo, if it is known. */
+  own: string | undefined;
+  /** How large a wheel is, and how wide the row. */
+  size: number;
+  W: number;
+  onPick: (id: string) => void;
+}
+
+export const LineUp = memo(function LineUp({ row, picked, own, size, W, onPick }: Props) {
+  const rail = useRef<HTMLDivElement>(null);
+  const step = size + gapFor(size, W);
+  const at = Math.max(
+    0,
+    row.findIndex(({ set }) => set.id === picked),
+  );
+  const [near, setNear] = useState(at);
+  /** Where the row is going by itself, so that the wheels it passes are not picked on the way. */
+  const going = useRef<number | null>(null);
+  const state = useRef({ row, picked, step, size, x: 0, t: 0, frame: 0, rest: 0 });
+  useLayoutEffect(() => {
+    Object.assign(state.current, { row, picked, step, size });
+  });
+
+  const roll = () => {
+    const el = rail.current;
+    if (!el) return;
+    const { step, size } = state.current;
+    for (const wheel of el.querySelectorAll<HTMLElement>('[data-i]')) {
+      const off = Number(wheel.dataset.i) * step - el.scrollLeft;
+      wheel.style.setProperty('--turn', `${turnOf(off, size).toFixed(3)}rad`);
+      wheel.style.setProperty('--aside', Math.min(1, Math.abs(off) / step).toFixed(3));
+    }
+  };
+
+  // the row stands with the picked wheel in the middle whenever it is laid out anew, and rolls to it if not
+  const laid = useRef('');
+  useLayoutEffect(() => {
+    const el = rail.current;
+    if (!el || !W) return;
+    const lay = `${row.map(({ set }) => set.id).join()}/${step}/${W}`;
+    const to = at * step;
+    if (laid.current !== lay || isStill()) {
+      laid.current = lay;
+      going.current = at;
+      el.scrollTo({ left: to, behavior: 'instant' });
+      setNear(at);
+      roll();
+    } else if (Math.abs(el.scrollLeft - to) > 1 && going.current === null) {
+      going.current = at;
+      el.scrollTo({ left: to, behavior: 'smooth' });
+    }
+  }, [row, at, step, W]);
+  // wheels that come near later are turned to where they belong before they are seen
+  useLayoutEffect(roll, [near, row]);
+
+  useEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    const s = state.current;
+    const pick = (i: number) => {
+      const next = s.row[i]?.set.id;
+      if (next && next !== s.picked) onPick(next);
+    };
+    const nearest = () => Math.min(s.row.length - 1, Math.max(0, Math.round(el.scrollLeft / s.step)));
+    const moved = () => {
+      moves(REST_MS + 60);
+      window.clearTimeout(s.rest);
+      s.rest = window.setTimeout(() => {
+        going.current = null;
+        pick(nearest());
+      }, REST_MS);
+      if (s.frame) return;
+      s.frame = requestAnimationFrame((t) => {
+        s.frame = 0;
+        const speed = Math.abs(el.scrollLeft - s.x) / Math.max(1, t - s.t);
+        [s.x, s.t] = [el.scrollLeft, t];
+        roll();
+        const i = nearest();
+        setNear(i);
+        if (going.current === null && speed < SLOW && Math.abs(el.scrollLeft / s.step - i) < 0.3) pick(i);
+      });
+    };
+    /** A finger on the row takes it over. */
+    const taken = () => {
+      going.current = null;
+    };
+    el.addEventListener('scroll', moved, { passive: true });
+    el.addEventListener('touchstart', taken, { passive: true });
+    el.addEventListener('wheel', taken, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', moved);
+      el.removeEventListener('touchstart', taken);
+      el.removeEventListener('wheel', taken);
+      window.clearTimeout(s.rest);
+      cancelAnimationFrame(s.frame);
+      s.frame = 0;
+    };
+  }, [onPick]);
+
+  const choose = (i: number, focus = false) => {
+    const el = rail.current;
+    const next = row[i];
+    if (!el || !next) return;
+    going.current = i;
+    moves(600);
+    el.scrollTo({ left: i * step, behavior: isStill() ? 'instant' : 'smooth' });
+    if (focus) el.querySelector<HTMLElement>(`[data-i="${i}"]`)?.focus({ preventScroll: true });
+    onPick(next.set.id);
+  };
+  const keys = (e: KeyboardEvent) => {
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: row.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    choose(Math.min(row.length - 1, Math.max(0, to)), true);
+  };
+
+  const side = (W - size) / 2;
+  return (
+    <div
+      className="lineup"
+      style={{ ['--size' as string]: `${size}px`, ['--gap' as string]: `${step - size}px` }}
+    >
+      <div
+        ref={rail}
+        className="lineup-rail"
+        role="radiogroup"
+        aria-label="Wheels to try, shallow to deep"
+        data-testid="row"
+        style={{ paddingInline: side }}
+        onKeyDown={keys}
+      >
+        {row.map(({ set, card }, i) => (
+          <button
+            key={set.id}
+            type="button"
+            role="radio"
+            aria-checked={i === at}
+            aria-label={`${called(set)}${set.id === own ? ', on the bike now' : ''}`}
+            tabIndex={i === at ? 0 : -1}
+            className="wheel"
+            data-i={i}
+            data-wheel={set.id}
+            onClick={() => choose(i)}
+          >
+            {Math.abs(i - near) <= NEAR && (
+              <>
+                <i className="wheel-shadow" />
+                <span className="wheel-mirror">
+                  <img src={card} alt="" draggable={false} />
+                </span>
+                <img src={card} alt="" draggable={false} />
+              </>
+            )}
+            {set.id === own && <span className="wheel-own">On it now</span>}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="lineup-step"
+        aria-label="The wheel before"
+        disabled={at === 0}
+        onClick={() => choose(at - 1)}
+      >
+        <Chevron />
+      </button>
+      <button
+        type="button"
+        className="lineup-step"
+        aria-label="The next wheel"
+        disabled={at === row.length - 1}
+        onClick={() => choose(at + 1)}
+      >
+        <Chevron />
+      </button>
+    </div>
+  );
+});

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../ui/controls.tsx';
 import { wasDeclined, wayToHand } from './hand.ts';
+import { Send } from './icons.tsx';
 
-/* What was settled, to use away from the app: a picture to keep, and a message for a shop or a friend. */
+/* What was tried on, to use away from the app: a picture to keep, and a message for a shop or a friend. */
 
 /** The picture, and its address in this page. */
 export interface Keepsake {
@@ -51,7 +52,7 @@ export function TakeAway({
     }
   };
   return (
-    <Sheet title="Take it with you" open={open} onClose={onClose}>
+    <Sheet title="Save or send" open={open} onClose={onClose}>
       {open && (
         <>
           {picture && (
@@ -59,10 +60,11 @@ export function TakeAway({
               <img
                 className="keepsake"
                 src={picture.url}
-                alt="Your bike on both pairs of wheels, with their numbers"
+                alt="Your bike on the wheels you tried, with their numbers, and as it was before"
               />
               {way ? (
-                <button type="button" className="main quiet" onClick={() => void hand()}>
+                <button type="button" className="go" onClick={() => void hand()}>
+                  <Send />
                   {way.sends ? 'Save or send the picture' : 'Save the picture'}
                 </button>
               ) : (
@@ -71,10 +73,10 @@ export function TakeAway({
             </>
           )}
           <label className="message">
-            <span>For the shop, or a friend</span>
-            <textarea ref={words} readOnly rows={9} value={message} data-testid="message" />
+            <b>Or ask a shop or a friend</b>
+            <textarea ref={words} readOnly rows={8} value={message} data-testid="message" />
           </label>
-          <button type="button" className="main" onClick={() => void copy()}>
+          <button type="button" className="go quiet" onClick={() => void copy()}>
             {copied === 'yes' ? 'Copied' : copied ? 'Selected: copy it' : 'Copy the message'}
           </button>
         </>

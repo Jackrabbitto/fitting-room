@@ -17,6 +17,7 @@
     "@fitting-room/core": "*",
     "@fitting-room/sample-bike": "*",
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",
+    "@fontsource-variable/mona-sans": "^5.3.1",
     "@fontsource/departure-mono": "^5.2.2",
     "onnxruntime-web": "1.31.1",
     "react": "^19.3.1",

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import type { Keeper } from '../src/settle/memory.ts';
+import type { Keeper } from '../src/room/memory.ts';
 
 /* The private preview's way of keeping answers and saving a picture, against a stand-in for claude.ai. */
 

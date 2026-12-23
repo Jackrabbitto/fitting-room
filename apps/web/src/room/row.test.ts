@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { WHEELSETS } from '@fitting-room/catalogue';
+import { depthOf, gapFor, rowOf, startOn, turnOf } from './row.ts';
+
+/* Which wheels stand in the row, in which order, and which of them is in the middle at first. */
+
+const ids = (row: readonly { id: string }[]) => row.map(({ id }) => id);
+
+describe('the row of wheels', () => {
+  it('holds the wheels for the riding the bike is for', () => {
+    const road = rowOf(WHEELSETS, 'road');
+    const gravel = rowOf(WHEELSETS, 'gravel');
+    expect(road.every(({ use }) => use !== 'gravel')).toBe(true);
+    expect(gravel.every(({ use }) => use !== 'road')).toBe(true);
+    expect(ids(road)).toContain('bontrager-aeolus-rsl-37v');
+    expect(ids(gravel)).toContain('bontrager-aeolus-rsl-37v');
+  });
+
+  it('goes from shallow to deep, to within a few millimetres', () => {
+    for (const use of ['road', 'gravel'] as const) {
+      let deepest = 0;
+      for (const set of rowOf(WHEELSETS, use)) {
+        expect(depthOf(set), set.id).toBeGreaterThan(deepest - 6);
+        deepest = Math.max(deepest, depthOf(set));
+      }
+      expect(deepest).toBeGreaterThan(60);
+    }
+  });
+
+  it('seldom has two of one maker beside each other', () => {
+    for (const use of ['road', 'gravel'] as const) {
+      const row = rowOf(WHEELSETS, use);
+      const pairs = row.filter((set, i) => set.maker === row[i - 1]?.maker).length;
+      expect(pairs, use).toBeLessThanOrEqual(row.length / 5);
+    }
+  });
+
+  it('takes in the rider’s own and any they picked from another kind, once each', () => {
+    const row = ids(rowOf(WHEELSETS, 'road', ['enve-g-ses-6-7-pro', undefined, 'zipp-303-s']));
+    expect(row).toContain('enve-g-ses-6-7-pro');
+    expect(new Set(row).size).toBe(row.length);
+    expect(row).not.toContain('enve-g23');
+  });
+
+  it('starts on a wheel that is not the rider’s own', () => {
+    for (const use of ['road', 'gravel'] as const) {
+      const row = rowOf(WHEELSETS, use);
+      const first = startOn(row, use)!;
+      expect(ids(row)).toContain(first);
+      expect(startOn(row, use, first)).not.toBe(first);
+    }
+    const one = [WHEELSETS[0]];
+    expect(startOn(one, 'road', WHEELSETS[0].id)).toBeUndefined();
+    expect(startOn([], 'road')).toBeUndefined();
+  });
+
+  it('cuts the wheel at the edge of the screen well across, so that it shows there are more', () => {
+    for (const W of [320, 360, 390, 430, 700, 1024, 1280, 1920])
+      // a wheel in the row is never larger than one on the bike, and two of those go across a screen
+      for (let size = 70; size <= Math.min(184, 0.42 * W); size += 3) {
+        const gap = gapFor(size, W);
+        const what = `${size} wide on ${W}`;
+        expect(gap, what).toBeGreaterThanOrEqual(0.15 * size);
+        expect(gap, what).toBeLessThanOrEqual(0.6 * size);
+        // the first wheel that the edge of the screen goes through, counted from the middle
+        const out = (W - size) / 2;
+        const passed = Math.ceil(out / (size + gap)) - 1;
+        const seen = (out - passed * (size + gap) - gap) / size;
+        expect(seen, what).toBeGreaterThan(0.12);
+        expect(seen, what).toBeLessThan(0.88);
+      }
+  });
+
+  it('turns a wheel by as much as it has rolled', () => {
+    // once round is as far as it is round
+    expect(turnOf(Math.PI * 120, 120)).toBeCloseTo(2 * Math.PI);
+    expect(turnOf(0, 120)).toBe(0);
+  });
+});

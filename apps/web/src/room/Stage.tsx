@@ -1,0 +1,254 @@
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import type { WorkingPhoto } from '../tryon/photo.ts';
+import type { Arranged } from './arrange.ts';
+import { isStill, moves } from './motion.ts';
+import { paint, type Ring } from './paint.ts';
+import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
+
+/*
+ * The bike, standing out of its photo: as it was photographed on one side of a line, and with the wheels
+ * that are picked on the other. The line goes where a finger takes it, all the way over for either of the
+ * two buttons on the photo's edge, and across when the bike itself is tapped.
+ *
+ * Both are painted once and lie over each other, so that moving the line paints nothing.
+ */
+
+/** How long the line takes to go across, and one pair of wheels to give way to the next. */
+const SWEEP_MS = 560;
+const FADE_MS = 220;
+/** How far a finger goes before it is dragging the line and not tapping the bike. */
+const DRAG_PX = 7;
+/** This near to a side the line goes all the way. */
+const TO_SIDE = 0.06;
+
+/** Where the line is asked to go: how much of the bike is as before, from 0 to 1. A new one is obeyed once. */
+export interface Sweep {
+  to: number;
+  n: number;
+}
+
+interface Props {
+  photo: WorkingPhoto | null;
+  at: Arranged;
+  /** How wide the screen is, and where what is written over the photo ends. */
+  W: number;
+  head: number;
+  rings: readonly [Ring, Ring] | null;
+  /** The wheels picked, once they are ready: until then the last ones stay on. */
+  fitting: Fitting | null;
+  /** Whether there are two states of the bike to tell apart. */
+  compares: boolean;
+  sweep: Sweep;
+  /** What is being done to the photo or asked of the rider, and how far that has got. */
+  state: { text: string; share?: number } | null;
+  /** Asks for places in the photo, and shows those pointed out so far. */
+  onPoint?: (x: number, y: number) => void;
+  points: readonly { x: number; y: number }[];
+  label: string;
+}
+
+/** Readies a canvas for painting at the screen's own fineness. */
+function clean(canvas: HTMLCanvasElement, W: number, H: number): CanvasRenderingContext2D | null {
+  const fine = Math.min(window.devicePixelRatio || 1, 3);
+  const [w, h] = [Math.round(W * fine), Math.round(H * fine)];
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const c = canvas.getContext('2d');
+  c?.setTransform(fine, 0, 0, fine, 0, 0);
+  c?.clearRect(0, 0, W, H);
+  return c;
+}
+
+/** Keeps the bike with its new wheels painted, the next pair coming on over the last. */
+function useAfter(
+  canvases: readonly RefObject<HTMLCanvasElement | null>[],
+  source: HTMLCanvasElement | null,
+  scene: { at: Arranged; rings: readonly [Ring, Ring] | null; W: number; H: number },
+  fitting: Fitting | null,
+) {
+  const now = useRef<{ top: number; on: Fitting; source: unknown; scene: unknown; fade?: Animation }>({
+    top: 0,
+    on: AS_PHOTOGRAPHED,
+    source: null,
+    scene: null,
+  });
+  useLayoutEffect(() => {
+    if (!source) return;
+    const was = now.current;
+    const on = fitting ?? (was.source === source ? was.on : AS_PHOTOGRAPHED);
+    const fades = was.source === source && was.scene === scene && was.on !== on && !isStill();
+    if (was.source === source && was.scene === scene && was.on === on) return;
+    was.fade?.finish();
+    const top = fades ? 1 - was.top : was.top;
+    const [over, under] = [canvases[top].current, canvases[1 - top].current];
+    const c = over && clean(over, scene.W, scene.H);
+    if (!over || !under || !c) return;
+    const { at, rings } = scene;
+    paint(c, { photo: source, at, rings, on });
+    over.style.visibility = 'visible';
+    over.style.zIndex = '1';
+    under.style.zIndex = '0';
+    let fade: Animation | undefined;
+    if (fades) {
+      moves(FADE_MS);
+      fade = over.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' });
+      fade.onfinish = () => {
+        under.style.visibility = 'hidden';
+      };
+    } else under.style.visibility = 'hidden';
+    now.current = { top, on, source, scene, fade };
+  }, [canvases, source, scene, fitting]);
+}
+
+export function Stage(props: Props) {
+  const { photo, at, W, head, rings, fitting, compares, sweep, state, onPoint, points, label } = props;
+  const before = useRef<HTMLCanvasElement>(null);
+  const one = useRef<HTMLCanvasElement>(null);
+  const other = useRef<HTMLCanvasElement>(null);
+  const afters = useMemo(() => [one, other], []);
+  const source = useMemo(() => {
+    if (!photo) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = photo.W;
+    canvas.height = photo.H;
+    canvas.getContext('2d')?.putImageData(photo.pixels, 0, 0);
+    return canvas;
+  }, [photo]);
+  const H = Math.ceil(at.low) + 6;
+  const scene = useMemo(() => ({ at, rings, W, H }), [at, rings, W, H]);
+
+  useLayoutEffect(() => {
+    const c = source && before.current && clean(before.current, W, H);
+    if (c) paint(c, { photo: source, at, rings, on: AS_PHOTOGRAPHED });
+  }, [source, at, rings, W, H]);
+  useAfter(afters, source, scene, fitting);
+
+  // --- the line ---
+
+  const [share, setShare] = useState(sweep.to);
+  const [obeyed, setObeyed] = useState(sweep);
+  if (obeyed !== sweep) {
+    setObeyed(sweep);
+    setShare(sweep.to);
+  }
+  useLayoutEffect(() => moves(SWEEP_MS), [sweep]);
+  const [held, setHeld] = useState(false);
+  const press = useRef<{ x: number; y: number; drags: boolean } | null>(null);
+  const go = (to: number) => {
+    moves(SWEEP_MS);
+    setShare(to);
+  };
+
+  const shareAt = (e: PointerEvent) => {
+    const { left, width } = e.currentTarget.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (e.clientX - left) / width));
+  };
+  const down = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    press.current = { x: e.clientX, y: e.clientY, drags: false };
+  };
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    if (!p || !compares) return;
+    if (!p.drags && Math.abs(e.clientX - p.x) < DRAG_PX) return;
+    p.drags = true;
+    setHeld(true);
+    moves(120);
+    setShare(shareAt(e));
+  };
+  const up = (e: PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    press.current = null;
+    setHeld(false);
+    if (!p) return;
+    if (p.drags) {
+      const to = shareAt(e);
+      if (to < TO_SIDE || to > 1 - TO_SIDE) go(Math.round(to));
+      return;
+    }
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_PX) return;
+    if (onPoint) {
+      const { left, top } = e.currentTarget.getBoundingClientRect();
+      onPoint((e.clientX - left - at.x) / at.k, (e.clientY - top + at.from - at.y) / at.k);
+    } else if (compares) go(share > 0 && share < 1 ? 0 : 1 - share);
+  };
+  const letGo = () => {
+    press.current = null;
+    setHeld(false);
+  };
+
+  const seen = compares ? share : 1;
+  const from = Math.max(at.from, head);
+  return (
+    <div
+      className="stage"
+      data-testid="stage"
+      data-share={seen}
+      data-held={held}
+      data-line={compares && seen > 0 && seen < 1}
+      style={{ height: H, ['--line' as string]: `${seen * W}px` }}
+    >
+      {at.out.map(
+        (out, i) =>
+          out &&
+          rings && (
+            <i
+              key={i}
+              className="stage-shadow"
+              style={{
+                left: at.x + at.k * rings[i].cx,
+                top: at.y + at.k * (rings[i].cy + rings[i].r),
+                width: 1.5 * at.k * rings[i].r,
+              }}
+            />
+          ),
+      )}
+      <div className="stage-before">
+        <canvas ref={before} role="img" aria-label={label} data-testid="photo" />
+      </div>
+      <div className="stage-after" aria-hidden="true">
+        <canvas ref={one} />
+        <canvas ref={other} />
+      </div>
+      <div
+        className="stage-touch"
+        data-testid="touch"
+        style={{ top: at.from, bottom: 0 }}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={letGo}
+      />
+      {points.map(({ x, y }, i) => (
+        <i key={i} className="stage-point" style={{ left: at.x + at.k * x, top: at.y + at.k * y }} />
+      ))}
+      {state?.share !== undefined && (
+        <i
+          className="stage-progress"
+          style={{ top: at.edge, left: at.left, width: (at.right - at.left) * state.share }}
+        />
+      )}
+      {state && (
+        <p className="stage-state" role="status" style={{ top: at.edge }} data-testid="state">
+          {state.text}
+        </p>
+      )}
+      {compares && !state && (
+        <>
+          <i className="stage-line" style={{ top: from, height: at.edge - from }}>
+            <b />
+          </i>
+          <div className="flip" role="group" aria-label="The bike’s wheels" style={{ top: at.edge }}>
+            <button type="button" aria-pressed={seen === 1} onClick={() => go(1)}>
+              Before
+            </button>
+            <button type="button" aria-pressed={seen === 0} onClick={() => go(0)}>
+              After
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

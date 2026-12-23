@@ -1,0 +1,401 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { NameBike } from '../tryon/NameBike.tsx';
+import { photoFromFile } from '../tryon/photo.ts';
+import { ownOf, sampleOf, type TheBike } from '../tryon/useBike.ts';
+import { useNotice } from '../ui/useNotice.ts';
+import { AllWheels } from './AllWheels.tsx';
+import { arrange } from './arrange.ts';
+import { BikeSheet, calledBy } from './BikeSheet.tsx';
+import { Details } from './Details.tsx';
+import { Facts } from './Facts.tsx';
+import { Camera, Chevron, Send } from './icons.tsx';
+import { LineUp } from './LineUp.tsx';
+import { follow, forget, isOwn, notes, ownKey } from './memory.ts';
+import { isMoving } from './motion.ts';
+import { bikeIn, guessIn, ringsOf } from './paint.ts';
+import { pictureOf } from './picture.ts';
+import { Stage, type Sweep } from './Stage.tsx';
+import { TakeAway, type Keepsake } from './TakeAway.tsx';
+import { useBox } from './useBox.ts';
+import { useRow } from './useRow.ts';
+import { messageOf, noteOf, type OnBike } from './words.ts';
+import { AS_PHOTOGRAPHED, useWorkshop, type Workshop } from './workshop.ts';
+import './room.css';
+
+/*
+ * The first screen, and nearly all of the app: a bike, and wheels to try on it.
+ *
+ * The bike stands out of its photo onto a bright floor, on the wheels it was photographed with and on the
+ * ones picked, with a line between the two. The wheels to choose from stand in a row on the same floor:
+ * the one in the middle is on the bike, with its maker's numbers under it. It opens on an example, and one
+ * button puts the rider's own bike there.
+ */
+
+/** From this size on, the words stand beside the bike and not over and under it. */
+const WIDE = { W: 900, H: 540 };
+/** How much of a wide screen the bike and its wheels have, and what is kept clear over and under them. */
+const PANEL = { share: 0.6, head: 24, foot: 48 };
+/** A photo that is not here yet is taken to be an upright one, so that the screen has its shape at once. */
+const UPRIGHT = { W: 1350, H: 1800 };
+
+type Opened = 'wheels' | 'own' | 'bikes' | 'name' | 'details' | 'take' | null;
+
+/** What can go wrong, and what to do about it. */
+const TROUBLE = {
+  tracing: 'Wheels could not be put on this photo. Try again',
+  picture: 'This wheel’s picture could not be fetched. Try again',
+  gone: 'Your photo is no longer here. Bring it again',
+};
+
+/** The bike as the layout needs it, and where everything goes on a screen of this size. */
+function useLaid(
+  { photo, reading, measure, status }: TheBike,
+  top: number | undefined,
+  room: { W: number; H: number; head: number; foot: number },
+) {
+  const { W, H, head, foot } = room;
+  const place = useMemo(() => {
+    if (photo && reading && measure) return bikeIn(photo, reading, measure, top);
+    return guessIn(photo ?? UPRIGHT, status === 'lost');
+  }, [photo, reading, measure, top, status]);
+  const laid = useMemo(() => arrange({ W, H, head, foot }, place), [W, H, head, foot, place]);
+  return { place, laid };
+}
+
+export function Room({ on }: { on: TheBike }) {
+  const kept = useSyncExternalStore(follow, notes);
+  const { key, photo, status, reading, measure, tracing, bare, choices, ownTyre } = on;
+  const mine = isOwn(key);
+  const { notice, say } = useNotice();
+  const picker = useRef<HTMLInputElement>(null);
+  /** The bike the photo being chosen is of, where it is one that wheels were tried on before. */
+  const photoOf = useRef<string | null>(null);
+  const [sheet, setSheet] = useState<Opened>(null);
+  const [keepsake, setKeepsake] = useState<Keepsake | null>(null);
+  /** What the rider was asked for while their photo was worked on, whether or not they said. */
+  const [askedFor, setAskedFor] = useState<readonly string[]>([]);
+
+  // --- the wheels to choose from, put on the bike before they are asked for, the one in the middle first ---
+
+  const { use, own, before, row, picked, set, near, isTheirs, look, startOver } = useRow(on);
+  const shop = useWorkshop(
+    { bare, ownTyre, choices },
+    near.filter((id) => id !== own?.id),
+    isMoving,
+  );
+  const fitting = isTheirs ? AS_PHOTOGRAPHED : (shop?.get(picked ?? '') ?? null);
+  /** The bike some wheels have been on already: while the next are made ready, those stay. */
+  const [worn, setWorn] = useState<Workshop | null>(null);
+  if (fitting && shop && !isTheirs && worn !== shop) setWorn(shop);
+  const compares = !isTheirs && shop !== null && (fitting !== null || worn === shop);
+
+  // --- the line between before and after ---
+
+  const [sweep, setSweep] = useState<Sweep>({ to: 1, n: 0 });
+  const opened = useRef<Workshop | null>(null);
+  useEffect(() => {
+    if (!compares || opened.current === shop) return;
+    opened.current = shop;
+    // an example shows both at once, so that nobody has to be told what this is; their own bike, the new
+    setSweep(({ n }) => ({ to: mine ? 0 : 0.5, n: n + 1 }));
+  }, [compares, shop, mine]);
+
+  const pick = useCallback(
+    (id: string) => {
+      look(id);
+      setSweep(({ n }) => ({ to: 0, n: n + 1 }));
+    },
+    [look],
+  );
+
+  // --- where everything goes ---
+
+  const root = useRef<HTMLDivElement>(null);
+  const over = useRef<HTMLElement>(null);
+  const under = useRef<HTMLElement>(null);
+  const { w: W, h: H } = useBox(root);
+  const overH = useBox(over).h;
+  const underH = useBox(under).h;
+  const wide = W >= WIDE.W && H >= WIDE.H;
+  const panel = wide ? Math.round(W * PANEL.share) : W;
+  const [head, foot] = wide ? [PANEL.head, PANEL.foot] : [overH, underH];
+  const rings = useMemo(() => reading && ringsOf(reading), [reading]);
+  const top = on.samples.find((one) => one.image === key)?.top;
+  const { place, laid } = useLaid(on, top, { W: panel, H, head, foot });
+
+  // --- what is said ---
+
+  const onBike: OnBike = {
+    use,
+    bike: on.bike,
+    size: on.size?.id,
+    tyre: ownTyre,
+    widestMm: on.widestMm,
+    own,
+    depth: own
+      ? { front: own.front.depthMm.value, rear: own.rear.depthMm.value }
+      : measure && { front: on.asRead('front'), rear: on.asRead('rear') },
+  };
+  const trouble =
+    tracing.state === 'failed'
+      ? 'tracing'
+      : picked && shop?.lacks(picked)
+        ? 'picture'
+        : on.gone && on.gone === kept.last
+          ? 'gone'
+          : null;
+  const said: { text: string; flag?: boolean } = trouble
+    ? { text: TROUBLE[trouble] }
+    : ((set && noteOf(set, onBike)) ?? { text: 'What to check before you buy' });
+  const lost = status === 'lost';
+  /** How far the rider's own photo has got, and what is being done to it. */
+  const working =
+    status === 'reading'
+      ? { text: 'Finding the wheels', share: 0.06 }
+      : status === 'closer'
+        ? { text: 'Looking closer for the wheels', share: 0.06 + 0.3 * on.looked }
+        : status === 'ready' && tracing.state === 'working'
+          ? { text: 'Measuring the bike', share: 0.4 + 0.6 * tracing.share }
+          : null;
+  /** While that goes on there is time to say what makes the comparison exact. */
+  const asks = (what: 'own' | 'name') => working && mine && !askedFor.includes(`${key}/${what}`);
+  const askFor = asks('own') && !own ? 'own' : asks('name') && !on.bike ? 'name' : null;
+
+  // --- what the rider does ---
+
+  /** Puts a sheet away. What it asked for is not asked for again. */
+  const put = (which: Opened) => {
+    setSheet((was) => (was === which ? null : was));
+    setAskedFor((was) => [...was, `${key}/${which}`]);
+  };
+  /**
+   * Opens the phone's own way of taking or finding a photo, and gets ready for what comes back: a new
+   * bike, or one whose photo is no longer here, which goes on with the wheels it had.
+   */
+  const bring = (again?: string) => {
+    photoOf.current = again ?? null;
+    on.warm();
+    picker.current?.click();
+  };
+  const take = async (file: File) => {
+    const id = photoOf.current ?? ownKey();
+    photoOf.current = null;
+    setSheet(null);
+    if (!(await on.open(photoFromFile(file).then((photo) => ({ key: id, photo })))))
+      say('That file could not be opened as a photo.');
+  };
+  const goTo = async (id: string) => {
+    setSheet(null);
+    if (id === key) return;
+    const to = on.samples.find((one) => one.image === id);
+    const mine = to ? null : await ownOf(id);
+    if (to) void on.open(sampleOf(to));
+    else if (mine) void on.open(mine);
+    else say('That photo is no longer kept on this device.');
+  };
+  const pointed = async (x: number, y: number) => {
+    if ((await on.pointOut(x, y)) === 'nothing')
+      say('No wheel could be made out there. Tap the middle of each wheel, one after the other.');
+  };
+  /** What the line under the numbers does: puts right what went wrong, or says more. */
+  const act = () => {
+    if (trouble === 'tracing') on.traceNow();
+    else if (trouble === 'picture') shop?.again();
+    else if (trouble === 'gone') bring(on.gone ?? undefined);
+    else setSheet('details');
+  };
+  const takeAway = async () => {
+    setSheet('take');
+    setKeepsake(null);
+    if (!photo || !set || !fitting) return;
+    const note = noteOf(set, onBike)?.text;
+    const blob = await pictureOf({ photo, place, rings, fitting, set, note, own }).catch(() => null);
+    if (!blob) return;
+    const file = new File([blob], 'fitting-room.jpg', { type: blob.type });
+    setKeepsake({ file, url: URL.createObjectURL(blob) });
+  };
+
+  const ready = W > 0 && overH > 0;
+  return (
+    <div
+      ref={root}
+      className="room"
+      data-mine={mine}
+      data-wide={wide}
+      data-on-photo={!wide && laid.from < head}
+      data-testid="room"
+      style={{
+        ['--from' as string]: `${laid.from}px`,
+        ['--edge' as string]: `${laid.edge}px`,
+        ['--left' as string]: `${laid.left}px`,
+        ['--right' as string]: `${W - laid.right}px`,
+        ['--panel' as string]: `${panel}px`,
+        ['--stand' as string]: `${laid.stand}px`,
+        ['--head' as string]: `${head}px`,
+      }}
+    >
+      {ready && (
+        <>
+          <i className="room-wall" />
+          <Stage
+            photo={photo}
+            at={laid}
+            W={panel}
+            head={head}
+            rings={rings}
+            fitting={fitting}
+            compares={compares}
+            sweep={sweep}
+            state={
+              lost
+                ? { text: on.taps.length ? 'Now the middle of the other' : 'Tap the middle of each wheel' }
+                : status === 'failed'
+                  ? { text: 'The photo could not be opened' }
+                  : (working ?? (on.decoding ? { text: 'Opening your photo' } : null))
+            }
+            onPoint={lost ? (x, y) => void pointed(x, y) : undefined}
+            points={on.taps}
+            label={photo ? `${photo.label}, as it was photographed.` : ''}
+          />
+          <i className="room-scrim" />
+        </>
+      )}
+      <header ref={over} className="over">
+        <span className="mark">fitting room</span>
+        <button type="button" className="which" onClick={() => setSheet('bikes')} data-testid="bikes">
+          {mine ? calledBy(key, on) : 'Example'}
+          <Chevron />
+        </button>
+        {!mine && (
+          <h1>
+            See new wheels
+            <br /> on your bike
+            <br /> before you buy.
+          </h1>
+        )}
+      </header>
+      {ready && row.length > 0 && (
+        <LineUp row={row} picked={picked} own={own?.id} size={laid.wheel} W={panel} onPick={pick} />
+      )}
+      <section ref={under} className="under" aria-label="The wheels in the middle">
+        {set && (
+          <Facts
+            set={set}
+            count={choices.length}
+            note={said.text}
+            flag={said.flag}
+            onNote={act}
+            onAll={() => setSheet('wheels')}
+          />
+        )}
+        <div className="acts">
+          {mine && askFor ? (
+            <button type="button" className="go" onClick={() => setSheet(askFor)} data-testid="main">
+              {askFor === 'own' ? 'Which wheels are on it now?' : 'Which bike is it?'}
+            </button>
+          ) : mine && !lost && !isTheirs ? (
+            <>
+              <button
+                type="button"
+                className="go"
+                disabled={!fitting}
+                onClick={() => void takeAway()}
+                data-testid="main"
+              >
+                <Send />
+                Save or send this
+              </button>
+              <button type="button" className="go round" aria-label="Another photo" onClick={() => bring()}>
+                <Camera />
+              </button>
+            </>
+          ) : (
+            <button type="button" className="go" onClick={() => bring()} data-testid="main">
+              <Camera />
+              {mine ? 'Use another photo' : 'Use a photo of my bike'}
+            </button>
+          )}
+        </div>
+      </section>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        className="visually-hidden"
+        tabIndex={-1}
+        aria-label="A photo of your bike, taken from the side"
+        data-testid="picker"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void take(file);
+        }}
+      />
+
+      <AllWheels
+        title="All wheels"
+        open={sheet === 'wheels'}
+        choices={choices}
+        use={use}
+        tried={before}
+        picked={picked}
+        onPick={(id) => {
+          setSheet(null);
+          if (id) pick(id);
+        }}
+        onClose={() => put('wheels')}
+      />
+      <AllWheels
+        title="Which wheels are on it now?"
+        open={sheet === 'own'}
+        choices={choices}
+        use={use}
+        picked={own?.id}
+        unsure="Not here, or not sure"
+        onPick={(id) => {
+          on.tell({ wheels: id });
+          put('own');
+        }}
+        onClose={() => put('own')}
+      />
+      {set && (
+        <Details
+          set={set}
+          on={onBike}
+          open={sheet === 'details'}
+          onWheels={() => setSheet('own')}
+          onClose={() => put('details')}
+        />
+      )}
+      <BikeSheet
+        on={on}
+        open={sheet === 'bikes'}
+        onOpen={(id) => void goTo(id)}
+        onPhoto={bring}
+        onName={() => setSheet('name')}
+        onWheels={() => setSheet('own')}
+        onForget={() => {
+          void forget();
+          startOver();
+          setSheet(null);
+          say('Forgotten: nothing of your bikes is kept.');
+        }}
+        onClose={() => put('bikes')}
+      />
+      <NameBike on={on} open={sheet === 'name'} onClose={() => put('name')} />
+      <TakeAway
+        open={sheet === 'take'}
+        picture={keepsake}
+        message={set ? messageOf(set, onBike) : ''}
+        onClose={() => {
+          put('take');
+          if (keepsake) URL.revokeObjectURL(keepsake.url);
+          setKeepsake(null);
+        }}
+      />
+      <p className="notice" role="status" hidden={!notice}>
+        {notice}
+      </p>
+    </div>
+  );
+}

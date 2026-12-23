@@ -20,7 +20,7 @@ import {
   wallsFor,
   type TyreChoice,
 } from './tryon/tyres.ts';
-import { ownKey } from './settle/memory.ts';
+import { ownKey } from './room/memory.ts';
 import { sampleOf, type TheBike } from './tryon/useBike.ts';
 import { both, WheelFacts } from './tryon/WheelFacts.tsx';
 import { WheelStrip } from './tryon/WheelStrip.tsx';
@@ -28,9 +28,8 @@ import { Readout, Segmented, Strip } from './ui/controls.tsx';
 import { Ruler } from './ui/Ruler.tsx';
 
 /*
- * The bench: a photo of a bike, and every wheel, tyre and depth to try on it, with no question asked.
- * It is behind the question screen (Settle.tsx), and comes first only in a build with no pictures of
- * wheels, where there is nothing to compare.
+ * The bench: a photo of a bike, and every wheel, tyre and depth to try on it. It is behind the first
+ * screen (Room.tsx), and takes its place only in a build with no pictures of wheels to put on.
  *
  * Picking a wheel puts that wheel on: the maker's own picture of it, at its published depth, behind
  * the fork, the stays and the chain. The photo is measured by its own wheels so that all of it is
@@ -73,7 +72,7 @@ const BY: Record<RulerName, string> = {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
-export function TryOn({ on, toQuestion }: { on: TheBike; toQuestion: boolean }) {
+export function TryOn({ on, toRoom }: { on: TheBike; toRoom: boolean }) {
   const { photo, status, looked, reading, study, tracing, layers, measure, facesLeft, bare } = on;
   const { samples, choices, taps, bike, size, ownTyre, asRead } = on;
   const chart = size?.wheelbaseMm.value;
@@ -319,7 +318,7 @@ export function TryOn({ on, toQuestion }: { on: TheBike; toQuestion: boolean }) 
           <button className="pill" type="button" onClick={() => picker.current?.click()}>
             Use my photo
           </button>
-          {toQuestion && (
+          {toRoom && (
             <a className="pill" href="#">
               Back
             </a>

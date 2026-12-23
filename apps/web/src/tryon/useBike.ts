@@ -7,7 +7,7 @@ import {
   type BikeReading,
   type BikeStudy,
 } from '@fitting-room/core';
-import { isOwn, keepPhoto, keptPhoto, note, notes, notesOn, opening, remembered } from '../settle/memory.ts';
+import { isOwn, keepPhoto, keptPhoto, note, notes, notesOn, opening, remembered } from '../room/memory.ts';
 import { sideOf, type Bare } from './fit.ts';
 import {
   drawnSample,

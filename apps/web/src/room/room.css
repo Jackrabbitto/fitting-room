@@ -1,0 +1,852 @@
+/*
+ * The fitting room: a dark photo with the bike standing out of it, onto a white floor where the wheels to
+ * choose from stand in a row. One typeface, set wide for what is said large, and one colour, Bonk's blue,
+ * for the one thing to press. Where things stand comes from arrange.ts, as the variables on `.room`.
+ */
+@property --line {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --turn {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0rad;
+}
+
+.room {
+  --ink: #0b0c0e;
+  --ink-muted: #4b5258;
+  --ink-faint: rgb(11 12 14 / 0.13);
+  --blue: #0000fc; /* Bonk's */
+  --flag: #a10bcc;
+  --accent: var(--blue);
+  --gutter: 20px;
+  --font-ui: 'Mona Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: var(--font-ui);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#ffffff, #eceeef);
+  color: var(--ink);
+  font: 450 15px/1.35 var(--font-ui);
+  color-scheme: light;
+}
+
+/* The photo's place, before there is a photo, and its shade on the floor. */
+.room-wall {
+  position: absolute;
+  top: var(--from);
+  left: var(--left);
+  right: var(--right);
+  height: calc(var(--edge) - var(--from));
+  background: linear-gradient(#171b1f, #2a3036);
+}
+.room-wall::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 26px;
+  background: linear-gradient(rgb(20 24 28 / 0.34), rgb(20 24 28 / 0.08) 40%, transparent);
+}
+.room-scrim {
+  position: absolute;
+  top: var(--from);
+  left: var(--left);
+  right: var(--right);
+  height: calc(var(--head) - var(--from) + 34px);
+  background: linear-gradient(rgb(9 12 16 / 0.7), rgb(9 12 16 / 0.36) 62%, transparent);
+  pointer-events: none;
+}
+.room[data-on-photo='false'] .room-scrim {
+  display: none;
+}
+
+/* The bike. */
+.stage {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--panel);
+  transition: --line 560ms cubic-bezier(0.3, 0.7, 0.15, 1);
+}
+.stage[data-held='true'] {
+  transition: none;
+}
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.stage-before,
+.stage-after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.stage-before {
+  clip-path: inset(0 calc(100% - var(--line)) 0 0);
+}
+.stage-after {
+  isolation: isolate;
+  clip-path: inset(0 0 0 var(--line));
+}
+.stage-shadow {
+  position: absolute;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.2) 55%, transparent);
+  transform: translate(-50%, -62%);
+}
+.stage-touch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  touch-action: pan-y;
+  cursor: ew-resize;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stage-line {
+  position: absolute;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 10px rgb(0 0 0 / 0.35);
+  transform: translateX(var(--line));
+  pointer-events: none;
+  transition: opacity 180ms;
+}
+.stage[data-line='false'] .stage-line {
+  opacity: 0;
+}
+/* What it is held by: slim, because the bike is behind it. */
+.stage-line b {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 38px;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 8px rgb(0 0 0 / 0.45);
+  transform: translate(-50%, -50%);
+}
+.flip {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  padding: 3px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 3px 14px rgb(0 0 0 / 0.28);
+  transform: translate(-50%, -50%);
+}
+.flip button {
+  position: relative;
+  width: 56px;
+  height: 30px;
+  border-radius: 15px;
+  font: 600 13.5px/1 var(--font-ui);
+  color: var(--ink);
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.flip button::after {
+  content: ''; /* a taller target than what is seen */
+  position: absolute;
+  inset: -8px 0;
+}
+.flip button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* What is said over the photo. */
+.over {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: max(14px, env(safe-area-inset-top)) var(--gutter) 10px;
+  color: #fff;
+  pointer-events: none;
+}
+.room[data-on-photo='false'] .over {
+  color: var(--ink);
+}
+.over h1 {
+  grid-column: 1 / -1;
+  margin: 0;
+  /* as large as the height allows, and never so wide that it runs under the button beside it */
+  font: 500 min(clamp(24px, 6.41vh - 13.1px, 41px), 10vw - 9px) / 1.02 var(--font-ui);
+  font-stretch: 125%;
+  letter-spacing: -0.045em;
+}
+.mark + .which + h1 {
+  margin-top: 8px;
+}
+.mark {
+  font:
+    400 13.75px/1 'Departure Mono',
+    ui-monospace,
+    monospace;
+}
+.which {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 8px 0 14px;
+  border-radius: 17px;
+  background: rgb(255 255 255 / 0.16);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+  font: 550 14px/1 var(--font-ui);
+  color: inherit;
+  pointer-events: auto;
+}
+.which svg {
+  width: 17px;
+  height: 17px;
+  transform: rotate(90deg);
+}
+@media (max-height: 699px) {
+  .room[data-mine='false'] .mark {
+    display: none;
+  }
+  .room[data-mine='false'] .which {
+    grid-area: 1 / 2;
+    align-self: start;
+  }
+  .room[data-mine='false'] .over h1 {
+    grid-area: 1 / 1 / 2 / 3;
+    margin-top: 1px;
+  }
+}
+
+/* The wheels in their row. */
+.lineup {
+  position: absolute;
+  inset: var(--stand) auto auto 0;
+  width: var(--panel);
+}
+.lineup-rail {
+  display: flex;
+  gap: var(--gap);
+  padding-block: 0 calc(var(--size) * 0.2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.lineup-rail::-webkit-scrollbar {
+  display: none;
+}
+.wheel {
+  position: relative;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  scroll-snap-align: center;
+  /* the one in the middle has stepped forward from the row */
+  transform: scale(calc(1 - 0.14 * var(--aside, 1)));
+  transform-origin: 50% 100%;
+}
+.wheel img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  rotate: var(--turn);
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.wheel-shadow {
+  position: absolute;
+  inset: calc(100% - 7px) 9% auto;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.2) 55%, transparent);
+}
+.wheel-mirror {
+  position: absolute;
+  inset: calc(100% - 1px) 0 auto;
+  height: calc(var(--size) * 0.3);
+  overflow: hidden;
+  opacity: 0.2;
+  -webkit-mask: linear-gradient(#000, transparent 80%);
+  mask: linear-gradient(#000, transparent 80%);
+}
+.wheel-mirror img {
+  height: var(--size);
+  scale: 1 -1;
+}
+.wheel-own {
+  position: absolute;
+  left: 50%;
+  bottom: 15%;
+  padding: 5px 9px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.2);
+  font: 600 13px/1 var(--font-ui);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+/* For a mouse, which cannot swipe. */
+.lineup-step {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lineup-step {
+    position: absolute;
+    top: calc(var(--size) * 0.57 - 22px);
+    left: 16px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 12px rgb(0 0 0 / 0.22);
+    transform: rotate(180deg);
+    transition: opacity 180ms;
+  }
+  .lineup-step + .lineup-step {
+    right: 16px;
+    left: auto;
+    transform: none;
+  }
+  .lineup-step:disabled {
+    opacity: 0;
+  }
+}
+
+/* The numbers of the one in the middle, and the one thing to press. */
+.under {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 var(--gutter) max(14px, env(safe-area-inset-bottom));
+}
+.spec-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.spec h2 {
+  margin: 0;
+  min-width: 0;
+  font: 600 22px/1.1 var(--font-ui);
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+.chip-button {
+  position: relative;
+  flex: none;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 16px;
+  font: 600 14px/1 var(--font-ui);
+}
+.spec dl {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  margin: 9px 0 0;
+}
+.spec dl div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.spec dt {
+  font: 450 13px/1.3 var(--font-ui);
+  color: var(--ink-muted);
+}
+.spec dd {
+  margin: 0;
+  font: 600 17px/1.2 var(--font-ui);
+  letter-spacing: -0.01em;
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 34px;
+  margin-top: 4px;
+  text-align: left;
+  font: 450 14px/1.25 var(--font-ui);
+}
+.note svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.note[data-flag='true'] {
+  color: var(--flag);
+}
+.acts {
+  display: flex;
+  gap: 10px;
+  margin-top: 5px;
+}
+.go {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 20px;
+  border-radius: 27px;
+  background: var(--blue);
+  color: #fff;
+  font: 600 17.5px/1.15 var(--font-ui);
+  font-stretch: 104%;
+}
+.go.round {
+  flex: none;
+  width: 54px;
+  padding: 0;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--ink-faint);
+}
+.room .notice {
+  background: var(--ink);
+  color: #fff;
+  border-radius: 14px;
+}
+
+/* Between a phone and a desk, the words keep to a width that can be read across. */
+@media (min-width: 560px) {
+  .under {
+    right: auto;
+    left: 50%;
+    width: min(100%, 520px);
+    transform: translateX(-50%);
+  }
+}
+
+/* Where there is room, the bike has the left of the floor and the words the right. */
+.room[data-wide='true'] .over {
+  left: var(--panel);
+  color: var(--ink);
+  padding: 30px clamp(28px, 3.4vw, 64px);
+}
+.room[data-wide='true'] .which {
+  background: rgb(11 12 14 / 0.07);
+}
+.room[data-wide='true'] .over h1 {
+  margin-top: clamp(32px, 9vh, 104px);
+  font-size: clamp(36px, 3.75vw, 72px);
+}
+.room[data-wide='true'] .under {
+  left: var(--panel);
+  right: 0;
+  width: auto;
+  padding: 0 clamp(28px, 3.4vw, 64px) clamp(30px, 5vh, 56px);
+  transform: none;
+}
+.room[data-wide='true'] .spec h2 {
+  font-size: clamp(24px, 2.1vw, 34px);
+}
+.room[data-wide='true'] .spec dl {
+  margin-top: 18px;
+}
+.room[data-wide='true'] .spec dd {
+  font-size: 20px;
+}
+.room[data-wide='true'] .note {
+  min-height: 48px;
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+/* What is being done to a photo, on its edge, where the two buttons come when it is ready. */
+.stage-progress {
+  position: absolute;
+  height: 4px;
+  margin-top: -4px;
+  background: var(--blue);
+  transition: width 600ms linear;
+}
+.stage-state {
+  position: absolute;
+  left: 50%;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 3px 14px rgb(0 0 0 / 0.28);
+  font: 600 14px/1.15 var(--font-ui);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+.stage-point {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 1px 8px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+}
+
+/* Sheets: white, up from the bottom under a thumb, in the middle where there is room. */
+.room .sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  max-height: 88dvh;
+  margin: auto auto 0;
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 -10px 60px rgb(0 0 0 / 0.35);
+}
+.room .sheet[open] {
+  animation: rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rise {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+}
+.room .sheet::backdrop {
+  background: rgb(8 10 12 / 0.55);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.room .sheet-top {
+  padding: 18px var(--gutter) 12px;
+  border: 0;
+}
+.room .sheet-top h2 {
+  font: 600 22px/1.1 var(--font-ui);
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
+.room .sheet-top .pill {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--ink-faint);
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  font: 600 14px/1 var(--font-ui);
+  text-transform: none;
+}
+.room .sheet-body {
+  padding: 0 var(--gutter) max(24px, env(safe-area-inset-bottom));
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+.room .sheet-body h3 {
+  margin: 24px 0 8px;
+  font: 600 17px/1.2 var(--font-ui);
+  color: var(--ink);
+}
+.room .sheet-body h3:first-child {
+  margin-top: 0;
+}
+.go.quiet {
+  background: none;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+}
+.go:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.go:not(:disabled):active {
+  transform: scale(0.985);
+}
+.sheet-body .go {
+  width: 100%;
+  margin-top: 4px;
+}
+.sheet-body p + .go,
+.sheet-body .message + .go {
+  margin-top: 12px;
+}
+.room .inline {
+  font-weight: 600;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A row of choices, one of them taken. */
+.room .segmented {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.room .segmented button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 19px;
+  font: 600 14px/1 var(--font-ui);
+  text-transform: none;
+  color: var(--ink);
+}
+.room .segmented button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.finder {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter) 12px;
+  background: #fff;
+}
+.finder .segmented {
+  display: flex;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter);
+}
+
+/* Every wheel. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+  gap: 20px 14px;
+  align-items: start;
+  padding-top: 4px;
+}
+.tile {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+  color: var(--ink);
+}
+.tile img,
+.tile-blank {
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 7px;
+  border-radius: 50%;
+}
+.tile-blank {
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--ink-faint);
+  font: 500 34px/1 var(--font-ui);
+}
+.tile small,
+.bike-tile small,
+.rows small {
+  font: 450 13px/1.3 var(--font-ui);
+  color: var(--ink-muted);
+}
+.tile b,
+.bike-tile b,
+.rows b {
+  font: 600 15px/1.2 var(--font-ui);
+  color: var(--ink);
+}
+.tile[aria-pressed='true'] img {
+  box-shadow:
+    0 0 0 4px #fff,
+    0 0 0 7px var(--blue);
+}
+
+/* The wheel tried beside the ones on the bike now. */
+.beside {
+  width: 100%;
+  border-collapse: collapse;
+  font: 450 15px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+.beside :is(th, td) {
+  padding: 10px 10px 10px 0;
+  border-top: 1px solid var(--ink-faint);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 450;
+}
+.beside thead :is(th, td) {
+  border: 0;
+  padding-top: 0;
+  vertical-align: bottom;
+}
+.beside thead small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.beside thead th {
+  width: 39%;
+  font-weight: 600;
+}
+.beside tbody th {
+  color: var(--ink-muted);
+}
+.beside td:last-child {
+  font-weight: 600;
+}
+
+/* What to check, and where it was read. */
+.checks,
+.pages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.checks li {
+  padding: 10px 0;
+  border-top: 1px solid var(--ink-faint);
+  color: var(--ink);
+}
+.checks li[data-flag='true'] {
+  color: var(--flag);
+}
+.pages li + li {
+  margin-top: 8px;
+}
+.pages a {
+  font-weight: 600;
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
+.pages span {
+  display: block;
+  font-size: 13px;
+}
+
+/* The bikes. */
+.bike-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px 12px;
+  margin-top: 18px;
+}
+.bike-tile {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+.bike-tile img,
+.bike-tile i {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 7px;
+  border-radius: 12px;
+  object-fit: cover;
+  object-position: 50% 78%;
+  background: linear-gradient(#171b1f, #2a3036);
+}
+.bike-tile[aria-current='true'] :is(img, i) {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 6px var(--blue);
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 0;
+  border-top: 1px solid var(--ink-faint);
+  text-align: left;
+  text-decoration: none;
+}
+.rows span {
+  display: grid;
+  gap: 2px;
+}
+.rows svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ink);
+}
+
+/* To take away. */
+.keepsake {
+  display: block;
+  width: 100%;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--ink-faint);
+  -webkit-touch-callout: default;
+}
+.room .message b {
+  display: block;
+  margin: 24px 0 8px;
+  font: 600 17px/1.2 var(--font-ui);
+  color: var(--ink);
+}
+.room .message textarea {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 14px;
+  background: #f5f6f7;
+  color: var(--ink);
+  font: 450 15px/1.4 var(--font-ui);
+  resize: vertical;
+}
+
+/* What the bike is, asked with the shared controls. */
+.room .sheet .strip {
+  margin: 14px calc(-1 * var(--gutter)) 0;
+  padding: 1px var(--gutter);
+}
+.room .sheet .chip {
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 14px;
+  font: 600 15px/1.1 var(--font-ui);
+  text-transform: none;
+}
+.room .sheet .chip small {
+  font: 450 13px/1.1 var(--font-ui);
+}
+.room .sheet .chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.room .sheet .chip[aria-pressed='true'] small {
+  color: #fff;
+}
+.room .sheet .row-label {
+  width: 52px;
+  font: 600 14px/1 var(--font-ui);
+  text-transform: none;
+  color: var(--ink);
+}

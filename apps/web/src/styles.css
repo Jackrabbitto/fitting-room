@@ -47,6 +47,21 @@ body {
   overscroll-behavior: none;
   overflow: hidden;
 }
+/* The first screen's shape, until the app is here to fill it. */
+.to-come {
+  position: fixed;
+  inset: 0;
+  background:
+    linear-gradient(#171b1f, #2a3036) 0 0 / 100% 47% no-repeat,
+    linear-gradient(#ffffff, #eceeef);
+}
+@media (min-width: 900px) and (min-height: 540px) {
+  .to-come {
+    background-size:
+      60% 63%,
+      auto;
+  }
+}
 [hidden] {
   display: none !important;
 }
