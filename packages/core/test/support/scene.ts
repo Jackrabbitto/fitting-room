@@ -46,9 +46,16 @@ export interface Scene {
   shape: Shape;
 }
 
-/** @param facesLeft draw the bike pointing left, as seen from its other side */
-export function scene(facesLeft = false, slant: Shape = { q: 0.93, phi: 0.3 }): Scene {
-  const { W, H, pxPerMm: k, wheelbase } = SCENE;
+/**
+ * @param facesLeft draw the bike pointing left, as seen from its other side
+ * @param size      the drawing's size, where it needs more room round the bike
+ */
+export function scene(
+  facesLeft = false,
+  slant: Shape = { q: 0.93, phi: 0.3 },
+  { W, H }: { W: number; H: number } = SCENE,
+): Scene {
+  const { pxPerMm: k, wheelbase } = SCENE;
   const rear = [(W - wheelbase * k) / 2, 560] as const;
   const layer = () => {
     const c = createCanvas(W, H).getContext('2d');

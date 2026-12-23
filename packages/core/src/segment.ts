@@ -124,13 +124,16 @@ export class View<E> {
       this.cx + (sx / n + 0.5 - M / 2) / s,
       this.cy + (sy / n + 0.5 - M / 2) / s,
     );
-    // a cell's area in the photo, over the square of the scale; the plane's tilt is a few percent
-    const cell = 2 / s / this.plane.pxPerMm;
-    return { area: n * cell * cell, x, y };
+    // a cell's area in the photo, over how much of the photo a square millimetre of the plane takes up
+    const [ox, oy] = this.plane.toPhoto(0, 0);
+    const [ax, ay] = this.plane.toPhoto(1, 0);
+    const [bx, by] = this.plane.toPhoto(0, 1);
+    const mm2 = Math.abs((ax - ox) * (by - oy) - (ay - oy) * (bx - ox));
+    return { area: (n * (2 / s) ** 2) / mm2, x, y };
   }
 }
 
-export async function lookAt<E>(
+export function lookAt<E>(
   seg: Segmenter<E>,
   px: Pixels,
   W: number,
@@ -138,10 +141,21 @@ export async function lookAt<E>(
   wheel: WheelReading,
   plane: Plane,
 ): Promise<View<E>> {
-  const r = (wheel.tyre?.r ?? wheel.inner.r * 1.3) * REACH;
-  const k = SEGMENT_INPUT / (2 * r);
-  const cx = wheel.inner.cx;
-  const cy = wheel.inner.cy;
+  const half = (wheel.tyre?.r ?? wheel.inner.r * 1.3) * REACH;
+  return lookSquare(seg, px, W, H, { cx: wheel.inner.cx, cy: wheel.inner.cy, half }, plane);
+}
+
+/** Has the model look at any square of the photo. */
+export async function lookSquare<E>(
+  seg: Segmenter<E>,
+  px: Pixels,
+  W: number,
+  H: number,
+  square: { cx: number; cy: number; half: number },
+  plane: Plane,
+): Promise<View<E>> {
+  const { cx, cy } = square;
+  const k = SEGMENT_INPUT / (2 * square.half);
   const n = SEGMENT_INPUT * SEGMENT_INPUT;
   const rgb = new Float32Array(3 * n);
   for (let j = 0; j < SEGMENT_INPUT; j++) {

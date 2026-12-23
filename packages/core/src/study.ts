@@ -1,7 +1,8 @@
+import { greyDirections, spread } from './angled.ts';
 import { findFront, rearness, type BikeFront } from './front.ts';
 import { measureBike, type BikeMeasure, type KnownSizes } from './measure.ts';
 import { sharpen, type GreyPhoto } from './outline.ts';
-import { planeAt } from './plane.ts';
+import { planeAt, planeOf, type Plane } from './plane.ts';
 import type { BikeReading } from './read.ts';
 import { lookAt, type Segmenter } from './segment.ts';
 import type { Pixels } from './types.ts';
@@ -41,10 +42,19 @@ export async function studyBike<E>(
   let bike = first;
   let measure = measureBike(bike, known);
   type Side = 'left' | 'right';
+  // From an angle the front wheel may be turned, and its plane is then not the bike's: up in the
+  // photo is still up on it.
+  const { angled } = measure;
   const planesFor = (rear: Side, front: Side) =>
     [
       planeAt(bike[rear], measure[rear], bike[front], false),
-      planeAt(bike[front], measure[front], bike[rear], true),
+      angled
+        ? planeOf(
+            { ...bike[front].inner, shape: bike[front].shape },
+            measure[front].pxPerMm,
+            front === 'right' ? 1 : -1,
+          )
+        : planeAt(bike[front], measure[front], bike[rear], true),
     ] as const;
 
   // One look at each wheel serves whichever way the bike points.
@@ -65,11 +75,35 @@ export async function studyBike<E>(
   const frontLook = (left ? leftLook : rightLook).over(frontPlane);
   step?.(0.53);
 
-  // The outlines again, in directions where nothing stands in front of the rim.
-  const rear = await sharpen(rearLook, grey, bike[side[0]], [100, 150, 205, 255, 300]);
-  const front = await sharpen(frontLook, grey, bike[side[1]], [60, 15, -40, -90, -140, 165]);
+  // The outlines again, in directions where nothing stands in front of the rim. From an angle that
+  // cannot be said beforehand, so places that look like tyre or rim are asked about in turn.
+  const clear = (plane: Plane, side: Side): number[][] => {
+    const w = bike[side];
+    const mm = ((w.inner.r + (w.tyre?.r ?? w.inner.r * 1.3)) / 2 / plane.pxPerMm) | 0;
+    const grey = greyDirections(px, W, H, plane, mm, 6);
+    return [0, 1, 2, 3].map((t) => spread(grey.slice(t * 2), 9 - 2 * (t % 2)));
+  };
+  const loose = angled ? { q: 0.4, off: 0.2 } : undefined;
+  const rear = await sharpen(
+    rearLook,
+    grey,
+    bike[side[0]],
+    angled ? clear(rearPlane, side[0]) : [100, 150, 205, 255, 300],
+    loose,
+  );
+  const front = await sharpen(
+    frontLook,
+    grey,
+    bike[side[1]],
+    angled ? clear(frontPlane, side[1]) : [60, 15, -40, -90, -140, 165],
+    loose,
+  );
   if (rear || front) {
-    bike = { ...bike, [side[0]]: rear ?? bike[side[0]], [side[1]]: front ?? bike[side[1]] };
+    bike = {
+      ...bike,
+      [side[0]]: rear?.wheel ?? bike[side[0]],
+      [side[1]]: front?.wheel ?? bike[side[1]],
+    };
     measure = measureBike(bike, known);
     [rearPlane, frontPlane] = planesFor(...side);
   }
@@ -84,6 +118,7 @@ export async function studyBike<E>(
     rearLook.over(rearPlane),
     frontLook.over(frontPlane),
     (share) => step?.(0.6 + 0.4 * share),
+    { angled, rearRing: rear?.mask, frontRing: front?.mask },
   );
   return { bike, measure, facesLeft: left, front: parts, sharpened: { rear: !!rear, front: !!front } };
 }

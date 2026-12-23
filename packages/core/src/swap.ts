@@ -124,6 +124,89 @@ export function readyPicture(picture: WheelPicture): ReadyPicture {
   return { picture, levels, black, white };
 }
 
+/** The light on a rim is read in this many directions, and at this many depths. */
+const LIGHT_TURNS = 180;
+const LIGHT_ACROSS = 6;
+
+/**
+ * The light on the old rim, without its lettering: low sun along one side, shade on the other, the
+ * shadow of a leaf. Where lettering or something in front hides the rim, it runs on from either side.
+ *
+ * @param cells  the rim's pixels, by direction and depth
+ * @param sector the same pixels' brightness, in 36 directions
+ */
+function lightOn(
+  cells: number[][],
+  sector: number[][],
+  px: Uint8ClampedArray,
+  grey: Float32Array,
+  base: RGB,
+): Float32Array {
+  // How bright the bare rim is round about: the darker part of a wide stretch, since lettering is
+  // paler than the rim and never covers most of one.
+  const usual = lum(...base);
+  const bare = sector.map((_, s) => {
+    const all = [-1, 0, 1].flatMap((d) => sector[(s + d + 36) % 36]);
+    if (all.length < 12) return NaN;
+    all.sort((a, b) => a - b);
+    return all[Math.floor(all.length * 0.25)];
+  });
+  const n = LIGHT_TURNS * LIGHT_ACROSS;
+  const known = new Uint8Array(n);
+  let v = new Float32Array(n * 3);
+  for (let c = 0; c < n; c++) {
+    const near = bare[Math.floor((Math.floor(c / LIGHT_ACROSS) / LIGHT_TURNS) * 36)];
+    const plain = cells[c].filter((i) => grey[i] < (near === near ? near : usual) + 48);
+    if (plain.length < Math.max(2, 0.3 * cells[c].length)) continue;
+    known[c] = 1;
+    for (let ch = 0; ch < 3; ch++) v[c * 3 + ch] = median(plain.map((i) => px[i * 4 + ch])) - base[ch];
+  }
+  const beside = (c: number): number[] => {
+    const t = Math.floor(c / LIGHT_ACROSS);
+    const a = c % LIGHT_ACROSS;
+    const out = [
+      ((t + 1) % LIGHT_TURNS) * LIGHT_ACROSS + a,
+      ((t + LIGHT_TURNS - 1) % LIGHT_TURNS) * LIGHT_ACROSS + a,
+    ];
+    if (a > 0) out.push(c - 1);
+    if (a < LIGHT_ACROSS - 1) out.push(c + 1);
+    return out;
+  };
+  // what is hidden, inward from what is seen
+  const open: number[] = [];
+  for (let c = 0; c < n; c++) if (!known[c]) open.push(c);
+  let left = open;
+  while (left.length && left.length < n) {
+    const done: number[] = [];
+    const later: number[] = [];
+    for (const c of left) {
+      const from = beside(c).filter((q) => known[q]);
+      if (!from.length) later.push(c);
+      else {
+        for (let ch = 0; ch < 3; ch++)
+          v[c * 3 + ch] = from.reduce((t, q) => t + v[q * 3 + ch], 0) / from.length;
+        done.push(c);
+      }
+    }
+    for (const c of done) known[c] = 1;
+    left = later;
+  }
+  // evened out: more so where it was hidden, so no edge of the old lettering is left in it
+  const even = (cells: Iterable<number>) => {
+    const next = v.slice();
+    for (const c of cells) {
+      const from = beside(c);
+      for (let ch = 0; ch < 3; ch++)
+        next[c * 3 + ch] =
+          (2 * v[c * 3 + ch] + from.reduce((t, q) => t + v[q * 3 + ch], 0)) / (2 + from.length);
+    }
+    v = next;
+  };
+  for (let pass = 0; pass < 40; pass++) even(open);
+  for (let pass = 0; pass < 5; pass++) even(known.keys());
+  return v;
+}
+
 /** The rider's wheel made ready for another to go in. */
 export interface SwapLayer {
   wheel: RimWheel;
@@ -148,8 +231,13 @@ export interface SwapLayer {
   /** What black and white came out as on the rider's own rim. */
   black: RGB;
   white: RGB;
-  /** How much brighter or darker than usual the old rim was, by direction: one entry a degree. */
+  /**
+   * How much brighter or darker than usual the old rim was, in red, green and blue: by direction,
+   * and then by how far in from its outer edge. `LIGHT_TURNS * LIGHT_ACROSS * 3` long.
+   */
   light: Float32Array;
+  /** How far in from the outer edge the light was read, in photo pixels. */
+  lightDeep: number;
   /** How many spokes were found and taken out, and where the valve was: for the checks. */
   spokes: number;
   valves: readonly { turn: number; score: number }[];
@@ -173,18 +261,22 @@ function findSpokes(
   rFrom: number,
   rTo: number,
   k: number,
+  /** How many times wider a line that runs this way is in round space than in the photo. */
+  widen: (psi: number) => number,
+  /** How far from the centre a spoke's line may pass, in millimetres. */
+  offMm: number,
 ): Line[] {
   const nPsi = 1440;
-  const dMost = 34 * k;
+  const dMost = offMm * k;
   const dStep = Math.max(0.75, 1.4 * k);
   const nD = 2 * Math.floor(dMost / dStep) + 1;
-  const side = Math.max(2.2, 3.4 * k);
   const score = new Float32Array(nPsi * nD);
   const step = Math.max(1.5, (rTo - rFrom) / 60);
   for (let a = 0; a < nPsi; a++) {
     const psi = (2 * Math.PI * a) / nPsi;
     const c = Math.cos(psi);
     const s = Math.sin(psi);
+    const side = Math.max(2.2, 3.4 * k) * widen(psi);
     for (let b = 0; b < nD; b++) {
       const d = (b - (nD - 1) / 2) * dStep;
       const sums = [0, 0, 0];
@@ -429,13 +521,31 @@ export function prepareSwap(
     const [x, y] = placeOf(ux, uy);
     return inFront[Math.round(y) * w + Math.round(x)] > 60;
   };
-  const spokes = findSpokes(grey, hidden, Math.max(keep, 40 * k) + 2, inner - 4 * k, k);
+  /** A strip's width in the photo is a spoke's; in round space, across the short axis, it is more. */
+  const widen = (psi: number) => {
+    const ax = -Math.sin(psi);
+    const ay = Math.cos(psi);
+    return 1 / Math.hypot(back.a * ax + back.b * ay, back.c * ax + back.d * ay);
+  };
+  // Spokes leave the hub from two flanges, some way either side of the wheel's own plane. From an
+  // angle each set is seen shifted to its side, so its lines pass further from the centre.
+  const slant = Math.sqrt(Math.max(0, 1 - shape.q * shape.q)) / shape.q;
+  const offMm = 34 + 30 * Math.max(0, slant - 0.35);
+  const spokes = findSpokes(
+    grey,
+    hidden,
+    Math.max(keep, 40 * k, (offMm + 6) * k) + 2,
+    inner - 4 * k,
+    k,
+    widen,
+    offMm,
+  );
   const hole = new Uint8Array(w * h);
   /** Each strip to be filled: a line, and how far either side of it. */
   const strips: { psi: number; d: number; half: number }[] = spokes.map((l) => ({
     psi: l.psi,
     d: l.d,
-    half: 1.7 * k + 0.8, // half a spoke, and the blur at its edges
+    half: (1.7 * k + 0.8) * widen(l.psi), // half a spoke, and the blur at its edges
   }));
   const owner = new Int16Array(w * h).fill(-1);
   const off = new Float32Array(w * h);
@@ -489,12 +599,13 @@ export function prepareSwap(
     if (score > 9) stubs.push({ turn: deg, score });
   }
   stubs.sort((p, q) => q.score - p.score);
-  // One is the valve. Something in the background can look as much like one, so the second likeliest
-  // goes too: a bit of wall filled with the wall beside it is not missed, a second valve would be.
+  // One is the valve. Something in the background can look as much like one, and among leaves many
+  // things do, so the next likeliest go too: a bit of wall filled with the wall beside it is not
+  // missed, a second valve would be.
   const valves = stubs.slice(0, 1);
   for (const t of stubs) {
-    const gap = Math.abs(((t.turn - (valves[0]?.turn ?? 0) + 540) % 360) - 180);
-    if (valves.length === 1 && gap > 8 && t.score > 0.4 * valves[0].score) valves.push(t);
+    const apartFrom = (v: { turn: number }) => Math.abs(((t.turn - v.turn + 540) % 360) - 180) > 8;
+    if (valves.length < 4 && valves.every(apartFrom) && t.score > 0.4 * valves[0].score) valves.push(t);
   }
   for (const valve of valves) {
     const psi = (valve.turn * Math.PI) / 180;
@@ -581,14 +692,19 @@ export function prepareSwap(
 
   // --- the light on the old rim
   const samples: number[][] = [];
-  const by: number[][] = Array.from({ length: 360 }, () => []);
+  const lightDeep = R - inner;
+  const cells: number[][] = Array.from({ length: LIGHT_TURNS * LIGHT_ACROSS }, () => []);
+  const sector: number[][] = Array.from({ length: 36 }, () => []);
   for (let i = 0; i < w * h; i++) {
     if (inFront[i] > 8 || rho[i] < inner + 2.5 * k) continue;
     const th = turn[i] * 2 * Math.PI;
     const fromEdge = Math.hypot(Math.cos(th) * rho[i] - ex, Math.sin(th) * rho[i] - ey);
     if (fromEdge > R - 5 * k) continue;
+    if (x0 + (i % w) < 2 || x0 + (i % w) > W - 3 || y0 + i / w < 2 || y0 + i / w > H - 3) continue;
     samples.push([orig[i * 4], orig[i * 4 + 1], orig[i * 4 + 2]]);
-    by[Math.min(359, Math.floor(turn[i] * 360))].push(greyBox[i]);
+    const across = Math.min(LIGHT_ACROSS - 1, Math.floor(((R - fromEdge) / lightDeep) * LIGHT_ACROSS));
+    cells[Math.min(LIGHT_TURNS - 1, Math.floor(turn[i] * LIGHT_TURNS)) * LIGHT_ACROSS + across].push(i);
+    sector[Math.min(35, Math.floor(turn[i] * 36))].push(greyBox[i]);
   }
   const bright: number[] = [];
   for (let i = 0; i < w * h; i += 5) bright.push(greyBox[i]);
@@ -596,24 +712,7 @@ export function prepareSwap(
   const top = Math.min(236, Math.max(150, bright[Math.floor(bright.length * 0.985)] ?? 210));
   const { base, white } = blackAndWhite(samples, [top, top, top]);
   const usual = lum(...base);
-  const light = new Float32Array(360).fill(NaN);
-  for (let deg = 0; deg < 360; deg++) {
-    const plain = by[deg].filter((v) => Math.abs(v - usual) < 42);
-    if (plain.length > 5) light[deg] = median(plain) - usual;
-  }
-  const smooth = new Float32Array(360);
-  for (let deg = 0; deg < 360; deg++) {
-    let sum = 0;
-    let n = 0;
-    for (let d = -14; d <= 14; d++) {
-      const v = light[(deg + d + 360) % 360];
-      if (v !== v) continue;
-      const f = 1 - Math.abs(d) / 15;
-      sum += v * f;
-      n += f;
-    }
-    smooth[deg] = n ? sum / n : 0;
-  }
+  const light = lightOn(cells, sector, orig, greyBox, base);
 
   // --- the old lettering, where the new rim will not cover it
   const letters = new Uint8Array(w * h);
@@ -651,7 +750,8 @@ export function prepareSwap(
     keep,
     black: base,
     white,
-    light: smooth,
+    light,
+    lightDeep,
     spokes: spokes.length,
     valves,
   };
@@ -780,7 +880,7 @@ export function renderSwap(
   inner: number,
   out: Uint8ClampedArray,
 ): void {
-  const { w, h, orig, bare, front, rho, turn, ex, ey, keep, wheel, light } = layer;
+  const { w, h, orig, bare, front, rho, turn, ex, ey, keep, wheel, light, lightDeep } = layer;
   const pic = ready.picture;
   const R = wheel.edge.r;
   const band = R - inner;
@@ -821,13 +921,23 @@ export function renderSwap(
         look(ready, pic.cx + Math.cos(th) * at, pic.cy + Math.sin(th) * at, shrink, got);
         const alpha = (got[3] / 255) * Math.min(1, inside);
         if (alpha > 0.004) {
-          const deg = turn[i] * 360;
-          const d0 = Math.floor(deg) % 360;
-          const add = (light[d0] + (light[(d0 + 1) % 360] - light[d0]) * (deg - Math.floor(deg))) * 0.85;
+          // the old rim's light at this place, between the four nearest places it was read
+          const tt = turn[i] * LIGHT_TURNS + LIGHT_TURNS - 0.5;
+          const ta = Math.min(LIGHT_ACROSS - 1, Math.max(0, (inside / lightDeep) * LIGHT_ACROSS - 0.5));
+          const t0 = Math.floor(tt);
+          const a0 = Math.min(LIGHT_ACROSS - 2, Math.floor(ta));
+          const ft = tt - t0;
+          const fa = ta - a0;
+          const p = ((t0 % LIGHT_TURNS) * LIGHT_ACROSS + a0) * 3;
+          const q = (((t0 + 1) % LIGHT_TURNS) * LIGHT_ACROSS + a0) * 3;
+          const add = (ch: number) =>
+            0.85 *
+            ((light[p + ch] * (1 - fa) + light[p + 3 + ch] * fa) * (1 - ft) +
+              (light[q + ch] * (1 - fa) + light[q + 3 + ch] * fa) * ft);
           const un = 255 / Math.max(1, got[3]);
-          nr += (tone(got[0] * un, 0) + add - nr) * alpha;
-          ng += (tone(got[1] * un, 1) + add - ng) * alpha;
-          nb += (tone(got[2] * un, 2) + add - nb) * alpha;
+          nr += (tone(got[0] * un, 0) + add(0) - nr) * alpha;
+          ng += (tone(got[1] * un, 1) + add(1) - ng) * alpha;
+          nb += (tone(got[2] * un, 2) + add(2) - nb) * alpha;
         }
       }
       // eased into the bike's own hub, over a couple of pixels

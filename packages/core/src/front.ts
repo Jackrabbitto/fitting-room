@@ -1,3 +1,5 @@
+import { RIM_EDGE_RADIUS_MM } from './constants.ts';
+import { findBreaks, type Breaks } from './gaps.ts';
 import type { Plane } from './plane.ts';
 import type { WheelReading } from './read.ts';
 import type { FrontMask, RimWheel } from './rim.ts';
@@ -593,6 +595,144 @@ class Painter {
     this.each((x, y) => (d.r + grow - Math.hypot(x - d.x, y - d.y)) * this.plane.pxPerMm);
   }
 
+  /**
+   * Marks whatever breaks the wheel's ring. On the ring itself a pixel is in front if its colour is
+   * none a wheel has, or if the model puts it in the thing and not in the ring; and the rim's own
+   * white lettering, where a thing's mask ran over it, is handed back to the rim.
+   */
+  breaks<E>(view: View<E>, W: number, wheel: WheelReading, ring: Float32Array, found: Breaks) {
+    const { w, h, plane } = this;
+    const { things, coloured, pale } = found;
+    const extra = new Uint8Array(w * h);
+    /** 0 off the ring, 1 on the rim, 2 on the tyre; and how far across the ring, 0 to 255. */
+    const zone = new Uint8Array(w * h);
+    const across = new Uint8Array(w * h);
+    /** How far off the ring a pixel is, in millimetres, and its direction from the hub in degrees. */
+    const away = new Float32Array(w * h);
+    const turn = new Uint16Array(w * h);
+    const inner = wheel.inner.r / plane.pxPerMm;
+    const outer = (wheel.tyre?.r ?? wheel.inner.r * 1.3) / plane.pxPerMm;
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const o = j * w + i;
+        const px = this.x0 + i + 0.5;
+        const py = this.y0 + j + 0.5;
+        const [x, y] = plane.fromPhoto(px, py);
+        const r = Math.hypot(x, y);
+        away[o] = r <= inner ? inner - r : Math.max(0, r - outer);
+        turn[o] = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+        if (r > inner && r < outer) {
+          zone[o] = r < RIM_EDGE_RADIUS_MM + 4 ? 1 : 2;
+          across[o] = Math.round((255 * (r - inner)) / (outer - inner));
+          if (coloured(((this.y0 + j) * W + this.x0 + i) * 4)) {
+            extra[o] = 255;
+            continue;
+          }
+          if (view.valueAt(ring, px, py) > 0) continue;
+        }
+        let v = 0;
+        for (const t of things) v = Math.max(v, view.valueAt(t.m, px, py) * 0.6 + 0.5);
+        if (v > 0) extra[o] = v >= 1 ? 255 : Math.round(v * 255);
+      }
+    }
+    /** Goes over the patches of a kind that start on the rim, with what borders each. */
+    const patches = (
+      kind: (o: number) => boolean,
+      see: (patch: number[], border: number[]) => void,
+      from: (o: number) => boolean,
+    ) => {
+      const seen = new Uint8Array(w * h);
+      for (let start = 0; start < w * h; start++) {
+        if (seen[start] || !from(start) || !kind(start)) continue;
+        const patch = [start];
+        const border: number[] = [];
+        seen[start] = 1;
+        for (let g = 0; g < patch.length; g++) {
+          const o = patch[g];
+          const i = o % w;
+          for (const q of [i > 0 ? o - 1 : -1, i < w - 1 ? o + 1 : -1, o - w, o + w]) {
+            if (q < 0 || q >= w * h || seen[q]) continue;
+            if (kind(q)) {
+              seen[q] = 1;
+              patch.push(q);
+            } else border.push(q);
+          }
+        }
+        see(patch, border);
+      }
+    };
+    const onRing = (o: number) => zone[o] > 0;
+    const mm2 = (pixels: number) => pixels / (plane.pxPerMm ** 2 * wheel.shape.q);
+
+    // the lettering: pale patches that keep to the rim, with more rim round them than petal
+    patches(
+      (o) => extra[o] > 0 && pale(((this.y0 + ((o / w) | 0)) * W + this.x0 + (o % w)) * 4),
+      (patch, border) => {
+        if (patch.some((o) => zone[o] !== 1)) return;
+        const rim = border.filter((o) => !extra[o] && !this.a[o]).length;
+        if (rim > 0.3 * border.length) for (const o of patch) extra[o] = 0;
+      },
+      (o) => zone[o] === 1,
+    );
+    // what only just comes over the ring's inner edge is behind the wheel, and the edge is a little out
+    patches(
+      (o) => extra[o] > 0 && onRing(o),
+      (patch) => {
+        if (patch.every((o) => across[o] < 40)) for (const o of patch) extra[o] = 0;
+      },
+      onRing,
+    );
+    // What fills much of the wheel's opening is behind the wheel, seen through it, even where the
+    // same lawn or hedge also comes up in front of the tyre. Only the part next to where it crosses
+    // the ring is taken to be in front.
+    const crossed = [new Uint8Array(360), new Uint8Array(360)];
+    for (let o = 0; o < w * h; o++) {
+      if (!onRing(o) || extra[o] < 128) continue;
+      const side = across[o] < 50 ? 0 : across[o] > 205 ? 1 : -1;
+      if (side >= 0) for (let d = -2; d <= 2; d++) crossed[side][(turn[o] + d + 360) % 360] = 1;
+    }
+    const opening = Math.PI * inner * inner;
+    const seen = new Uint8Array(w * h);
+    const off = (o: number) => extra[o] > 0 && !onRing(o);
+    for (let o = 0; o < w * h; o++) {
+      if (seen[o] || !off(o)) continue;
+      const patch = [o];
+      seen[o] = 1;
+      for (let g = 0; g < patch.length; g++) {
+        const at = patch[g];
+        const i = at % w;
+        for (const q of [i > 0 ? at - 1 : -1, i < w - 1 ? at + 1 : -1, at - w, at + w]) {
+          if (q < 0 || q >= w * h || seen[q] || !off(q)) continue;
+          seen[q] = 1;
+          patch.push(q);
+        }
+      }
+      if (mm2(patch.length) < 0.12 * opening) continue;
+      for (const q of patch) {
+        const [x, y] = plane.fromPhoto(this.x0 + (q % w) + 0.5, this.y0 + ((q / w) | 0) + 0.5);
+        const side = Math.hypot(x, y) < inner ? 0 : 1;
+        if (away[q] > 16 || !crossed[side][turn[q]]) extra[q] = 0;
+      }
+    }
+    for (let o = 0; o < w * h; o++) if (extra[o] > this.a[o]) this.a[o] = extra[o];
+    // a fleck on its own is a glint, not a thing, and a small gap within a thing is the same again
+    patches(
+      (o) => this.a[o] > 0 && onRing(o),
+      (patch, border) => {
+        if (mm2(patch.length) < 40 && border.every((o) => !this.a[o])) for (const o of patch) this.a[o] = 0;
+      },
+      onRing,
+    );
+    patches(
+      (o) => this.a[o] < 128 && onRing(o),
+      (patch, border) => {
+        if (mm2(patch.length) < 140 && border.every((o) => this.a[o] >= 128))
+          for (const o of patch) this.a[o] = 255;
+      },
+      onRing,
+    );
+  }
+
   /** A mask as the model gave it, where `where` allows. */
   mask<E>(view: View<E>, m: Float32Array, where: (x: number, y: number) => boolean) {
     this.each((x, y, px, py) => (where(x, y) ? view.valueAt(m, px, py) * 0.6 : -9));
@@ -653,16 +793,46 @@ export async function findFront<E>(
   rv: View<E>,
   fv: View<E>,
   step?: (share: number) => void,
+  how: { angled?: boolean; rearRing?: Float32Array; frontRing?: Float32Array } = {},
 ): Promise<BikeFront> {
   const rearPlane = rv.plane;
   const frontPlane = fv.plane;
+  const { angled = false } = how;
+  /**
+   * How far something this many millimetres nearer the camera than a wheel's middle is seen to
+   * stand off to one side, in that wheel's plane. Nothing much from square-on; from an angle a
+   * fork blade is seen well to one side of the wheel it holds.
+   */
+  const aside = (w: WheelReading, plane: Plane, mm: number): P2 => {
+    const { q, phi } = w.shape;
+    const off = mm * plane.pxPerMm * Math.sqrt(Math.max(0, 1 - q * q));
+    return plane.fromPhoto(w.inner.cx + Math.cos(phi) * off, w.inner.cy + Math.sin(phi) * off);
+  };
+  // Seen from ahead of the bike, what is nearer stands back along it; from behind, forward.
+  const back = (w: WheelReading, plane: Plane, mm: number): P2 => {
+    const [x, y] = aside(w, plane, mm);
+    const fromAhead = frontW.inner.r > rearW.inner.r;
+    return x < 0 === fromAhead ? [x, y] : [-x, -y];
+  };
+  const shifted = (l: { from: P2; to: P2 }, by: P2) => ({
+    from: [l.from[0] + by[0], l.from[1] + by[1]] as P2,
+    to: [l.to[0] + by[0], l.to[1] + by[1]] as P2,
+  });
 
   // --- the front wheel: the fork
   const forkTo = (lean: number): { from: P2; to: P2 } => ({ from: [0, 0], to: polar(376, lean) });
+  const near = back(frontW, frontPlane, 52);
   const fork = await findBar(fv, {
-    lines: [forkTo(115), forkTo(110), forkTo(120)],
+    // from an angle, or on a turned wheel, a fork leans every way and stands off to one side
+    lines: angled
+      ? [104, 94, 114, 84, 124].flatMap((lean) =>
+          [near, [0, 0] as P2, [-near[0], -near[1]] as P2].map((by) => shifted(forkTo(lean), by)),
+        )
+      : [forkTo(115), forkTo(110), forkTo(120)],
     point: [0.4, 0.8],
-    not: [polar(290, 80), polar(290, 150), polar(290, 20)],
+    not: angled
+      ? [polar(290, 50), polar(290, 165), polar(290, 5)]
+      : [polar(290, 80), polar(290, 150), polar(290, 20)],
     narrow: 11,
     wide: 78,
     look: [0.2, 0.32, 0.44, 0.56, 0.68, 0.8, 0.9],
@@ -674,7 +844,8 @@ export async function findFront<E>(
     fp.bar(fork, 0.08, 1.02);
     // the blade's end, rounded about the axle. It stands nearer the camera than the wheel's middle,
     // so in a photo taken from one side it does not end quite where the wheel's centre is.
-    fp.mask(fv, withoutThreads(fork.m), (x, y) => Math.hypot(x, y) < 75);
+    const [hx, hy] = fork.from;
+    fp.mask(fv, withoutThreads(fork.m), (x, y) => Math.hypot(x - hx, y - hy) < 75);
     frontParts.push({ name: 'fork', score: fork.score });
   }
 
@@ -685,8 +856,11 @@ export async function findFront<E>(
 
   // the seat stay: somewhere between a dropped stay's low angle and a classic frame's steep one
   const stayTo = (deg: number): { from: P2; to: P2 } => ({ from: [0, 0], to: polar(345, deg) });
+  const nearRear = back(rearW, rearPlane, 58);
+  const stays = [50, 44, 56, 38, 62, 32, 68, 27].map(stayTo);
   const stay = await findBar(rv, {
-    lines: [50, 44, 56, 38, 62, 32, 68, 27].map(stayTo),
+    // the near stay, not the far one seen through the wheel
+    lines: angled ? stays.map((l) => shifted(l, nearRear)) : stays,
     point: [0.62],
     not,
     narrow: 9,
@@ -695,15 +869,27 @@ export async function findFront<E>(
   });
   if (stay) {
     rp.bar(stay, 0.1, 1.02);
-    rp.mask(rv, withoutThreads(stay.m), (x, y) => Math.hypot(x, y) < 80);
+    const [hx, hy] = stay.from;
+    rp.mask(rv, withoutThreads(stay.m), (x, y) => Math.hypot(x - hx, y - hy) < 80);
     rearParts.push({ name: 'seat stay', score: stay.score });
   }
   step?.(0.5);
 
-  const chainstay = await findBar(rv, CHAINSTAY);
+  const chainstay = await findBar(
+    rv,
+    angled
+      ? {
+          ...CHAINSTAY,
+          lines: [nearRear, [nearRear[0] / 2, nearRear[1] / 2] as P2].flatMap((by) =>
+            CHAINSTAY.lines.slice(0, 3).map((l) => shifted(l, by)),
+          ),
+        }
+      : CHAINSTAY,
+  );
   if (chainstay) {
     rp.bar(chainstay, 0.1, 0.92);
-    rp.mask(rv, withoutThreads(chainstay.m), (x, y) => Math.hypot(x, y) < 80);
+    const [hx, hy] = chainstay.from;
+    rp.mask(rv, withoutThreads(chainstay.m), (x, y) => Math.hypot(x - hx, y - hy) < 80);
     rearParts.push({ name: 'chainstay', score: chainstay.score });
   }
   step?.(0.65);
@@ -800,10 +986,25 @@ export async function findFront<E>(
   }
   step?.(1);
 
+  // --- and whatever else breaks the ring of either wheel
+  for (const [painter, view, wheel, ring, parts] of [
+    [fp, fv, frontW, how.frontRing, frontParts],
+    [rp, rv, rearW, how.rearRing, rearParts],
+  ] as const) {
+    if (!ring) continue;
+    const found = await findBreaks(view, px, W, H, wheel, ring);
+    painter.breaks(view, W, wheel, ring, found);
+    if (found.things.length)
+      parts.push({
+        name: `${found.things.length} more`,
+        score: Math.min(...found.things.map((t) => t.score)),
+      });
+  }
+
   const { x0, y0, w, h, a } = rp;
   return {
     rear: { x0, y0, w, h, a, parts: rearParts, ring: disc ?? undefined, hubMm },
-    front: { x0: fp.x0, y0: fp.y0, w: fp.w, h: fp.h, a: fp.a, parts: frontParts, hubMm: 13 },
+    front: { x0: fp.x0, y0: fp.y0, w: fp.w, h: fp.h, a: fp.a, parts: frontParts, hubMm: angled ? 40 : 13 },
   };
 }
 

@@ -1,6 +1,6 @@
 import type { WheelMeasure } from './measure.ts';
 import type { WheelReading } from './read.ts';
-import { toPhoto, toRound } from './shape.ts';
+import { toPhoto, toRound, type Shape } from './shape.ts';
 
 /*
  * The bike's own plane.
@@ -17,6 +17,34 @@ export interface Plane {
   fromPhoto(px: number, py: number): [number, number];
   /** Photo pixels per millimetre along the wheel's long axis. */
   pxPerMm: number;
+}
+
+/**
+ * A wheel's own plane told from the wheel alone: up is up in the photo, and forward is square to
+ * it. For a front wheel that is turned, whose plane is not the bike's, and for a wheel whose
+ * partner has not been found.
+ *
+ * @param faces 1 when the bike points right in the photo, -1 when it points left
+ */
+export function planeOf(
+  wheel: { cx: number; cy: number; shape: Shape },
+  pxPerMm: number,
+  faces: 1 | -1 = 1,
+): Plane {
+  const round = toRound(wheel.shape);
+  const back = toPhoto(wheel.shape);
+  let ux = -round.b;
+  let uy = -round.d;
+  const len = Math.hypot(ux, uy) || 1;
+  ux /= len;
+  uy /= len;
+  let fx = -uy;
+  let fy = ux;
+  if ((back.a * fx + back.b * fy) * faces < 0) {
+    fx = -fx;
+    fy = -fy;
+  }
+  return frame(wheel.cx, wheel.cy, wheel.shape, pxPerMm, [fx, fy], [ux, uy]);
 }
 
 /**
@@ -52,6 +80,20 @@ export function planeAt(
     ux = -ux;
     uy = -uy;
   }
+  return frame(ox, oy, wheel.shape, k, [fx, fy], [ux, uy]);
+}
+
+/** A plane from its middle, its shape and scale, and which way is forward and up in round space. */
+function frame(
+  ox: number,
+  oy: number,
+  shape: Shape,
+  k: number,
+  [fx, fy]: readonly [number, number],
+  [ux, uy]: readonly [number, number],
+): Plane {
+  const back = toPhoto(shape);
+  const round = toRound(shape);
   return {
     pxPerMm: k,
     toPhoto(x, y) {

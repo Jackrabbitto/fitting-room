@@ -5,10 +5,12 @@ import { createCanvas, loadImage, type Canvas } from '@napi-rs/canvas';
 import * as ort from 'onnxruntime-web/wasm';
 import {
   quarter,
+  readAngled,
   readBike,
   studyBike,
   toGray,
   type BikeReading,
+  type GreyPhoto,
   type BikeStudy,
   type KnownSizes,
   type Segmenter,
@@ -44,8 +46,12 @@ export interface AsApp {
   canvas: Canvas;
   W: number;
   H: number;
+  /** The grey copy the wheels' edges are read on. */
+  grey: GreyPhoto;
   /** The first reading, with no help, or none. */
   first: BikeReading | null;
+  /** Whether it took the reader for photos taken from an angle. */
+  angled: boolean;
   /** The closer look that follows it. */
   trace: (known?: KnownSizes) => Promise<BikeStudy>;
 }
@@ -79,15 +85,19 @@ export async function readAsApp(file: string, tracer: Segmenter<ort.Tensor>): Pr
     tyre: w.tyre && ring(w.tyre),
     between: w.between.map(ring),
   });
-  const first = found && { left: wheel(found.left), right: wheel(found.right) };
+  const grey = { g, W: finer.W, H: finer.H, k };
+  const first = found
+    ? { left: wheel(found.left), right: wheel(found.right) }
+    : await readAngled(photo.px, photo.W, photo.H, tracer);
   return {
     canvas: photo.canvas,
     W: photo.W,
     H: photo.H,
+    grey,
     first,
+    angled: !found,
     trace: (known) => {
       if (!first) throw new Error('No wheels were read in this photo.');
-      const grey = { g, W: finer.W, H: finer.H, k };
       return studyBike(photo.px, photo.W, photo.H, grey, first, tracer, known);
     },
   };

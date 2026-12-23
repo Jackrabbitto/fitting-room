@@ -9,9 +9,13 @@
  *   { "photos": [
  *       { "file": "bike.jpg", "faces": "right", "tyreMm": 32, "wheelbaseMm": 973,
  *         "rimDepthMm": { "rear": 55, "front": 49 } },
- *       { "file": "too-oblique.jpg", "expect": "no reading" } ] }
+ *       { "file": "three-quarters.jpg", "angled": true, "rimDepthMm": { "rear": 55, "front": 49 } },
+ *       { "file": "no-bike.jpg", "expect": "no reading" } ] }
  *
- * `faces` is which way the bike points in the photo: "right" for the usual drive-side shot.
+ * `faces` is which way the bike points in the photo: "right" for the usual drive-side shot. A photo
+ * marked `angled` was taken from well round to one side: a new wheel should still go in at the right
+ * size, but a rim's depth is only good to about 8 mm, and the wheelbase means nothing. Names after
+ * the command read only the photos they are part of: `npm run ruler -- grass indoors`.
  * Each photo is read as the app reads a rider's own: a first reading of its edges, then a closer
  * look with the segmentation model, which also works out what stands in front of the wheels. What
  * was found is drawn onto a copy in `.cache/real-photos/read/`: the rings, and in pink whatever a
@@ -30,6 +34,8 @@ interface Expected {
   tyreMm?: number;
   wheelbaseMm?: number;
   rimDepthMm?: { rear: number; front: number };
+  /** Taken from well round to one side: held to less. */
+  angled?: boolean;
   expect?: 'no reading';
   note?: string;
 }
@@ -46,13 +52,15 @@ try {
   process.exit(0);
 }
 mkdirSync(join(folder, 'read'), { recursive: true });
+const only = process.argv.slice(2);
+const photos = set.photos.filter((p) => !only.length || only.some((name) => p.file.includes(name)));
 
 const signed = (v: number, digits = 1) => `${v >= 0 ? '+' : ''}${v.toFixed(digits)}`;
 let held = 0;
 let asked = 0;
 
 const tracer = await openTracer();
-for (const photo of set.photos) {
+for (const photo of photos) {
   const seen = await readAsApp(join(folder, photo.file), tracer);
   const { canvas, W, H, first } = seen;
   const ctx = canvas.getContext('2d');
@@ -79,10 +87,12 @@ for (const photo of set.photos) {
       const dr = rear.rimDepthMm - photo.rimDepthMm.rear;
       const df = front.rimDepthMm - photo.rimDepthMm.front;
       line += ` (${signed(dr)}, ${signed(df)} mm against ${photo.rimDepthMm.rear} and ${photo.rimDepthMm.front})`;
-      ok &&= Math.abs(dr) <= 3 && Math.abs(df) <= 3;
+      const within = photo.angled ? 8 : 3;
+      ok &&= Math.abs(dr) <= within && Math.abs(df) <= within;
     }
-    line += `; wheelbase ${m.wheelbaseMm.toFixed(0)}`;
-    if (photo.wheelbaseMm) {
+    if (photo.angled) ok &&= m.angled;
+    else line += `; wheelbase ${m.wheelbaseMm.toFixed(0)}`;
+    if (photo.wheelbaseMm && !photo.angled) {
       const off = (m.wheelbaseMm / photo.wheelbaseMm - 1) * 100;
       line += ` (${signed(off)}% against ${photo.wheelbaseMm})`;
       ok &&= Math.abs(off) <= 1;
@@ -92,13 +102,13 @@ for (const photo of set.photos) {
     return ok;
   };
 
-  report('first reading    ', measureBike(first));
+  report(seen.angled ? 'read as angled   ' : 'first reading    ', measureBike(first));
   const started = performance.now();
   const study = await seen.trace();
   const { bike, front } = study;
   const m = study.measure;
   if (report('after a closer look', m)) held++;
-  if (photo.wheelbaseMm)
+  if (photo.wheelbaseMm && !photo.angled)
     report('knowing the bike ', measureBike(bike, { tyreMm: photo.tyreMm, wheelbaseMm: photo.wheelbaseMm }));
   const parts = [...front.rear.parts, ...front.front.parts].map((p) => `${p.name} ${p.score.toFixed(2)}`);
   console.log(

@@ -1,6 +1,6 @@
 import { BEAD_SEAT_RADIUS_MM, RIM_EDGE_RADIUS_MM } from './constants.ts';
 import type { BikeReading, RingReading, WheelReading } from './read.ts';
-import { shortening, tiltDeg } from './shape.ts';
+import { shortening, tiltDeg, type Shape } from './shape.ts';
 
 /*
  * From rings to millimetres.
@@ -29,6 +29,16 @@ export function tyreStandsMm(widthMm: number): number {
   return BEAD_SEAT_RADIUS_MM + 1.04 * widthMm - RIM_EDGE_RADIUS_MM;
 }
 
+/**
+ * How much deeper a rim looks from an angle than it is, in millimetres. A rim's inner edge is not
+ * sharp: it is rounded, to a radius of about 12 mm on today's wide rims. Seen square-on that changes
+ * nothing. Seen from one side, the round shows past the edge along the wheel's short axis, and the
+ * hole in the rim looks that much smaller. This is an assumption, held to three real photos so far:
+ * rims 55 mm deep, seen from 50 to 58 degrees round, read 60 to 62 without it and 55 to 58 with it.
+ */
+const NOSE_MM = 12;
+const noseOf = (shape: Shape) => (NOSE_MM / 2) * (1 / shape.q - 1);
+
 /** Where a wheel's scale came from. */
 export type Ruler = 'rim edge' | 'wheelbase' | 'tyre size' | 'typical tyre';
 
@@ -37,6 +47,8 @@ export interface WheelMeasure {
   pxPerMm: number;
   ruler: Ruler;
   rimDepthMm: number;
+  /** How much deeper than it is a rim looks from here. */
+  noseMm: number;
   /** How far the tyre stands above the rim's edge. */
   tyreStandsMm: number | null;
   /** How far from square-on the camera stood to this wheel, in degrees. */
@@ -59,7 +71,16 @@ export interface BikeMeasure {
   tiltDeg: number;
   /** How much bigger the nearer wheel is drawn than the farther one, as a share: 0.04 is 4%. */
   nearer: number;
+  /**
+   * Whether the photo was taken from too far round, or too close, for the distance between the hubs
+   * to mean anything. Each wheel is still to its own scale, which is all a new wheel needs.
+   */
+  angled: boolean;
 }
+
+/** Past this many degrees off square, or with one wheel drawn this much bigger, a photo is angled. */
+const ANGLED_DEG = 37;
+const ANGLED_NEARER = 0.28;
 
 export interface KnownSizes {
   /** The tyre's nominal width, when the rider gives it. */
@@ -90,23 +111,30 @@ interface Agreed {
  * tyre at the same height on both is taken to be the line; a ring the other wheel does not bear
  * out is something else.
  *
+ * From an angle a tyre's round shoulder shows past its middle, by more on the wheel turned further
+ * away, so the two heights read a few millimetres apart: agreement counts for less there, and how
+ * plainly each line shows counts for more.
+ *
  * @param wantMm how high the tyre should stand, when its size is known
  */
 function agreedEdge(a: WheelReading, b: WheelReading, wantMm?: number): Agreed | null {
   let best: Agreed | null = null;
   let bestCost = Infinity;
+  const tilt = Math.max(tiltDeg(a.shape), tiltDeg(b.shape));
+  const slanted = tilt > ANGLED_DEG;
+  const lowest = slanted ? 16.5 : 15;
   for (const ra of a.between) {
     for (const rb of b.between) {
       const ha = standsOver(a, ra);
       const hb = standsOver(b, rb);
       const gap = Math.abs(ha - hb);
-      if (!(gap <= 4)) continue;
+      if (!(gap <= (slanted ? 6 : 4))) continue;
       const height = (ha * ra.support + hb * rb.support) / (ra.support + rb.support);
-      // a tyre stands between about 17 mm (a 23 mm tyre) and 60 mm above the rim
-      if (height < 15 || height > 62) continue;
+      // a tyre stands between about 18 mm (a 23 mm tyre) and 60 mm above the rim
+      if (height < lowest || height > 62) continue;
       if (wantMm !== undefined && Math.abs(height - wantMm) > 6) continue;
       // nearer agreement, and rings followed further round, are both worth having
-      const cost = gap - 3 * (ra.support + rb.support);
+      const cost = gap * (slanted ? 0.15 : 1) - 3 * (ra.support + rb.support);
       if (cost < bestCost) {
         bestCost = cost;
         best = { heightMm: height, left: ra, right: rb };
@@ -148,6 +176,10 @@ function loneEdge(a: WheelReading, b: WheelReading, wantMm?: number): Agreed | n
   return { heightMm, left: best.left ? best.ring : placed(a), right: best.left ? placed(b) : best.ring };
 }
 
+/** How far from the hub a rim of a given depth has its inner edge in this photo, in photo pixels. */
+export const innerRadius = (wheel: WheelMeasure, depthMm: number): number =>
+  (RIM_EDGE_RADIUS_MM - depthMm - wheel.noseMm) * wheel.pxPerMm;
+
 /** One wheel's measures, with the tyre taken to stand a given height above the rim's edge. */
 function measureWheel(
   w: WheelReading,
@@ -163,6 +195,7 @@ function measureWheel(
       pxPerMm,
       ruler: 'typical tyre',
       rimDepthMm: 45,
+      noseMm: 0,
       tyreStandsMm: null,
       tiltDeg: tilt,
       edge: { ...w.inner, r: RIM_EDGE_RADIUS_MM * pxPerMm, support: 0, strength: 0 },
@@ -178,10 +211,12 @@ function measureWheel(
     strength: 0,
   };
   const pxPerMm = edge.r / RIM_EDGE_RADIUS_MM;
+  const noseMm = noseOf(w.shape);
   return {
     pxPerMm,
     ruler,
-    rimDepthMm: RIM_EDGE_RADIUS_MM - w.inner.r / pxPerMm,
+    rimDepthMm: RIM_EDGE_RADIUS_MM - w.inner.r / pxPerMm - noseMm,
+    noseMm,
     tyreStandsMm: tyreHeight,
     tiltDeg: tilt,
     edge,
@@ -198,12 +233,15 @@ function withHeight(bike: BikeReading, tyreHeight: number, ruler: Ruler, agreed?
     (left.pxPerMm * shortening(bike.left.shape, dx, dy) +
       right.pxPerMm * shortening(bike.right.shape, dx, dy)) /
     2;
+  const tilt = Math.max(left.tiltDeg, right.tiltDeg);
+  const nearer = Math.abs(left.pxPerMm - right.pxPerMm) / Math.min(left.pxPerMm, right.pxPerMm);
   return {
     left,
     right,
     wheelbaseMm: Math.hypot(dx, dy) / perMm,
-    tiltDeg: Math.max(left.tiltDeg, right.tiltDeg),
-    nearer: Math.abs(left.pxPerMm - right.pxPerMm) / Math.min(left.pxPerMm, right.pxPerMm),
+    tiltDeg: tilt,
+    nearer,
+    angled: tilt > ANGLED_DEG || nearer > ANGLED_NEARER,
   };
 }
 
@@ -231,7 +269,7 @@ export function measureBike(bike: BikeReading, known?: KnownSizes): BikeMeasure 
   if (want !== undefined) tries.push(withHeight(bike, want, 'tyre size'));
   if (!tries.length) tries.push(withHeight(bike, tyreStandsMm(TYPICAL_TYRE_MM), 'typical tyre'));
   const chart = known?.wheelbaseMm;
-  if (!chart) return tries[0];
+  if (!chart || tries[0].angled) return tries[0]; // from an angle the hubs' distance is no check
   const off = (m: BikeMeasure) => Math.abs(m.wheelbaseMm / chart - 1);
   const best = tries.reduce((p, q) => (off(q) < off(p) ? q : p));
   if (off(best) <= 0.015) return best;
