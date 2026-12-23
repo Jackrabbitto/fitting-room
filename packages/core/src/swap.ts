@@ -1,6 +1,7 @@
 import type { WheelFront } from './front.ts';
 import type { RimWheel } from './rim.ts';
 import { toPhoto, toRound } from './shape.ts';
+import { oldSpokes } from './spokes.ts';
 import type { Pixels } from './types.ts';
 
 /*
@@ -238,108 +239,9 @@ export interface SwapLayer {
   light: Float32Array;
   /** How far in from the outer edge the light was read, in photo pixels. */
   lightDeep: number;
-  /** How many spokes were found and taken out, and where the valve was: for the checks. */
+  /** How many spokes were found and taken out, and how many holes the rim has if they could be counted. */
   spokes: number;
-  valves: readonly { turn: number; score: number }[];
-}
-
-/** A straight line across the wheel, as a spoke lies: its direction and how far it passes from the centre. */
-interface Line {
-  psi: number;
-  d: number;
-  score: number;
-}
-
-/**
- * Finds the rider's spokes: straight lines out from near the hub to the rim, each unlike what lies
- * either side of it. A silver spoke can be brighter than the wall behind it at the top and darker
- * than the ground at the bottom, so each third of a line is judged on its own.
- */
-function findSpokes(
-  grey: (ux: number, uy: number) => number,
-  hidden: (ux: number, uy: number) => boolean,
-  rFrom: number,
-  rTo: number,
-  k: number,
-  /** How many times wider a line that runs this way is in round space than in the photo. */
-  widen: (psi: number) => number,
-  /** How far from the centre a spoke's line may pass, in millimetres. */
-  offMm: number,
-): Line[] {
-  const nPsi = 1440;
-  const dMost = offMm * k;
-  const dStep = Math.max(0.75, 1.4 * k);
-  const nD = 2 * Math.floor(dMost / dStep) + 1;
-  const score = new Float32Array(nPsi * nD);
-  const step = Math.max(1.5, (rTo - rFrom) / 60);
-  for (let a = 0; a < nPsi; a++) {
-    const psi = (2 * Math.PI * a) / nPsi;
-    const c = Math.cos(psi);
-    const s = Math.sin(psi);
-    const side = Math.max(2.2, 3.4 * k) * widen(psi);
-    for (let b = 0; b < nD; b++) {
-      const d = (b - (nD - 1) / 2) * dStep;
-      const sums = [0, 0, 0];
-      const counts = [0, 0, 0];
-      for (let r = rFrom; r <= rTo; r += step) {
-        const along = Math.sqrt(Math.max(0, r * r - d * d));
-        const ux = c * along - s * d;
-        const uy = s * along + c * d;
-        if (hidden(ux, uy)) continue;
-        const here = grey(ux, uy);
-        const p = grey(ux - s * side, uy + c * side);
-        const q = grey(ux + s * side, uy - c * side);
-        // unlike both sides, the same way
-        const u = here - p;
-        const v = here - q;
-        const ridge = u > 0 && v > 0 ? Math.min(u, v) : u < 0 && v < 0 ? Math.max(u, v) : 0;
-        const third = Math.min(2, Math.floor((3 * (r - rFrom)) / (rTo - rFrom + 1e-6)));
-        sums[third] += Math.max(-45, Math.min(45, ridge));
-        counts[third]++;
-      }
-      let total = 0;
-      let used = 0;
-      for (let t = 0; t < 3; t++) {
-        if (counts[t] < 4) continue;
-        total += Math.abs(sums[t] / counts[t]);
-        used++;
-      }
-      score[a * nD + b] = used >= 1 ? (total / used) * (used === 1 ? 0.7 : 1) : 0;
-    }
-  }
-  const usual = median(Array.from(score).filter((_, i) => i % 7 === 0));
-  const order = Array.from(score.keys())
-    .filter((i) => score[i] > Math.max(3.2, usual * 3))
-    .sort((p, q) => score[q] - score[p]);
-  const found: Line[] = [];
-  const round = (g: number) => {
-    const a = Math.abs(g) % (2 * Math.PI);
-    return a > Math.PI ? 2 * Math.PI - a : a;
-  };
-  const dirAt = (l: { psi: number; d: number }, r: number) =>
-    l.psi + Math.asin(Math.max(-1, Math.min(1, l.d / r)));
-  for (const i of order) {
-    // A wheel has at most a few dozen, all much alike: stop where the scores fall away.
-    if (found.length >= 28) break;
-    if (found.length >= 8 && score[i] < 0.45 * found[Math.min(9, found.length - 1)].score) break;
-    const line = {
-      psi: (2 * Math.PI * Math.floor(i / nD)) / nPsi,
-      d: ((i % nD) - (nD - 1) / 2) * dStep,
-      score: score[i],
-    };
-    // The same spoke again runs beside one already found the whole way. Two spokes that meet at
-    // the rim part company toward the hub.
-    const same = found.some((f) => {
-      const gap = (r: number) => round(dirAt(f, r) - dirAt(line, r)) * r;
-      const near = gap(rFrom + 0.15 * (rTo - rFrom));
-      const mid = gap((rFrom + rTo) / 2);
-      const far = gap(rTo);
-      const wide = 4.6 * k + 1.2;
-      return (mid < wide && (near < wide || far < wide)) || Math.min(near, far) + mid < wide;
-    });
-    if (!same) found.push(line);
-  }
-  return found;
+  holes: number | null;
 }
 
 /** Fills the marked pixels of a box from the unmarked ones around them. */
@@ -517,9 +419,16 @@ export function prepareSwap(
       (greyBox[o + w] * (1 - fx) + greyBox[o + w + 1] * fx) * fy
     );
   };
+  /** Whether something in front of the wheel hides a place, or the photo ends before it. */
   const hidden = (ux: number, uy: number) => {
+    const x = Math.round(cxBox + back.a * ux + back.b * uy - 0.5);
+    const y = Math.round(cyBox + back.c * ux + back.d * uy - 0.5);
+    return x < 1 || y < 1 || x > w - 2 || y > h - 2 || inFront[y * w + x] > 60;
+  };
+  const colour = (ux: number, uy: number): RGB => {
     const [x, y] = placeOf(ux, uy);
-    return inFront[Math.round(y) * w + Math.round(x)] > 60;
+    const i = (Math.round(y) * w + Math.round(x)) * 4;
+    return [orig[i], orig[i + 1], orig[i + 2]];
   };
   /** A strip's width in the photo is a spoke's; in round space, across the short axis, it is more. */
   const widen = (psi: number) => {
@@ -527,34 +436,15 @@ export function prepareSwap(
     const ay = Math.cos(psi);
     return 1 / Math.hypot(back.a * ax + back.b * ay, back.c * ax + back.d * ay);
   };
-  // Spokes leave the hub from two flanges, some way either side of the wheel's own plane. From an
-  // angle each set is seen shifted to its side, so its lines pass further from the centre.
-  const slant = Math.sqrt(Math.max(0, 1 - shape.q * shape.q)) / shape.q;
-  const offMm = 34 + 30 * Math.max(0, slant - 0.35);
-  const spokes = findSpokes(
-    grey,
-    hidden,
-    Math.max(keep, 40 * k, (offMm + 6) * k) + 2,
-    inner - 4 * k,
-    k,
-    widen,
-    offMm,
-  );
+  const { spokes, valves, holes } = oldSpokes({ grey, colour, hidden, widen, inner, keep, k, q: shape.q });
   const hole = new Uint8Array(w * h);
-  /** Each strip to be filled: a line, and how far either side of it. */
-  const strips: { psi: number; d: number; half: number }[] = spokes.map((l) => ({
-    psi: l.psi,
-    d: l.d,
-    half: (1.7 * k + 0.8) * widen(l.psi), // half a spoke, and the blur at its edges
-  }));
+  const strips = [...spokes, ...valves];
   const owner = new Int16Array(w * h).fill(-1);
   const off = new Float32Array(w * h);
-  const mark = (n: number, rFrom: number, rTo: number) => {
-    const { psi, d, half } = strips[n];
+  strips.forEach(({ psi, d, half, from, to }, n) => {
     const lc = Math.cos(psi);
     const ls = Math.sin(psi);
-    for (let r = Math.max(rFrom, Math.abs(d) + 1); r <= rTo; r += 0.6) {
-      const along = Math.sqrt(Math.max(0, r * r - d * d));
+    for (let along = from; along <= to; along += 0.6) {
       for (let o = -half; o <= half; o += 0.5) {
         const [x, y] = placeOf(lc * along - ls * (d + o), ls * along + lc * (d + o));
         const i = Math.round(y) * w + Math.round(x);
@@ -564,63 +454,7 @@ export function prepareSwap(
         off[i] = o;
       }
     }
-  };
-  strips.forEach((_, n) => mark(n, keep, inner + 1));
-
-  // --- the valve: a stub in from the rim, thicker than a spoke, and often a colour of its own
-  const colour = (ux: number, uy: number): RGB => {
-    const [x, y] = placeOf(ux, uy);
-    const i = (Math.round(y) * w + Math.round(x)) * 4;
-    return [orig[i], orig[i + 1], orig[i + 2]];
-  };
-  const apart = (p: RGB, q: RGB) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / Math.sqrt(3);
-  /** How unlike both its sides a stub this wide is, all the way across: a spoke is too thin to pass. */
-  const stands = (vc: number, vs: number, r: number) => {
-    const p = colour(vc * r - vs * 7.5 * k, vs * r + vc * 7.5 * k);
-    const q = colour(vc * r + vs * 7.5 * k, vs * r - vc * 7.5 * k);
-    let least = Infinity;
-    for (const o of [-1.9, 0, 1.9]) {
-      const mid = colour(vc * r - vs * o * k, vs * r + vc * o * k);
-      least = Math.min(least, apart(mid, p), apart(mid, q));
-    }
-    return Math.max(0, least - 0.4 * apart(p, q));
-  };
-  const stub = Math.min(inner * 0.3, 26 * k);
-  const stubs: { turn: number; score: number }[] = [];
-  for (let deg = 0; deg < 360; deg += 0.5) {
-    const vc = Math.cos((deg * Math.PI) / 180);
-    const vs = Math.sin((deg * Math.PI) / 180);
-    const line: number[] = [];
-    for (let r = inner - stub; r < inner - 4 * k; r += 1)
-      if (!hidden(vc * r, vs * r)) line.push(stands(vc, vs, r));
-    if (line.length < stub * 0.4) continue;
-    // most of its length has to stand out, not one bright pebble
-    const score = median(line);
-    if (score > 9) stubs.push({ turn: deg, score });
-  }
-  stubs.sort((p, q) => q.score - p.score);
-  // One is the valve. Something in the background can look as much like one, and among leaves many
-  // things do, so the next likeliest go too: a bit of wall filled with the wall beside it is not
-  // missed, a second valve would be.
-  const valves = stubs.slice(0, 1);
-  for (const t of stubs) {
-    const apartFrom = (v: { turn: number }) => Math.abs(((t.turn - v.turn + 540) % 360) - 180) > 8;
-    if (valves.length < 4 && valves.every(apartFrom) && t.score > 0.4 * valves[0].score) valves.push(t);
-  }
-  for (const valve of valves) {
-    const psi = (valve.turn * Math.PI) / 180;
-    const vc = Math.cos(psi);
-    const vs = Math.sin(psi);
-    // in from the rim for as long as it goes on standing out
-    let end = inner - stub;
-    let gap = 0;
-    while (end > inner * 0.62 && gap < 4 * k + 2) {
-      end--;
-      gap = stands(vc, vs, end) > valve.score * 0.4 ? 0 : gap + 1;
-    }
-    strips.push({ psi, d: 0, half: 4.8 * k + 1 });
-    mark(strips.length - 1, end + gap - 3 * k, inner + 1);
-  }
+  });
   // what may not lend its colour: the rim itself, and whatever is in front
   const wall = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
@@ -753,7 +587,7 @@ export function prepareSwap(
     light,
     lightDeep,
     spokes: spokes.length,
-    valves,
+    holes,
   };
 }
 

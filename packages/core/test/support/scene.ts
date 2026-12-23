@@ -39,6 +39,8 @@ export const COLOUR = {
   badge: [20, 170, 200],
   petal: [235, 70, 150],
   lawn: [90, 170, 40],
+  valve: [0, 96, 190],
+  brass: [222, 190, 110],
 } as const;
 
 type Name = keyof typeof COLOUR;
@@ -70,6 +72,10 @@ export interface Extras {
   lawn?: boolean;
   /** Gravel in place of the plain wall: grains of `GRAIN` photo pixels, each its own shade. */
   gravel?: boolean;
+  /** A hedge in place of it: leaves lying over one another in sun and shade, each with its veins. */
+  hedge?: boolean;
+  /** A blue valve on each wheel, midway between two spokes, with a brass tip. */
+  valve?: boolean;
 }
 
 /** How large the gravel's grains are, in photo pixels. */
@@ -83,6 +89,8 @@ export const PETAL = { x: -300, y: 172, long: 26, wide: 14 };
 export const FALLEN = { x: -220, y: -184, long: 17, wide: 12 };
 /** The badge: half its size, and the direction from the hub it is in. */
 export const BADGE = { half: 13, way: 2.38 };
+/** The valve: the direction it is in, as a canvas turns, and how far in from the rim it and its tip reach. */
+export const VALVE = { way: (12.5 * Math.PI) / 12 + 0.11, long: 34, tip: 41 };
 /** How far below the hubs the lawn's surface is, and how far its blades come up, in millimetres. */
 export const LAWN = { low: 336, tips: 318 };
 
@@ -162,6 +170,37 @@ export function scene(
     }
     wheels.putImageData(ground, 0, 0);
   }
+  if (extras.hedge) {
+    for (let i = 0; i < 1500; i++) {
+      const some = (n: number) => {
+        const v = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453;
+        return v - Math.floor(v);
+      };
+      const long = 24 + 44 * some(1);
+      const wide = long * (0.45 + 0.2 * some(2));
+      const lit = 0.35 + 0.95 * some(3);
+      const green = (by: number) => `rgb(${[118, 158, 46].map((v) => Math.round(v * lit * by)).join(',')})`;
+      wheels.save();
+      wheels.translate(some(4) * W, some(5) * H);
+      wheels.rotate(some(6) * Math.PI * 2);
+      wheels.fillStyle = green(1);
+      wheels.beginPath();
+      wheels.ellipse(0, 0, long, wide, 0, 0, Math.PI * 2);
+      wheels.fill();
+      wheels.clip();
+      wheels.strokeStyle = green(some(7) < 0.5 ? 0.72 : 1.3);
+      wheels.lineWidth = 2;
+      for (let v = -4; v <= 4; v++) {
+        wheels.beginPath();
+        wheels.moveTo((v * long) / 5, 0);
+        wheels.lineTo((v * long) / 5 + long * 0.3, wide);
+        wheels.moveTo((v * long) / 5, 0);
+        wheels.lineTo((v * long) / 5 + long * 0.3, -wide);
+        wheels.stroke();
+      }
+      wheels.restore();
+    }
+  }
   wheels.restore();
   for (const hub of [0, wheelbase]) {
     const [cx, cy] = at(hub, 0, 0);
@@ -182,6 +221,21 @@ export function scene(
       wheels.moveTo(cx + Math.cos(b) * 24 * k, cy + Math.sin(b) * 24 * k);
       wheels.lineTo(cx + Math.cos(a) * 275 * k, cy + Math.sin(a) * 275 * k);
       wheels.stroke();
+    }
+    if (extras.valve) {
+      const rim = RIM_EDGE_RADIUS_MM - RIM_DEPTH;
+      for (const [name, from, to, width] of [
+        ['valve', rim + 5, rim - VALVE.long, 6],
+        ['brass', rim - VALVE.long, rim - VALVE.tip, 3.6],
+      ] as const) {
+        wheels.strokeStyle = css(name);
+        wheels.lineCap = 'butt';
+        wheels.lineWidth = width * k;
+        wheels.beginPath();
+        wheels.moveTo(cx + Math.cos(VALVE.way) * from * k, cy + Math.sin(VALVE.way) * from * k);
+        wheels.lineTo(cx + Math.cos(VALVE.way) * to * k, cy + Math.sin(VALVE.way) * to * k);
+        wheels.stroke();
+      }
     }
     ring('tyre', TYRE_MM, RIM_EDGE_RADIUS_MM - 1);
     ring('rim', RIM_EDGE_RADIUS_MM, RIM_EDGE_RADIUS_MM - RIM_DEPTH);

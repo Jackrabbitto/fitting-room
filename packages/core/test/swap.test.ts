@@ -356,3 +356,39 @@ describe('another wheel put in', () => {
     expect(Math.abs(seenBlack[seenBlack.length >> 1] - COLOUR.rim[0])).toBeLessThan(6);
   });
 });
+
+describe('an old wheel in front of a hedge', () => {
+  const drawn = scene(false, undefined, SCENE, { hedge: true, valve: true });
+  let seen: BikeStudy;
+  beforeAll(async () => {
+    seen = await study(drawn);
+  });
+
+  for (const [name, side] of [
+    ['rear', 'left'],
+    ['front', 'right'],
+  ] as const)
+    it(`has its spokes and its valve taken out, the ${name} one`, () => {
+      const w = seen.bike[side];
+      const m = seen.measure[side];
+      const wheel = { shape: w.shape, cx: w.inner.cx, cy: w.inner.cy, inner: w.inner.r, edge: m.edge };
+      const layer = prepareSwap(drawn.px, W, H, wheel, m.pxPerMm, seen.front[name]);
+      const left = (c: readonly number[], from: number) => {
+        const like = (i: number, px: Uint8ClampedArray) =>
+          c.every((v, q) => Math.abs(px[i * 4 + q] - v) < 30);
+        let before = 0;
+        let after = 0;
+        for (let i = 0; i < layer.w * layer.h; i++) {
+          const mm = reach(wheel, m.pxPerMm, layer.x0 + (i % layer.w), layer.y0 + Math.floor(i / layer.w));
+          if (layer.front[i] > 0 || mm < from || mm > 260) continue;
+          if (like(i, layer.orig)) before++;
+          if (like(i, layer.bare)) after++;
+        }
+        return { before, share: after / before };
+      };
+      expect(left(COLOUR.valve, 200).before).toBeGreaterThan(80);
+      expect(left(COLOUR.valve, 200).share).toBeLessThan(0.05);
+      expect(left(COLOUR.brass, 200).share).toBeLessThan(0.3);
+      expect(left(COLOUR.spoke, 90).share).toBeLessThan(0.12);
+    });
+});
