@@ -246,6 +246,11 @@ button {
 .tryon .panel > :last-child {
   margin-bottom: auto;
 }
+/* A long bike name takes a line of its own. */
+.row.wraps {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
 /* The wheels to try on, each on its maker's own picture. They are black, so they lie on something pale. */
 .wheel-strip {
   display: flex;

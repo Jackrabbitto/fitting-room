@@ -528,6 +528,10 @@ test.describe('the photo screen', () => {
     await expect(page.locator('.readout', { hasText: 'Wheelbase' })).toContainText('angled photo');
     await expect(page.getByTestId('ruler-note')).toContainText('each wheel is measured on its own');
     expect(await spilled(page)).toEqual([]);
+    // with the longest name there is, on the smallest phone
+    await nameBike(page, { bike: 'Specialized S-Works Tarmac SL9' });
+    await page.setViewportSize(PHONES[2]);
+    expect(await spilled(page)).toEqual([]);
   });
 
   test('asks for a tap on each wheel when it cannot make out a bike', async ({ page }) => {

@@ -17,8 +17,9 @@ import {
 
 /*
  * Which tyre a wheel is shown on, and what is said about it. A gravel wheel will not take a road
- * tyre, so it is never shown on one unasked; and whether a tyre has room in a frame is for the
- * numbers, and then the rider, to say.
+ * tyre, so it is never shown on one unasked; what a maker only suggests does not take the rider's
+ * own tyres off; and whether a tyre has room in a frame is for the numbers, and then the rider, to
+ * say.
  */
 
 const wheel = (id: string): Wheelset => {
@@ -29,9 +30,13 @@ const wheel = (id: string): Wheelset => {
 const bike = (id: string) => BIKES.find((b) => b.id === id)!;
 const given = (mm: number): OwnTyre => ({ mm, given: true });
 const seen = (mm: number): OwnTyre => ({ mm, given: false });
+/** Tyres in a photo taken from an angle, where only wider ones can be drawn over them. */
+const turned = (mm: number): OwnTyre => ({ mm, given: true, onlyWider: true });
 
 const GRAVEL = wheel('enve-g-ses-6-7-pro');
 const ROAD = wheel('zipp-404-firecrest');
+/** A road wheel whose maker suggests a widest tyre, and lists none. */
+const SUGGESTS = wheel('reserve-42-49-sl');
 const S5 = bike('cervelo-s5');
 const GRAIL = bike('canyon-grail-cfr');
 
@@ -95,6 +100,24 @@ describe('the tyre a wheel is shown on', () => {
     expect(drawnWidth(null, given(32), 32)).toBeNull();
   });
 
+  it('stays the rider’s own where a wider one than theirs is only not suggested', () => {
+    expect(needed(SUGGESTS, seen(49.4))).toEqual({ mm: 40, end: 'widest', says: 'suggests' });
+    expect(drawnWidth(SUGGESTS, seen(49.4), 'auto')).toBeNull();
+    expect(drawnWidth(ROAD, seen(49.4), 'auto')).toBe(35);
+    // a gravel wheel is not shown on road tyres unasked, even where its maker only suggests wider
+    expect(drawnWidth(wheel('cadex-max-gxr'), given(30), 'auto')).toBe(40);
+  });
+
+  it('is never a narrower one on a photo that only wider ones can be drawn on', () => {
+    expect(drawnWidth(ROAD, turned(50), 'auto')).toBeNull();
+    expect(drawnWidth(GRAVEL, turned(32), 'auto')).toBe(44);
+    expect(widthsFor(turned(32), null)).toEqual(['own', 35, 38, 40, 45, 50, 55]);
+    expect(widthsFor(turned(32), 44)).toEqual(['own', 35, 38, 40, 44, 45, 50, 55]);
+    expect(widthsFor({ ...seen(29.9), onlyWider: true }, null)[1]).toBe(32);
+    const r = reportOf({ set: ROAD, bike: GRAIL, own: turned(50), pick: 'auto' });
+    expect(r.shown?.text).toBe('On your own 50 mm tyres. Zipp lists 35 mm as the widest for it.');
+  });
+
   it('can always be seen among the widths there are to pick', () => {
     expect(widthsFor(given(32), 44)).toEqual(['own', 25, 28, 30, 35, 38, 40, 44, 45, 50, 55]);
     expect(widthsFor(seen(31), null)).toEqual(['own', 25, 28, 30, 32, 35, 38, 40, 45, 50, 55]);
@@ -134,6 +157,9 @@ describe('a tyre picked by hand', () => {
     expect(carriedOver(picked(28), GRAVEL, given(32))).toEqual({ width: 'auto', wall: 'tan', tread: null });
     expect(carriedOver(picked('own'), GRAVEL, given(32)).width).toBe('auto');
     expect(carriedOver(picked('own'), ROAD, given(32)).width).toBe('own');
+    // a suggestion does not undo a choice
+    expect(carriedOver(picked(45), SUGGESTS, given(32))).toEqual(picked(45));
+    expect(carriedOver(picked(45), ROAD, given(32)).width).toBe('auto');
     // and the rider's own wheels take whatever is picked
     expect(carriedOver(picked(28), null, given(32))).toEqual(picked(28));
   });
@@ -144,6 +170,8 @@ describe('a wheel’s card', () => {
     expect(tagOf(GRAVEL, given(32), undefined)).toEqual({ text: '44+ tyre', flag: false });
     expect(tagOf(ROAD, given(50), undefined)).toEqual({ text: 'to 35 tyre', flag: false });
     expect(tagOf(ROAD, given(30), 34)).toBeNull();
+    // shown on the rider's own tyres, so there is nothing to tag
+    expect(tagOf(SUGGESTS, given(50), undefined)).toBeNull();
   });
 
   it('is flagged when even the narrowest is wider than the frame’s widest', () => {
@@ -212,6 +240,15 @@ describe('what is said of the tyres', () => {
     expect(wide.shown?.flag).toBe(true);
   });
 
+  it('says what a maker suggests without calling it a conflict', () => {
+    const r = reportOf({ set: SUGGESTS, bike: GRAIL, own: seen(49.4), pick: 'auto' });
+    expect(r.shown).toEqual({
+      text: 'On your own tyres, about 49 mm. Reserve suggests 40 mm as the widest for it.',
+      brief: 'On 49 mm tyres. Reserve suggests 40 mm as the widest.',
+      flag: false,
+    });
+  });
+
   it('has nothing to say of a wheel on the rider’s own tyres, within what is listed', () => {
     expect(text(reportOf({ set: ROAD, bike: S5, own: given(32), pick: 'auto' }))).toBe('');
     expect(text(reportOf({ set: null, bike: S5, own: given(32), pick: 'auto' }))).toBe('');
@@ -221,7 +258,7 @@ describe('what is said of the tyres', () => {
     for (const set of [null, ...WHEELSETS]) {
       for (const b of [null, ...BIKES]) {
         for (const pick of ['auto', 'own', 25, 32, 38, 45, 55] as const) {
-          for (const own of [given(32), seen(47.6)]) {
+          for (const own of [given(32), seen(47.6), turned(45)]) {
             const report = reportOf({ set, bike: b, own, pick });
             for (const said of [both(report, 'text'), both(report, 'brief')]) {
               expect(said).not.toMatch(/\bfits?\b|will fit|compatible|safe|clears?\b/i);

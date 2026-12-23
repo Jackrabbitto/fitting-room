@@ -6,8 +6,9 @@ import type { SideWall, Tread } from '@fitting-room/core';
  *
  * A gravel wheel will not take a road tyre, nor a road wheel the widest gravel ones, so a wheel is
  * shown on the rider's own tyres only where its maker's sizes take them in. Otherwise it is shown
- * on the nearest size its maker gives. Whether that has room in the frame is not this app's to
- * say: it sets the frame maker's widest tyre beside it, and the rider decides.
+ * on the nearest size its maker gives. A widest tyre that a maker only suggests is mentioned, and
+ * changes nothing. Whether a tyre has room in the frame is not this app's to say: it sets the frame
+ * maker's widest beside it, and the rider decides.
  */
 
 /** The tyres on the bike in the photo. */
@@ -15,6 +16,11 @@ export interface OwnTyre {
   mm: number;
   /** Whether the rider gave the width. Otherwise it was read off the photo, and may be a little out. */
   given: boolean;
+  /**
+   * Whether only wider tyres can be drawn over them. In a photo taken from an angle their tread
+   * shows beside their wall, and a narrower tyre would leave it standing.
+   */
+  onlyWider?: boolean;
 }
 
 /** What the rider has picked: a width, their own tyres, or whatever the wheel needs. */
@@ -58,7 +64,7 @@ export function tyresFor(set: Wheelset): { from?: Limit; to?: Limit } {
   };
 }
 
-/** The tyre a wheel needs, where the ones on the bike are outside its maker's sizes. */
+/** The end of its maker's sizes that a wheel is on, where the tyres on the bike are outside them. */
 export interface Need extends Limit {
   end: 'narrowest' | 'widest';
 }
@@ -70,16 +76,22 @@ export function needed(set: Wheelset, own: OwnTyre): Need | null {
   return null;
 }
 
+/** Whether a wheel is to be shown on that size unasked: not for a widest that is only suggested. */
+const brings = (need: Need | null): need is Need =>
+  need !== null && (need.end === 'narrowest' || need.says === 'lists');
+
 /** The width to draw, or null for the tyres in the photo as they are. */
 export function drawnWidth(set: Wheelset | null, own: OwnTyre, pick: TyrePick): number | null {
   if (pick === 'own') return null;
-  if (pick === 'auto') return (set && needed(set, own)?.mm) ?? null;
-  return own.given && pick === own.mm ? null : pick;
+  const need = set && needed(set, own);
+  const mm = pick === 'auto' ? (brings(need) ? need.mm : own.mm) : pick;
+  if (own.onlyWider && mm < own.mm) return null;
+  return mm === own.mm && (own.given || pick === 'auto') ? null : mm;
 }
 
 /** The widths to offer: the rider's own first, and the one a wheel needs among the rest. */
 export function widthsFor(own: OwnTyre, drawn: number | null): ('own' | number)[] {
-  const all = new Set(WIDTHS);
+  const all = new Set(own.onlyWider ? WIDTHS.filter((mm) => mm >= own.mm + 1) : WIDTHS);
   if (own.given) all.delete(own.mm);
   if (drawn !== null) all.add(drawn);
   return ['own', ...[...all].sort((p, q) => p - q)];
@@ -110,7 +122,7 @@ export function shownOn(
 export function carriedOver(choice: TyreChoice, set: Wheelset | null, own: OwnTyre | null): TyreChoice {
   if (choice.width === 'auto' || !set || !own) return choice;
   const picked = choice.width === 'own' ? own : { mm: choice.width, given: true };
-  return needed(set, picked) ? { ...choice, width: 'auto', tread: null } : choice;
+  return brings(needed(set, picked)) ? { ...choice, width: 'auto', tread: null } : choice;
 }
 
 /** What a wheel's card says of tyres: which it needs, if not the rider's, and if that is over the frame's widest. */
@@ -123,7 +135,7 @@ export function tagOf(
   const need = needed(set, own);
   const over = widestMm !== undefined && from !== undefined && from.mm > widestMm;
   if (over) return { text: `${from.mm}+ tyre`, flag: true };
-  if (!need) return null;
+  if (!brings(need)) return null;
   return { text: need.end === 'narrowest' ? `${need.mm}+ tyre` : `to ${need.mm} tyre`, flag: false };
 }
 
@@ -189,7 +201,7 @@ export function reportOf({
     report.shown = {
       text: `${on}. ${maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end} for it.`,
       brief: `On ${mm(Math.round(now.mm))} tyres. ${maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end}.`,
-      flag: true,
+      flag: outside.says === 'lists',
     };
   } else if (drawn !== null) {
     const why = need && drawn === need.mm ? `, the ${need.end} ${set.maker} ${need.says}` : '';

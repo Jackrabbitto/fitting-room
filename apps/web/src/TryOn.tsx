@@ -363,10 +363,11 @@ export function TryOn() {
 
   /** The tyres on the bike in the photo: as the rider gave them, or as they were read. */
   const stands = measure?.left.tyreStandsMm;
+  const onlyWider = measure?.angled ?? false;
   const ownTyre = useMemo((): OwnTyre | null => {
-    if (tyreMm) return { mm: tyreMm, given: true };
-    return stands ? { mm: tyreWidthMm(stands), given: false } : null;
-  }, [tyreMm, stands]);
+    if (tyreMm) return { mm: tyreMm, given: true, onlyWider };
+    return stands ? { mm: tyreWidthMm(stands), given: false, onlyWider } : null;
+  }, [tyreMm, stands, onlyWider]);
   /** The tyres to draw. They go with the wheel that is drawn, which may still be the last one. */
   const retyred = useMemo((): Retyred[] | null => {
     if (!layers || !measure || !ownTyre) return null;
@@ -917,7 +918,7 @@ export function TryOn() {
                   'The photo has not been read yet.'
                 )}
               </p>
-              <div className="row" role="group" aria-label="The measuring">
+              <div className="row wraps" role="group" aria-label="The measuring">
                 <button
                   type="button"
                   className="pill small"

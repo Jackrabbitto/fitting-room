@@ -97,7 +97,10 @@ export function TyrePanel({
           {!said && !report.ask && (
             <p>
               {own.given ? `Your ${own.mm} mm tyres` : `Your tyres, about ${Math.round(own.mm)} mm wide`}, as
-              photographed. Others are drawn from them, at true height.
+              photographed.{' '}
+              {own.onlyWider
+                ? 'From this angle only wider ones can be drawn over them.'
+                : 'Others are drawn from them, at true height.'}
             </p>
           )}
         </div>
