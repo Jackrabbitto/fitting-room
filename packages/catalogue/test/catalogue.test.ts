@@ -137,6 +137,11 @@ describe('the wheelsets', () => {
     expect(new Set(WHEELSETS.map((w) => w.id)).size).toBe(WHEELSETS.length);
   });
 
+  it('offer a choice of makers and of gravel wheels', () => {
+    expect(new Set(WHEELSETS.map((w) => w.maker)).size).toBeGreaterThanOrEqual(8);
+    expect(WHEELSETS.filter((w) => w.use !== 'road').length).toBeGreaterThanOrEqual(12);
+  });
+
   for (const w of WHEELSETS) {
     describe(`${w.maker} ${w.name}`, () => {
       it('has rims of a believable shape', () => {
@@ -144,9 +149,10 @@ describe('the wheelsets', () => {
           // the showroom's ruler runs from 20 to 90 mm
           expect(rim.depthMm.value).toBeGreaterThanOrEqual(20);
           expect(rim.depthMm.value).toBeLessThanOrEqual(90);
-          expect(rim.internalMm.value).toBeGreaterThanOrEqual(17);
-          expect(rim.externalMm.value - rim.internalMm.value).toBeGreaterThanOrEqual(4);
-          expect(rim.externalMm.value).toBeLessThanOrEqual(46);
+          if (rim.internalMm) expect(rim.internalMm.value).toBeGreaterThanOrEqual(17);
+          if (rim.externalMm) expect(rim.externalMm.value).toBeLessThanOrEqual(46);
+          if (rim.internalMm && rim.externalMm)
+            expect(rim.externalMm.value - rim.internalMm.value).toBeGreaterThanOrEqual(4);
           expect(rim.spokes.value).toBeGreaterThanOrEqual(12);
           expect(rim.spokes.value).toBeLessThanOrEqual(32);
         }
@@ -160,9 +166,22 @@ describe('the wheelsets', () => {
       });
 
       it('lists a narrowest tyre no wider than its widest', () => {
-        if (w.tyreMinMm && w.tyreMaxMm) expect(w.tyreMinMm.value).toBeLessThan(w.tyreMaxMm.value);
+        const [least, most, best] = [w.tyreMinMm?.value, w.tyreMaxMm?.value, w.tyreBestMm];
+        if (least && most) expect(least).toBeLessThan(most);
         // a tyre has to be wider than the rim is inside
-        if (w.tyreMinMm) expect(w.tyreMinMm.value).toBeGreaterThan(w.front.internalMm.value);
+        const inside = w.front.internalMm?.value ?? 0;
+        if (least) expect(least).toBeGreaterThan(inside);
+        if (!best) return;
+        // and what is suggested lies within what is listed
+        expect(best.from.value).toBeGreaterThan(inside);
+        expect(best.from.value).toBeLessThanOrEqual(best.to.value);
+        if (least) expect(best.from.value).toBeGreaterThanOrEqual(least);
+        if (most) expect(best.to.value).toBeLessThanOrEqual(most);
+      });
+
+      it('says in its note what was not read, or was counted in pictures', () => {
+        if (!w.front.internalMm || !w.front.externalMm) expect(w.note).toMatch(/width/);
+        if (w.front.spokes.kind === 'measured') expect(w.note).toMatch(/spokes were counted/);
       });
 
       it('is lettered with its own name, in capitals, a few times round', () => {

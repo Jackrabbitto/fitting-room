@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BIKES, GROUPSETS, WHEELSETS } from '@fitting-room/catalogue';
+import { BIKES, GROUPSETS } from '@fitting-room/catalogue';
 import { frameSkeleton } from '@fitting-room/core';
 import { FRAME_LOOKS, crownDepth, roomTo, seatTubeStations } from './parts/frame.ts';
 import {
@@ -25,6 +25,7 @@ import {
   ROAD_TYRES,
   SAMPLE,
   STEM_MAX,
+  SHOWROOM_WHEELS,
   STEM_MIN,
   TYRE_GAP_MM,
   clearRadiusMm,
@@ -221,7 +222,8 @@ describe('a named wheelset', () => {
   });
 
   it('has depths the ruler can show, for every wheelset in the catalogue', () => {
-    for (const w of WHEELSETS) {
+    expect(SHOWROOM_WHEELS.length).toBeGreaterThan(20);
+    for (const w of SHOWROOM_WHEELS) {
       const fitted = withWheelset(plain, w.id);
       for (const wheel of ['rear', 'front'] as const) {
         expect(fitted.rimDepthMm[wheel]).toBe(w[wheel].depthMm.value);
@@ -298,15 +300,15 @@ describe('what published tyre sizes show', () => {
       'Zipp\u2019s narrowest tyre for this rim is 40 mm, and Specialized\u2019s widest tyre for this frame is 32 mm. A 35 is fitted.',
     );
     const wide = {
-      ...withWheelset(withBike(plain, 'canyon-grail-cfr'), 'enve-g-ses-6-7-pro'),
+      ...withWheelset(withBike(plain, 'canyon-grail-cfr'), 'zipp-303-s'),
       tyreWidthMm: 55,
     };
-    expect(tyreReport(wide)?.text).toContain('ENVE\u2019s widest tyre for this rim is 52 mm');
+    expect(tyreReport(wide)?.text).toContain('Zipp\u2019s widest tyre for this rim is 44 mm');
   });
 
   it('never says a tyre fits, on any frame, wheelset and tyre', () => {
     for (const frame of FRAMES) {
-      for (const wheels of [null, ...WHEELSETS.map((w) => w.id)]) {
+      for (const wheels of [null, ...SHOWROOM_WHEELS.map((w) => w.id)]) {
         for (const tyre of frame.tyreWidths) {
           const spec = { ...withWheelset(startingSpec(undefined, frame.id), wheels), tyreWidthMm: tyre };
           const report = tyreReport(spec);

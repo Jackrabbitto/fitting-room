@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GROUPSETS, WHEELSETS } from '@fitting-room/catalogue';
+import { GROUPSETS } from '@fitting-room/catalogue';
 import { loadManifest, photoUrl, type PhotoManifest } from './photo/manifest.ts';
 import { FINISHES, SADDLES, TAPES } from './showroom/materials.ts';
 import {
@@ -25,6 +25,7 @@ import {
   SPACER_MAX,
   SPACER_STEP,
   STEM_ANGLES,
+  SHOWROOM_WHEELS,
   STEM_MAX,
   STEM_MIN,
   STEM_STEP,
@@ -102,7 +103,7 @@ const BIKE_CHOICES = FRAMES.map((f) => ({
 }));
 const WHEEL_CHOICES = [
   { id: PLAIN, over: 'Plain rim', name: 'Any depth' },
-  ...WHEELSETS.map((w) => ({ id: w.id, over: w.maker, name: w.name })),
+  ...SHOWROOM_WHEELS.map((w) => ({ id: w.id, over: w.maker, name: w.name })),
 ];
 const GEAR_CHOICES = [
   { id: PLAIN, over: 'Plain', name: 'Road 2\u00d712' },

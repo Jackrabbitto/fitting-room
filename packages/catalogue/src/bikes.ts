@@ -6,7 +6,8 @@ import { claimed, derived, type Reading, type Sourced } from './sourced.ts';
  *
  * Read on 22 December 2026 from search extracts of the makers' pages, because those pages could
  * not be opened from the build session. Each chart was read twice and the reads agreed, but they
- * are provisional until read again from the pages themselves.
+ * are provisional until read again from the pages themselves. The widest tyres were read from the
+ * makers' own pages on 23 December.
  */
 
 /** One size's row of a geometry chart. Lengths in millimetres, angles in degrees. */
@@ -46,6 +47,8 @@ export interface Bike {
 
 const READ_ON = '2026-12-22';
 const page = (source: string): Reading => ({ source, readOn: READ_ON, how: 'extract' });
+/** A maker's own page, opened and read. */
+const read = (source: string): Reading => ({ source, readOn: '2026-12-23', how: 'page' });
 
 /** What a chart must give for a wheelbase to follow from it, or a fork offset from its wheelbase. */
 interface Layout {
@@ -145,8 +148,9 @@ export const BIKES: readonly Bike[] = [
       ['58', 588, 401, 73.5, 73, 405, 69.5, 43.5, 152, 523, 999],
       ['61', 608, 409, 73.5, 73, 405, 69.5, 43.5, 173, 542, 1013],
     ]),
-    tyreMaxMm: claimed(34, 'mm', page('https://www.cervelo.com/collections/s5')),
+    tyreMaxMm: claimed(34, 'mm', read('https://www.cervelo.com/collections/s5')),
     onePieceCockpit: claimed(true, undefined, S5),
+    note: 'Cervélo gives 34 mm as a tyre measures once fitted, front and rear, and says it may vary with the tyre and the rim.',
   },
   {
     id: 'canyon-aeroad-cfr',
@@ -165,9 +169,9 @@ export const BIKES: readonly Bike[] = [
     tyreMaxMm: claimed(
       32,
       'mm',
-      page('https://www.canyon.com/en-us/road-bikes/aero-bikes/aeroad/cfr/aeroad-cfr-di2/4480.html'),
+      read('https://www.canyon.com/en-us/road-bikes/aero-bikes/aeroad/cfr/aeroad-cfr-axs/4478.html'),
     ),
-    note: 'Canyon prints no fork offset, so it is worked out from the chart’s wheelbase.',
+    note: 'Canyon prints no fork offset, so it is worked out from the chart’s wheelbase. It gives 32 mm as the frame’s widest tyre and 35 as the fork’s: the frame’s is used.',
   },
   {
     id: 'specialized-tarmac-sl9',
@@ -186,13 +190,14 @@ export const BIKES: readonly Bike[] = [
     tyreMaxMm: claimed(
       32,
       'mm',
-      page('https://www.specialized.com/ie/en/shop/bikes/road-bikes/racing-bikes/tarmac'),
+      read('https://www.specialized.com/az/en/shop/bikes/road-bikes/performance-road-bikes/tarmac'),
     ),
     onePieceCockpit: claimed(
       true,
       undefined,
       page('https://www.specialized.com/us/en/s-works-tarmac-sl9-sram-red-axs/p/4293533'),
     ),
+    note: 'The widest tyre is from the filter on Specialized’s Tarmac page: the SL9’s own page gives none.',
   },
   {
     id: 'specialized-tarmac-sl8',
@@ -208,7 +213,11 @@ export const BIKES: readonly Bike[] = [
       ['58', 591, 402, 73.5, 73.5, 410, 72, 44, 184, 515, 1006],
       ['61', 612, 408, 74, 73, 410, 72, 44, 204, 545, 1013],
     ]),
-    tyreMaxMm: claimed(32, 'mm', TARMAC_SL8),
+    tyreMaxMm: claimed(
+      32,
+      'mm',
+      read('https://www.specialized.com/us/en/s-works-tarmac-sl8-frameset-fact-12r-carbon/p/216956'),
+    ),
     onePieceCockpit: claimed(
       true,
       undefined,
@@ -232,7 +241,7 @@ export const BIKES: readonly Bike[] = [
     tyreMaxMm: claimed(
       55,
       'mm',
-      page('https://www.specialized.com/us/en/s-works-crux-5-sram-red-xplr/p/4294828'),
+      read('https://www.specialized.com/us/en/s-works-crux-5-sram-red-xplr/p/4294828'),
     ),
     onePieceCockpit: claimed(
       true,
@@ -258,7 +267,7 @@ export const BIKES: readonly Bike[] = [
     tyreMaxMm: claimed(
       57,
       'mm',
-      page('https://www.canyon.com/en-us/gravel-bikes/race/grail/cfr/grail-cfr-di2/4513.html'),
+      read('https://www.canyon.com/en-us/gravel-bikes/race/grail/cfr/grail-cfr-axs/4510.html'),
     ),
     note: 'Canyon prints no fork offset, so it is worked out from the chart’s wheelbase.',
   },

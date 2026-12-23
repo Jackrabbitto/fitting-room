@@ -5,6 +5,7 @@ import {
   type Bike,
   type FrameFamily,
   type Groupset,
+  type RimNumbers,
   type Wheelset,
 } from '@fitting-room/catalogue';
 import type { CockpitSetup, FrameGeometry } from '@fitting-room/core';
@@ -270,8 +271,14 @@ export function sizeOf(spec: Pick<BikeSpec, 'bike' | 'size'>): FrameSize {
   );
 }
 
-export function wheelsetOf(spec: Pick<BikeSpec, 'wheelset'>): Wheelset | null {
-  return WHEELSETS.find((w) => w.id === spec.wheelset) ?? null;
+/** A wheelset whose rims can be drawn in the round: one whose maker gives both their widths. */
+export type DrawnWheelset = Wheelset & Record<WheelName, Required<RimNumbers>>;
+const canBeDrawn = (w: Wheelset): w is DrawnWheelset =>
+  [w.front, w.rear].every((rim) => rim.externalMm && rim.internalMm);
+export const SHOWROOM_WHEELS: readonly DrawnWheelset[] = WHEELSETS.filter(canBeDrawn);
+
+export function wheelsetOf(spec: Pick<BikeSpec, 'wheelset'>): DrawnWheelset | null {
+  return SHOWROOM_WHEELS.find((w) => w.id === spec.wheelset) ?? null;
 }
 
 export function groupsetOf(spec: Pick<BikeSpec, 'groupset'>): Groupset | null {
@@ -414,7 +421,7 @@ export function withBike(spec: BikeSpec, bikeId: string): BikeSpec {
 
 /** Fits a named wheelset: its rims' depths come with it. With no name, the rims stay as they are. */
 export function withWheelset(spec: BikeSpec, id: string | null): BikeSpec {
-  const set = WHEELSETS.find((w) => w.id === id);
+  const set = wheelsetOf({ wheelset: id });
   if (!set) return { ...spec, wheelset: null };
   return {
     ...spec,
