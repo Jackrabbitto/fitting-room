@@ -11,6 +11,7 @@ import {
   treadFor,
   tyresFor,
   tyreWords,
+  wallsFor,
   widthsFor,
   type OwnTyre,
 } from './tyres.ts';
@@ -271,5 +272,28 @@ describe('what is said of the tyres', () => {
         }
       }
     }
+  });
+});
+
+describe('the side walls to pick from', () => {
+  const [black, tan] = [{ tanWalls: false }, { tanWalls: true }];
+
+  it('are never ones the tyres already have', () => {
+    expect(wallsFor([black, black], 'own')).toEqual(['own', 'tan']);
+    expect(wallsFor([tan, tan], 'own')).toEqual(['own', 'black']);
+  });
+
+  it('are both where the two tyres differ, as either changes one of them', () => {
+    expect(wallsFor([tan, black], 'own')).toEqual(['own', 'black', 'tan']);
+  });
+
+  it('go by the tyre that could be read, and are tan while neither has been', () => {
+    expect(wallsFor([null, tan], 'own')).toEqual(['own', 'black']);
+    expect(wallsFor([undefined, null], 'own')).toEqual(['own', 'tan']);
+  });
+
+  it('keep the ones picked on show, when the tyres turn out to have them already', () => {
+    expect(wallsFor([undefined, undefined], 'tan')).toEqual(['own', 'tan']);
+    expect(wallsFor([tan, tan], 'tan')).toEqual(['own', 'black', 'tan']);
   });
 });

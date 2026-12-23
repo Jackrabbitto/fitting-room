@@ -51,16 +51,20 @@ class Drawn {
     const { px, bike } = this.s;
     const grey = { g: toGray(px, W, H), W, H, k: 1 };
     this.study = await studyBike(px, W, H, grey, bike, this.model, { wheelbaseMm: wheelbase });
-    const layer = (side: 'left' | 'right', which: 'rear' | 'front') => {
-      const w = this.study.bike[side];
-      const m = this.study.measure[side];
-      const front = this.study.front[which];
-      const wheel = { shape: w.shape, cx: w.inner.cx, cy: w.inner.cy, inner: w.inner.r, edge: m.edge };
-      const { white } = prepareSwap(px, W, H, wheel, m.pxPerMm, front);
-      if (!w.tyre) throw new Error('no tyre');
-      return prepareTyre(px, W, H, { shape: w.shape, edge: m.edge, tyre: w.tyre }, m.pxPerMm, front, white);
-    };
-    this.layers = { rear: layer('left', 'rear'), front: layer('right', 'front') };
+    this.layers = { rear: this.layer('rear', px), front: this.layer('front', px) };
+  }
+
+  /** A tyre made ready to be drawn again, from this photo or a copy with other colours. */
+  layer(which: 'rear' | 'front', px: Uint8ClampedArray): TyreLayer {
+    const { W, H } = this;
+    const side = which === 'rear' ? 'left' : 'right';
+    const w = this.study.bike[side];
+    const m = this.study.measure[side];
+    const front = this.study.front[which];
+    const wheel = { shape: w.shape, cx: w.inner.cx, cy: w.inner.cy, inner: w.inner.r, edge: m.edge };
+    const { white } = prepareSwap(px, W, H, wheel, m.pxPerMm, front);
+    if (!w.tyre) throw new Error('no tyre');
+    return prepareTyre(px, W, H, { shape: w.shape, edge: m.edge, tyre: w.tyre }, m.pxPerMm, front, white);
   }
 
   /** The photo with a tyre this wide on one wheel, and which of its pixels were drawn over. */
@@ -209,6 +213,42 @@ describe('another tyre', () => {
     const pitch = (65 * (Math.PI / 180) * edge) / turns;
     expect(pitch).toBeGreaterThan(8);
     expect(pitch).toBeLessThan(11);
+  });
+});
+
+describe('the side walls of the tyre in the photo', () => {
+  const bike = new Drawn({ frame: true });
+  beforeAll(() => bike.ready());
+
+  type Paint = (deg: number) => readonly number[];
+  /** Whether the front tyre is taken for a tan-walled one, with its walls and its tread in these colours. */
+  const tan = (wall: Paint, tread: Paint = () => COLOUR.tyre) => {
+    const px = new Uint8ClampedArray(bike.s.px);
+    const shoulder = RIM_EDGE_RADIUS_MM + 0.68 * (TYRE_MM - RIM_EDGE_RADIUS_MM);
+    for (const { p, mm, deg } of bike.near('front', RIM_EDGE_RADIUS_MM, TYRE_MM))
+      if (!bike.s.front[p]) px.set((mm < shoulder ? wall : tread)(deg), p * 4);
+    return bike.layer('front', px).tanWalls;
+  };
+
+  it('are black however grey the sun turns them', () => {
+    expect(tan(() => COLOUR.tyre)).toBe(false);
+    expect(tan(() => [128, 128, 130])).toBe(false);
+    // low sun: warm on the walls all the way round, and the far half of the tread lit by blue sky alone
+    const tread: Paint = (deg) => (deg < 180 ? [92, 86, 78] : [30, 35, 46]);
+    expect(tan(() => [150, 142, 130], tread)).toBe(false);
+  });
+
+  it('are tan by their colour, no paler than the tread or not', () => {
+    for (const wall of [
+      [199, 173, 133], // cream
+      [176, 138, 97], // tan
+      [112, 74, 45], // brown
+      [40, 27, 17], // brown, in shade
+    ])
+      expect(
+        tan(() => wall),
+        wall.join(' '),
+      ).toBe(true);
   });
 });
 

@@ -32,6 +32,7 @@ import {
   shownOn,
   tagOf,
   tyreWords,
+  wallsFor,
   type OwnTyre,
   type TyreChoice,
 } from './tryon/tyres.ts';
@@ -749,7 +750,7 @@ export function TryOn() {
                   drawn={tyreOn.mm}
                   choice={tyre}
                   tread={tyreOn.tread}
-                  pale={!!(layers?.rear.tyre?.pale || layers?.front.tyre?.pale)}
+                  walls={wallsFor([layers?.rear.tyre, layers?.front.tyre], tyre.wall)}
                   rimMm={
                     set?.rear.externalMm &&
                     set.front.externalMm &&

@@ -17,7 +17,7 @@ export function TyrePanel({
   drawn,
   choice,
   tread,
-  pale,
+  walls,
   rimMm,
   widestMm,
   report,
@@ -30,8 +30,8 @@ export function TyrePanel({
   choice: TyreChoice;
   /** The tread drawn: the one picked, or the one that goes with the width. */
   tread: Tread;
-  /** Whether the tyres in the photo have side walls of another colour than their tread. */
-  pale: boolean;
+  /** The side walls to pick from. */
+  walls: readonly SideWall[];
   /** The rim's outer width, where its maker gives it. */
   rimMm?: number;
   /** The frame's widest tyre, where that is known. */
@@ -56,7 +56,7 @@ export function TyrePanel({
       <Row label="Walls">
         <Segmented
           label="Side walls"
-          options={pale ? (['own', 'black'] as const) : (['own', 'tan'] as const)}
+          options={walls}
           value={choice.wall}
           onChange={(wall) => onChange({ wall })}
           format={(wall) => WALLS[wall]}

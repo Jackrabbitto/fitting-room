@@ -97,6 +97,25 @@ export function widthsFor(own: OwnTyre, drawn: number | null): ('own' | number)[
   return ['own', ...[...all].sort((p, q) => p - q)];
 }
 
+/**
+ * The side walls to offer: the photo's own, those that would change at least one of its tyres, and
+ * the ones picked, which may have been picked before the tyres were made out.
+ *
+ * @param tyres what was made out of each tyre, or nothing where a tyre was not or has not been yet
+ */
+export function wallsFor(
+  tyres: readonly ({ tanWalls: boolean } | null | undefined)[],
+  picked: SideWall,
+): SideWall[] {
+  const read = tyres.flatMap((t) => (t ? [t.tanWalls] : []));
+  const offered: Record<SideWall, boolean> = {
+    own: true,
+    black: read.includes(true),
+    tan: read.includes(false) || !read.length,
+  };
+  return (['own', 'black', 'tan'] as const).filter((wall) => offered[wall] || wall === picked);
+}
+
 /** The tread that goes with a width: the photo's own, unless a road tyre gives way to a gravel one or back. */
 export function treadFor(ownMm: number, drawn: number | null): Tread {
   if (drawn === null) return 'own';

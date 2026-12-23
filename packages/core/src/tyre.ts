@@ -73,8 +73,8 @@ export interface TyreLayer {
   stops: Float32Array;
   /** What white comes out as in this photo. */
   white: readonly [number, number, number];
-  /** Whether the tyre in the photo has side walls of another colour than its tread. */
-  pale: boolean;
+  /** Whether the tyre in the photo has tan side walls, or cream or brown ones. */
+  tanWalls: boolean;
 }
 
 const EVEN_TURNS = 180;
@@ -99,6 +99,8 @@ const FINE = 1.5;
 const SHOULDER = 0.68;
 /** Where a gravel tyre's outer knobs begin, as a share of its height. */
 const KNOBS_FROM = 0.77;
+/** How much warmer in colour than its tread a tyre's walls are, at least, if they are tan: see `tanWalled`. */
+const TAN_FROM = 0.09;
 /** A gravel tyre's knobs: from one to the next, in millimetres, along the tyre's edge. */
 const KNOB_MM = 9.5;
 
@@ -166,6 +168,36 @@ function doubt(even: Float32Array, sure: Uint8Array) {
         sure[c.j * EVEN_ROWS + r] = 0;
     }
   }
+}
+
+/**
+ * Whether a tyre has tan side walls, or cream or brown ones: warmer in colour than its tread, for two
+ * thirds of the way round. How bright they are says nothing. Low sun turns the walls of a black tyre
+ * far paler than its tread, and brown walls in shade are no paler than theirs. Nor is one warm side
+ * enough: sunlight is warm, and shade is lit by a blue sky.
+ *
+ * In 84 readings of black tyres, on riders' photos and makers', none came to more than 0.03. A real
+ * tan pair came to 0.34 and 0.36, and tan, cream and brown walls painted on the black ones to at
+ * least 0.15.
+ *
+ * @param even as read, before any of it is doubted: what is far off the usual tint is what this is about
+ */
+function tanWalled(even: Float32Array, sure: Uint8Array, white: readonly [number, number, number]): boolean {
+  /** The usual warmth of some rows of a stretch, in the photo's own white, or nothing if none was seen. */
+  const warmth = (j: number, from: number, to: number) => {
+    const all: number[] = [];
+    for (let o = j * EVEN_ROWS + from; o < j * EVEN_ROWS + to; o++) {
+      if (!sure[o]) continue;
+      const [r, g, b] = white.map((w, c) => (even[o * 3 + c] * 255) / Math.max(1, w));
+      all.push((r - b) / (lum(r, g, b) + 24));
+    }
+    all.sort((p, q) => p - q);
+    return all.length ? (all[(all.length - 1) >> 1] + all[all.length >> 1]) / 2 : NaN;
+  };
+  const warmer = Array.from({ length: EVEN_TURNS }, (_, j) => warmth(j, 1, 5) - warmth(j, 6, EVEN_ROWS))
+    .filter((v) => !Number.isNaN(v))
+    .sort((p, q) => p - q);
+  return warmer.length > 0 && warmer[Math.floor(warmer.length / 3)] > TAN_FROM;
 }
 
 /** Gives an unrolled picture back the edge that being drawn from twice over takes off it. */
@@ -399,6 +431,7 @@ export function prepareTyre(
         even[(j * EVEN_ROWS + r) * 3 + ch] = mid.reduce((t, o) => t + own.v[o * 3 + ch], 0) / mid.length;
     }
   }
+  const tanWalls = tanWalled(even, sure, white);
   doubt(even, sure);
   fillRound(own.v, own.known, turns, rows);
   fillRound(even, sure, EVEN_TURNS, EVEN_ROWS);
@@ -440,16 +473,9 @@ export function prepareTyre(
   fillRound(beyond.v, beyond.known, farTurns, farRows);
   crisp(beyond.v, farTurns, farRows);
 
-  const usualIn = (from: number, to: number) => {
-    const all: number[] = [];
-    for (let j = 0; j < EVEN_TURNS; j++)
-      for (let r = from; r < to; r++) {
-        const o = (j * EVEN_ROWS + r) * 3;
-        all.push(lum(even[o], even[o + 1], even[o + 2]));
-      }
-    all.sort((p, q) => p - q);
-    return all[all.length >> 1];
-  };
+  const bright = Array.from({ length: EVEN_TURNS * EVEN_ROWS }, (_, o) =>
+    lum(even[o * 3], even[o * 3 + 1], even[o * 3 + 2]),
+  ).sort((p, q) => p - q);
   return {
     x0,
     y0,
@@ -465,7 +491,7 @@ export function prepareTyre(
     turns,
     rows,
     even,
-    usual: usualIn(0, EVEN_ROWS),
+    usual: bright[bright.length >> 1],
     past: beyond.v,
     farTurns,
     farRows,
@@ -473,7 +499,7 @@ export function prepareTyre(
     ends,
     stops,
     white,
-    pale: usualIn(1, 5) > usualIn(6, EVEN_ROWS) + 0.16 * lum(white[0], white[1], white[2]),
+    tanWalls,
   };
 }
 
@@ -524,7 +550,7 @@ const ease = (v: number, from: number, to: number) => {
 export function renderTyre(layer: TyreLayer, look: TyreLook, out: Uint8ClampedArray): boolean {
   const { tall, at, across, turn, front, strip, turns, rows, even, past, far, ends, stops, pxPerMm } = layer;
   out.fill(0);
-  const wall = look.wall === 'black' && !layer.pale ? 'own' : look.wall;
+  const wall = look.wall === 'black' && !layer.tanWalls ? 'own' : look.wall;
   const g = look.tall / tall;
   if (Math.abs(look.tall - tall) < 0.4 && look.tread === 'own' && wall === 'own') return false;
 
