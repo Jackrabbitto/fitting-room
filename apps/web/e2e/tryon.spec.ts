@@ -222,6 +222,15 @@ test.describe('the photo screen', () => {
     expect(crossing).toBeGreaterThan(8);
   });
 
+  test('keeps the wheel cards inside the tray on a wide screen', async ({ page }) => {
+    await open(page, DESKTOP, true);
+    const [cards, tray] = await Promise.all(
+      ['.wheel-strip', '.tray'].map(async (part) => (await page.locator(part).boundingBox())!),
+    );
+    expect(cards.x).toBeGreaterThanOrEqual(tray.x);
+    expect(cards.x + cards.width).toBeLessThanOrEqual(tray.x + tray.width);
+  });
+
   for (const size of PHONES) {
     test(`keeps every control on a ${size.width} by ${size.height} screen`, async ({ page }) => {
       await open(page, size, true);

@@ -1,4 +1,4 @@
-mobile-sam-look.onnx and mobile-sam-ask.onnx are the two halves of MobileSAM, a small open
+mobile-sam-look.wasm and mobile-sam-ask.wasm carry the two halves of MobileSAM, a small open
 segmentation model: the first looks at a picture once, the second answers questions about it.
 
   MobileSAM           https://github.com/ChaoningZhang/MobileSAM          Apache License 2.0
@@ -7,7 +7,8 @@ segmentation model: the first looks at a picture once, the second answers questi
 
 They were taken in ONNX form from the npm package @geti-ui/smart-tools 1.7.1 (Apache License 2.0)
 and changed for this app: the weights of their matrix multiplications were stored in 8 bits, to
-make them small enough to send to a phone. tools/segmenter/shrink.py is how. The licence is in
-LICENSE.txt beside this file.
+make them small enough to send to a phone. tools/segmenter/shrink.py is how. Each is an ONNX file
+inside a WebAssembly module that does nothing but carry it, because some hosts serve no .onnx.
+The licence is in LICENSE.txt beside this file.
 
 They run in the page, on the rider's own device. No photo is sent anywhere.

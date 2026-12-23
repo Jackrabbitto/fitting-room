@@ -90,7 +90,7 @@ export class BikeWork {
         do: 'study',
         first,
         known,
-        models: { look: model('mobile-sam-look.onnx'), ask: model('mobile-sam-ask.onnx') },
+        models: { look: model('mobile-sam-look.wasm'), ask: model('mobile-sam-ask.wasm') },
       },
       step,
     );

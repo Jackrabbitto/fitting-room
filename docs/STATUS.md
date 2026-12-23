@@ -340,7 +340,8 @@ Each can be changed.
 - three.js for the showroom. It sends nothing anywhere.
 - MobileSAM, an open segmentation model (Apache 2.0), run on the device with ONNX Runtime Web
   (MIT). Neither sends anything anywhere. The model's files are in the repository, made smaller by
-  `tools/segmenter/shrink.py`; the site's rules now let the page run compiled code of its own.
+  `tools/segmenter/shrink.py`, and each travels inside a WebAssembly file, because the private
+  preview's host serves no `.onnx`. The site's rules now let the page run compiled code of its own.
 - A wheel is offered only where the build carries a picture of it. A build from the repository
   alone carries none, so it opens on the Depth tab with no Wheels tab.
 - `@napi-rs/canvas`, for development only, to draw test photos without a browser.

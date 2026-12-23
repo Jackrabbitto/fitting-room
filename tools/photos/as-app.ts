@@ -13,6 +13,7 @@ import {
   type KnownSizes,
   type Segmenter,
 } from '../../packages/core/src/index.ts';
+import { carriedModel } from '../../apps/web/src/tryon/carried.ts';
 import { openSegmenter } from '../../apps/web/src/tryon/segmenter.ts';
 
 /*
@@ -33,8 +34,8 @@ export async function openTracer(): Promise<Segmenter<ort.Tensor>> {
   ort.env.wasm.numThreads = 4;
   return openSegmenter(
     ort,
-    readFileSync(path.join(MODELS, 'mobile-sam-look.onnx')),
-    readFileSync(path.join(MODELS, 'mobile-sam-ask.onnx')),
+    carriedModel(readFileSync(path.join(MODELS, 'mobile-sam-look.wasm'))),
+    carriedModel(readFileSync(path.join(MODELS, 'mobile-sam-ask.wasm'))),
   );
 }
 

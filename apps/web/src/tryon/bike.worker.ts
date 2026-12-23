@@ -9,6 +9,7 @@ import {
   type Segmenter,
   type SwapLayer,
 } from '@fitting-room/core';
+import { carriedModel } from './carried.ts';
 import { greyOf, read, readFromTaps, rimWheel, type Grey } from './reading.ts';
 import { openSegmenter } from './segmenter.ts';
 import type { PhotoPixels } from './photo.ts';
@@ -83,7 +84,7 @@ function openModel(urls: { look: string; ask: string }, step: (share: number) =>
     // one thread: more need the page to be cut off from every other site, which a preview is not
     ort.env.wasm.numThreads = 1;
     const [look, ask] = await fetchAll([urls.look, urls.ask], step);
-    return openSegmenter(ort, look, ask);
+    return openSegmenter(ort, carriedModel(look), carriedModel(ask));
   })();
   model.catch(() => {
     model = null; // a dropped connection should not end the matter: the next photo tries again
