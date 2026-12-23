@@ -30,7 +30,7 @@ OUT = os.path.join(ROOT, 'apps', 'web', 'public', 'real')
 SHEETS = os.path.join(CACHE, 'sheets')
 BIKE_WIDTH = 2400   # pixels across a bike's layer in the app
 WHEEL_SIZE = 1100   # pixels across a wheel's
-CARD_SIZE = 200     # and across the small picture on its card
+CARD_SIZE = 480     # and across the smaller one it stands in the row of wheels as
 
 
 def fetch(url):

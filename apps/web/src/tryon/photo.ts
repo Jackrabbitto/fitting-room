@@ -105,6 +105,12 @@ export interface Sample extends Known {
   /** What was worked out about it beforehand, so it opens ready to try wheels on. */
   study?: string;
   label: string;
+  /** A small copy of it, for a list. */
+  thumb?: string;
+  /** The wheel it is first shown with. */
+  tries?: string;
+  /** The highest the bike reaches in it, in the photo's own pixels. */
+  top?: number;
 }
 
 declare const __HAS_SAMPLES__: boolean;
