@@ -143,6 +143,41 @@ describe('what stands in front of the wheels', () => {
   });
 });
 
+describe('what is on a rim, touching neither of its edges', () => {
+  const drawn = scene(false, undefined, SCENE, { badge: true, petal: true, fallen: true });
+  let seen: BikeStudy;
+  beforeAll(async () => {
+    seen = await study(drawn);
+  });
+  /** How much of what was drawn in a colour over a wheel's rim counts as being in front of it. */
+  const inFront = (which: 'rear' | 'front', name: 'badge' | 'petal') => {
+    const f = seen.front[which];
+    const w = drawn.bike[which === 'rear' ? 'left' : 'right'];
+    const wheel = { shape: w.shape, cx: w.inner.cx, cy: w.inner.cy, inner: w.inner.r, edge: w.between[0] };
+    let all = 0;
+    let held = 0;
+    for (let y = 0; y < f.h; y++)
+      for (let x = 0; x < f.w; x++) {
+        const o = ((f.y0 + y) * W + f.x0 + x) * 4;
+        if (COLOUR[name].some((v, c) => Math.abs(drawn.px[o + c] - v) > 12)) continue;
+        if (reach(wheel, pxPerMm, f.x0 + x, f.y0 + y) > RIM_EDGE_RADIUS_MM) continue;
+        all++;
+        if (f.a[y * f.w + x] > 127) held++;
+      }
+    expect(all).toBeGreaterThan(300);
+    return held / all;
+  };
+
+  it('is print where its colour is met nowhere else round the wheel, whatever its shape', () => {
+    expect(inFront('rear', 'badge')).toBeLessThan(0.02);
+    expect(inFront('front', 'badge')).toBeLessThan(0.02);
+  });
+
+  it('is in front of the wheel where there is more of its colour about: a petal among petals', () => {
+    expect(inFront('rear', 'petal')).toBeGreaterThan(0.95);
+  });
+});
+
 describe('a wheel’s outline, read again', () => {
   it('puts right a first reading that followed the wrong edges', async () => {
     const s = scene();

@@ -1,6 +1,8 @@
+import type { Plane } from './plane.ts';
+import { inked, markOf, printed } from './print.ts';
 import type { WheelReading } from './read.ts';
 import { maskOf, type P2, type View } from './segment.ts';
-import { toPhoto } from './shape.ts';
+import { toPhoto, toRound } from './shape.ts';
 import type { Pixels } from './types.ts';
 
 /*
@@ -13,8 +15,8 @@ import type { Pixels } from './types.ts';
  * what is there; the whole of that thing, not only the part over the rim, is then in front.
  *
  * The rim's own lettering breaks the ring too. It is told apart by never reaching the tyre, and by
- * being white. Sun on carbon is warm, and shade on white lettering is blue, but neither is deeply
- * coloured, and that tells them from petals, leaves and a painted frame.
+ * being white, or a word: see print.ts. Sun on carbon is warm, and shade on white lettering is blue,
+ * but neither is deeply coloured, and that tells them from petals, leaves and a painted frame.
  */
 
 const DIRECTIONS = 360;
@@ -67,6 +69,36 @@ export interface Breaks {
   coloured: (o: number) => boolean;
   /** Whether a photo pixel could be a rim's white lettering. */
   pale: (o: number) => boolean;
+  /** Whether its colour, leaving brightness aside, is hardly met anywhere round the wheel or through it. */
+  foreign: (o: number) => boolean;
+}
+
+/** Tells the colours that are hardly met off a wheel's ring from those that are. */
+function foreignTo(px: Pixels, W: number, H: number, wheel: WheelReading, plane: Plane) {
+  const SHADES = 12;
+  const { inner, tyre, shape } = wheel;
+  const outer = tyre ?? inner;
+  const { a, b, c, d } = toRound(shape);
+  const kind = (o: number) => {
+    const light = 0.3 * px[o] + 0.59 * px[o + 1] + 0.11 * px[o + 2] + 12;
+    const shade = (v: number) =>
+      Math.min(SHADES - 1, Math.max(0, Math.floor((v / light + 1) * (SHADES / 2))));
+    return shade(px[o] - px[o + 1]) * SHADES + shade(px[o + 1] - px[o + 2]);
+  };
+  const met = new Float32Array(SHADES * SHADES);
+  const reach = outer.r * 1.16;
+  const far = (e: { cx: number; cy: number }, x: number, y: number) =>
+    Math.hypot(a * (x - e.cx) + b * (y - e.cy), c * (x - e.cx) + d * (y - e.cy));
+  for (let y = Math.max(0, Math.floor(outer.cy - reach)); y < Math.min(H, outer.cy + reach); y++)
+    for (let x = Math.max(0, Math.floor(outer.cx - reach)); x < Math.min(W, outer.cx + reach); x++)
+      if (
+        far(inner, x + 0.5, y + 0.5) < inner.r - plane.pxPerMm ||
+        far(outer, x + 0.5, y + 0.5) > outer.r + plane.pxPerMm
+      )
+        met[kind((y * W + x) * 4)]++;
+  // fifty square millimetres of it: a valve or a nipple may well be the colour of the rim's badge
+  const few = 50 * plane.pxPerMm ** 2 * shape.q;
+  return (o: number) => met[kind(o)] < few;
 }
 
 /**
@@ -84,7 +116,7 @@ export async function findBreaks<E>(
   ring: Float32Array,
   most = 9,
 ): Promise<Breaks> {
-  const none: Breaks = { things: [], coloured: () => false, pale: () => false };
+  const none: Breaks = { things: [], coloured: () => false, pale: () => false, foreign: () => false };
   const band = bandOf(wheel);
   if (!band || !wheel.tyre) return none;
   const n = DIRECTIONS * ACROSS;
@@ -138,43 +170,77 @@ export async function findBreaks<E>(
   // and what it took in, but is plainly another colour, is not
   for (let i = 0; i < n; i++) if (state[i] === 1 && coloured(byteOf(i))) state[i] = 0;
 
-  const breaks: Break[] = [];
-  const seen = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    if (state[i] !== 0 || seen[i]) continue;
-    const cells = [i];
-    seen[i] = 1;
-    for (let q = 0; q < cells.length; q++) {
-      const d = Math.floor(cells[q] / ACROSS);
-      const a = cells[q] % ACROSS;
-      for (const [dd, da] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const a2 = a + da;
-        if (a2 < 0 || a2 >= ACROSS) continue;
-        const j = ((d + dd + DIRECTIONS) % DIRECTIONS) * ACROSS + a2;
-        if (state[j] === 0 && !seen[j]) {
-          seen[j] = 1;
-          cells.push(j);
+  const allBreaks = () => {
+    const breaks: Break[] = [];
+    const seen = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (state[i] !== 0 || seen[i]) continue;
+      const cells = [i];
+      seen[i] = 1;
+      for (let q = 0; q < cells.length; q++) {
+        const d = Math.floor(cells[q] / ACROSS);
+        const a = cells[q] % ACROSS;
+        for (const [dd, da] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const a2 = a + da;
+          if (a2 < 0 || a2 >= ACROSS) continue;
+          const j = ((d + dd + DIRECTIONS) % DIRECTIONS) * ACROSS + a2;
+          if (state[j] === 0 && !seen[j]) {
+            seen[j] = 1;
+            cells.push(j);
+          }
         }
       }
+      const mean = (v: Float32Array) => cells.reduce((t, c) => t + v[c], 0) / cells.length;
+      breaks.push({
+        cells,
+        touchesTyre: cells.some((c) => c % ACROSS >= ACROSS * 0.8),
+        tint: mean(tint),
+        light: mean(light),
+      });
     }
-    const mean = (v: Float32Array) => cells.reduce((t, c) => t + v[c], 0) / cells.length;
-    breaks.push({
-      cells,
-      touchesTyre: cells.some((c) => c % ACROSS >= ACROSS * 0.8),
-      tint: mean(tint),
-      light: mean(light),
-    });
-  }
+    return breaks;
+  };
 
-  const cellMm2 =
-    ((2 * Math.PI * (wheel.inner.r + wheel.tyre.r)) / 2 / k / DIRECTIONS) *
-    ((wheel.tyre.r - wheel.inner.r) / k / ACROSS);
-  const real = breaks
+  /** How high a cell is, across the band, and how large, in millimetres. */
+  const highMm = (wheel.tyre.r - wheel.inner.r) / k / ACROSS;
+  const cellMm2 = ((2 * Math.PI * (wheel.inner.r + wheel.tyre.r)) / 2 / k / DIRECTIONS) * highMm;
+  // Words in another colour. The model, asked what a letter is, takes in the whole word and the rim
+  // round it. So print is taken for the ring it is on: front.ts goes by its own pixels.
+  const foreign = foreignTo(px, W, H, wheel, view.plane);
+  const colour = (c: number) => {
+    const o = byteOf(c);
+    return [px[o], px[o + 1], px[o + 2]] as const;
+  };
+  const { patch, inks } = printed(
+    allBreaks()
+      .filter((b) => {
+        const over = b.cells.filter((c) => c % ACROSS === 0 || c % ACROSS >= ACROSS * 0.8);
+        return b.tint >= strange && over.length <= 0.1 * b.cells.length;
+      })
+      .map((b) => {
+        const at = b.cells.flatMap((c): P2[] => {
+          const [x, y] = view.plane.fromPhoto(band.x[c], band.y[c]);
+          const half = highMm / 2 / Math.hypot(x, y);
+          return [
+            [x * (1 - half), y * (1 - half)],
+            [x * (1 + half), y * (1 + half)],
+          ];
+        });
+        return { ...markOf(b.cells, at, colour), foreign: b.cells.filter((c) => foreign(byteOf(c))).length };
+      }),
+  );
+  for (const c of patch) state[c] = 1;
+  if (inks.length)
+    for (let c = 0; c < n; c++)
+      if (state[c] === 0 && inked(inks, Math.hypot(...view.plane.fromPhoto(band.x[c], band.y[c])), colour(c)))
+        state[c] = 1;
+
+  const real = allBreaks()
     .filter((b) => {
       const mm2 = b.cells.length * cellMm2;
       const lettering = !b.touchesTyre && b.tint < strange && b.light > dark + 28;
@@ -247,5 +313,5 @@ export async function findBreaks<E>(
     if (best && best.score > 0.45 && best.leak < 0.09)
       things.push({ m: best.m, score: best.score, mm2: b.cells.length * cellMm2 });
   }
-  return { things, coloured, pale };
+  return { things, coloured, pale, foreign };
 }

@@ -36,6 +36,7 @@ export const COLOUR = {
   tube: [96, 40, 150],
   changer: [40, 130, 140],
   print: [230, 120, 20],
+  badge: [20, 170, 200],
   petal: [235, 70, 150],
   lawn: [90, 170, 40],
 } as const;
@@ -59,8 +60,12 @@ export interface Extras {
   changer?: boolean;
   /** Orange lettering along the front tyre's side wall. */
   print?: boolean;
+  /** A blue badge printed on each rim, as wide as it is tall. */
+  badge?: boolean;
   /** A petal over the back of the rear tyre, and past it. */
   petal?: boolean;
+  /** Another, wholly on the rear rim. */
+  fallen?: boolean;
   /** A lawn the wheels stand in, its blades coming up in front of both tyres. */
   lawn?: boolean;
   /** Gravel in place of the plain wall: grains of `GRAIN` photo pixels, each its own shade. */
@@ -74,6 +79,10 @@ export const GRAIN = 3;
 export const PRINT = { from: -0.95, to: -0.45, low: 326, high: 336 };
 /** The petal: its middle, and half its length and half its width, in millimetres from the rear hub. */
 export const PETAL = { x: -300, y: 172, long: 26, wide: 14 };
+/** The one on the rim, in the same terms. */
+export const FALLEN = { x: -220, y: -184, long: 17, wide: 12 };
+/** The badge: half its size, and the direction from the hub it is in. */
+export const BADGE = { half: 13, way: 2.38 };
 /** How far below the hubs the lawn's surface is, and how far its blades come up, in millimetres. */
 export const LAWN = { low: 336, tips: 318 };
 
@@ -186,6 +195,18 @@ export function scene(
         ring('print', PRINT.high, PRINT.low, -a - 0.028, -a);
       }
     }
+    if (extras.badge) {
+      // with a sign in it, in the rim's own colour
+      const out = RIM_EDGE_RADIUS_MM - RIM_DEPTH / 2;
+      wheels.save();
+      wheels.translate(cx, cy);
+      wheels.rotate(Math.PI / 2 - BADGE.way);
+      wheels.fillStyle = css('badge');
+      wheels.fillRect(-BADGE.half * k, -(out + BADGE.half) * k, 2 * BADGE.half * k, 2 * BADGE.half * k);
+      wheels.fillStyle = css('rim');
+      wheels.fillRect(-BADGE.half * k, -(out + 2) * k, 2 * BADGE.half * k, 4 * k);
+      wheels.restore();
+    }
     disc(wheels, 'spoke', hub, 0, 0, 24);
   }
 
@@ -222,10 +243,11 @@ export function scene(
   }
   if (extras.changer) bar(parts, 'changer', 0, [344, 50], [350, 86], 58, 58);
   bar(parts, 'fork', wheelbase, [0, 0], [-162, 350], 22, 50);
-  if (extras.petal) {
+  for (const petal of [extras.petal && PETAL, extras.fallen && FALLEN]) {
+    if (!petal) continue;
     parts.fillStyle = css('petal');
     parts.beginPath();
-    parts.ellipse(...at(0, PETAL.x, PETAL.y), PETAL.long * k, PETAL.wide * k, 0.5, 0, Math.PI * 2);
+    parts.ellipse(...at(0, petal.x, petal.y), petal.long * k, petal.wide * k, 0.5, 0, Math.PI * 2);
     parts.fill();
   }
   if (extras.lawn) {

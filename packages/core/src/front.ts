@@ -3,6 +3,7 @@ import { RIM_EDGE_RADIUS_MM } from './constants.ts';
 import { findBreaks, type Breaks } from './gaps.ts';
 import type { Ellipse } from './outline.ts';
 import type { Plane } from './plane.ts';
+import { inked, markOf, printed, type Mark } from './print.ts';
 import type { WheelReading } from './read.ts';
 import type { FrontMask, RimWheel } from './rim.ts';
 import { M, maskOf, polar, type P2, type SegmentAnswer, type View } from './segment.ts';
@@ -737,7 +738,12 @@ class Painter {
     // little out. And what reaches neither edge may be printed on the rim or the tyre.
     const thin = (4 * 255) / Math.max(20, outer - inner);
     const beside = this.coloursBeside(photo, W, away, turn);
-    const maybe: Marks[] = [];
+    const byteOf = (o: number) => ((this.y0 + ((o / w) | 0)) * W + this.x0 + (o % w)) * 4;
+    const colour = (o: number) => {
+      const q = byteOf(o);
+      return [photo[q], photo[q + 1], photo[q + 2]] as const;
+    };
+    const maybe: Mark[] = [];
     patches(
       (o) => extra[o] > 0 && onRing(o),
       (patch, border) => {
@@ -747,12 +753,23 @@ class Painter {
           const at = patch.map((o) =>
             plane.fromPhoto(this.x0 + (o % w) + 0.5, this.y0 + ((o / w) | 0) + 0.5),
           );
-          maybe.push(marksOf(patch, at, patch.filter(beside).length >= 0.3 * patch.length));
+          maybe.push({
+            ...markOf(patch, at, colour),
+            met: patch.filter(beside).length >= 0.3 * patch.length,
+            foreign: patch.filter((o) => found.foreign(byteOf(o))).length,
+          });
         }
       },
       onRing,
     );
-    for (const o of printed(maybe)) extra[o] = 0;
+    const { patch, inks } = printed(maybe);
+    for (const o of patch) extra[o] = 0;
+    if (inks.length)
+      for (let o = 0; o < w * h; o++) {
+        if (!extra[o] || !onRing(o)) continue;
+        const at = plane.fromPhoto(this.x0 + (o % w) + 0.5, this.y0 + ((o / w) | 0) + 0.5);
+        if (inked(inks, Math.hypot(...at), colour(o))) extra[o] = 0;
+      }
     // What fills much of the wheel's opening is behind the wheel, seen through it, even where the
     // same lawn or hedge also comes up in front of the tyre. Only the part next to where it crosses
     // the ring is taken to be in front.
@@ -1085,75 +1102,6 @@ class Painter {
   mask<E>(view: View<E>, m: Float32Array, where: (x: number, y: number) => boolean) {
     this.each((x, y, px, py) => (where(x, y) ? view.valueAt(m, px, py) * 0.6 : -9));
   }
-}
-
-/** A patch of strange colour on a wheel's ring: its pixels, and the stretch of the ring they take up. */
-interface Marks {
-  patch: number[];
-  /** From where to where along the ring, in degrees, the first of them from 0 to 360. */
-  from: number;
-  to: number;
-  /** And across it, in millimetres from the hub. */
-  low: number;
-  high: number;
-  /** Whether its colours are also met beside the wheel, where a petal's or a leaf's would be. */
-  met: boolean;
-}
-
-function marksOf(patch: number[], at: readonly P2[], met: boolean): Marks {
-  const middle = Math.atan2(at[0][1], at[0][0]);
-  let from = 0;
-  let to = 0;
-  let low = Infinity;
-  let high = 0;
-  for (const [x, y] of at) {
-    let d = Math.atan2(y, x) - middle;
-    if (d > Math.PI) d -= 2 * Math.PI;
-    if (d < -Math.PI) d += 2 * Math.PI;
-    from = Math.min(from, d);
-    to = Math.max(to, d);
-    const r = Math.hypot(x, y);
-    low = Math.min(low, r);
-    high = Math.max(high, r);
-  }
-  const start = (((middle + from) * 180) / Math.PI + 360) % 360;
-  return { patch, from: start, to: start + ((to - from) * 180) / Math.PI, low, high, met };
-}
-
-/**
- * Which patches are print: a word runs along the ring as a band, much longer than it is high, its
- * letters one after another at the same height. A petal or a leaf on its own does not.
- */
-function printed(marks: Marks[]): number[] {
-  const GAP_MM = 22;
-  const left = [...marks].sort((p, q) => p.from - q.from);
-  const found: number[] = [];
-  while (left.length) {
-    const word = [left.shift() as Marks];
-    let { to, low, high } = word[0];
-    const { from } = word[0];
-    for (let more = true; more;) {
-      more = false;
-      for (let i = 0; i < left.length; i++) {
-        const next = left[i];
-        const shared = Math.min(high, next.high) - Math.max(low, next.low);
-        const gap = ((next.from - to) * Math.PI * low) / 180;
-        if (gap > GAP_MM || shared < 0.5 * Math.min(high - low, next.high - next.low)) continue;
-        word.push(next);
-        left.splice(i, 1);
-        to = Math.max(to, next.to);
-        low = Math.min(low, next.low);
-        high = Math.max(high, next.high);
-        more = true;
-        break;
-      }
-    }
-    // a petal can be long too, but not as long as a word is, and as straight along the ring
-    const longer = word.some((m) => m.met) ? 4.5 : 2.6;
-    if (((to - from) * Math.PI * low) / 180 > longer * (high - low))
-      found.push(...word.flatMap((m) => m.patch));
-  }
-  return found;
 }
 
 /** Directions round a wheel, half a degree each: 0 is forward and a quarter of them on is up. */
