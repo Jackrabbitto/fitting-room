@@ -528,7 +528,7 @@ export function TryOn() {
   const faint = reading ? Math.min(reading.left.inner.support, reading.right.inner.support) < 0.5 : false;
   const tilt = measure ? Math.round(measure.tiltDeg) : 0;
   const caution = measure?.angled
-    ? ', so each wheel is measured on its own: allow up to 8 mm on a rim’s depth.'
+    ? ', so each wheel is measured on its own: allow up to 10 mm on a rim’s depth.'
     : tilt >= 25 && faint
       ? ', and a rim’s edge was hard to follow: allow several millimetres.'
       : tilt >= 25

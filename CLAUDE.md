@@ -12,10 +12,13 @@ for it before planning work beyond what `docs/STATUS.md` lists.
 A mobile web app that shows a rider new parts on a photo of their own bike, at true scale, before
 they buy. The first screen is the photo. It is measured by its own wheels, on the device; what
 stands in front of the wheels is traced; and picking a wheel puts the maker's own picture of that
-wheel on the bike, behind the frame, at its published depth. The founder's test, 23 December 2026:
-the point is "understanding what different wheel brands and models will look like on the user's
-bike". So offer a part only if picking it changes the picture into that part, and keep any control
-that only feeds the measuring off the main tabs.
+wheel on the bike, behind the frame, at its published depth, on a tyre it takes. The founder's
+test, 23 December 2026: the point is "understanding what different wheel brands and models will
+look like on the user's bike". So offer a part only if picking it changes the picture into that
+part, and keep any control that only feeds the measuring off the main tabs.
+
+Riders' photos are often taken from an angle, with leaves in front or a wheel cut by the frame's
+edge. They get wheels too, with nothing to tap: hold every change to those photos as well.
 
 A 3D showroom and makers' studio photos were both tried first and set aside. Both are still in the
 code, behind the Photo tab's "3D showroom", and get no more work unless the founder asks. Real
@@ -37,8 +40,10 @@ bikes and parts bring their makers' published numbers, from `packages/catalogue`
    its images: ask the founder before any such step. Never draw a maker's logo or frame shape
    from memory. Where there is no photo, a named bike or part is drawn in this app's own shapes
    and lettering on the maker's numbers, and the app says so. Names cleared by the founder:
-   Cervélo, Canyon, Specialized, ENVE, Zipp, Scope, Shimano, Campagnolo, SRAM, and "a variety of
-   brands" for wheels. The Sources sheet says the app is not affiliated with any maker.
+   Cervélo, Canyon, Specialized, ENVE, Zipp, Scope, Shimano, Campagnolo, SRAM, and for wheels DT
+   Swiss, Cadex, Bontrager and "a variety of brands", which is how Reserve and Roval are in. The
+   Sources sheet says the app is not affiliated with any maker. Shimano's site refuses automated
+   visits: leave it alone.
 3. **Every number has a source.** A real bike or part joins `packages/catalogue` only as
    `Sourced` values: the number, its unit, the address of the page it was read on, the day, whose
    number it is (`claimed`, `measured`, `rider`, or `derived` when worked out from the maker's
@@ -48,7 +53,9 @@ bikes and parts bring their makers' published numbers, from `packages/catalogue`
    catalogue's check fails on a number with no source, no unit or a read date over twelve months
    old, and on a geometry chart whose numbers do not give its own wheelbase.
 4. **Never say a part fits.** The app may say published numbers show a conflict, or show none.
-   Cockpit numbers are labelled a preview, not a bike fit.
+   Nor refuse one: a gravel wheel on a road frame is "up to the owner's discretion" (the founder,
+   23 December 2026), so show it, give both makers' numbers and leave the call to the rider. What a
+   maker only suggests is no conflict. Cockpit numbers are labelled a preview, not a bike fit.
 5. **Privacy.** A rider's photo stays on the device until they press a button that sends it.
    Riders' photos lent for testing, the founder's included, are never committed: they live in
    `.cache/real-photos` and, for the private preview's samples, `apps/web/public/real`, both
@@ -124,31 +131,43 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
   in; `bike.worker.ts` does the slow work off the page's thread (reading, tracing, taking the old
   wheels out) and `work.ts` talks to it; `segmenter.ts` runs the model; `pictures.ts` lists the
   wheels there are pictures of; `PhotoView.tsx` draws the result; `study.ts` is the form a
-  sample's tracing is kept in.
+  sample's tracing is kept in. `tyres.ts` decides which tyre a wheel is shown on and what is said
+  of it; `WheelStrip.tsx` and `WheelFacts.tsx` are the Wheels tab, `TyrePanel.tsx` and
+  `TyreGauge.tsx` (the tyre end-on, between the frame's limits) the Tyres tab.
 - `apps/web/public/models/`: the segmentation model, with its licence and what was changed.
 - `packages/core/src/{locate,field,trace,read,measure,shape}.ts`: the ruler for real photos.
   `read.ts` says how the steps fit together; `measure.ts` says which ruler gives millimetres.
-- `packages/core/src/{plane,segment,front,outline,study}.ts`: what stands in front of the wheels.
-  `plane.ts` carries millimetres to the photo; `segment.ts` asks the model; `front.ts` finds each
-  part; `outline.ts` sharpens the wheels; `study.ts` is the order they run in.
+- `packages/core/src/angled.ts`: the wheels of a photo taken from an angle, with the model's help,
+  where the reader above finds nothing.
+- `packages/core/src/{plane,segment,front,gaps,beside,outline,study}.ts`: what stands in front of
+  the wheels. `plane.ts` carries millimetres to the photo; `segment.ts` asks the model; `front.ts`
+  finds each part of the bike, `gaps.ts` anything else that breaks a wheel's ring (a flower, a
+  post), `beside.ts` the frame past each tyre; `outline.ts` sharpens the wheels; `study.ts` is the
+  order they run in.
 - `packages/core/src/swap.ts`: the old wheel out, the maker's in, in the photo's light.
+- `packages/core/src/tyre.ts`: the photo's own tyre drawn wider, lower, tan-walled or knobbly.
 - `packages/core/src/rim.ts`: the rider's own rim made deeper or shallower.
 - `packages/core/scripts/real-photos.ts`: holds the ruler to real photos kept outside git.
 - `packages/core/src/{ruler,morph,find,rings,image}.ts`: the first ruler and morph, ported from
   the prototype and checked against it bit for bit. Generated photos only.
 - `packages/core/src/skeleton.ts`: geometry chart in, points out.
 - `tools/photos/as-app.ts`: a photo read from a script exactly as the app reads it.
-- `packages/core/test/`: unit checks; `support/scene.ts` is a drawn bike with every part known; `reader/` holds the new ruler to generated photos with no
-  taps, `finder/` the first one.
+- `packages/core/test/`: unit checks; `support/scene.ts` is a drawn bike with every part known;
+  `reader/` holds the new ruler to generated photos with no taps, `finder/` the first one.
 - `packages/catalogue/src/{bikes,wheelsets,groupsets}.ts`: real bikes and parts, as sourced
   numbers. `sourced.ts` is the rule every number follows. To add a bike, add its chart's rows and
-  the page they were read on; the check holds the chart against its own wheelbase.
+  the page they were read on; the check holds the chart against its own wheelbase. To add a wheel,
+  add its numbers there, the tyre sizes its maker gives among them, and its side-on picture to
+  `tools/photos/sources.json`; build it, then look at it on every sample.
 - `packages/catalogue/test/`: the data check.
 - `apps/web/src/ui/`: the tray's controls and the ruler you drag, shared by both screens.
 - `apps/web/src/Showroom.tsx`, `apps/web/src/showroom/`: the 3D showroom. `spec.ts` is what a
   bike is, as numbers; `parts/` has one builder per part family; `bike.ts` assembles them;
   `stage.ts` is the renderer and camera; `readouts.ts` every number and sentence beside the bike.
 - `apps/web/src/photo/`, `apps/web/src/ui/PhotoStage.tsx`: the makers' photo view inside the
-  showroom. `tools/photos/` fetches and cuts the makers' photos (Python with OpenCV).
+  showroom.
+- `tools/photos/`: fetches makers' photos (`build.py`, `sources.json`) and cuts them out
+  (`layers.py`), in Python with OpenCV; `samples.ts` traces the sample photos beforehand, and has
+  to be run again after a change to the tracing.
 - `apps/web/e2e/`: `tryon.spec.ts` drives the photo screen on drawings, `showroom.spec.ts` the
   showroom. Neither uses a rider's or a maker's photo.

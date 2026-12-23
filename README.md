@@ -4,7 +4,12 @@ See new parts on a bike before buying them, at true scale. The name is a working
 
 The app opens on a photo of a bike. Pick a wheel, and the maker's own picture of that wheel goes
 onto the bike: rim, lettering, spokes and hub, at its published depth, behind the fork, the stays
-and the chain. The photo is measured by its own wheels, so it is all to scale.
+and the chain. The photo is measured by its own wheels, so it is all to scale. It can be taken from
+the side or from an angle.
+
+A gravel wheel will not take a road tyre, so a wheel goes on with a tyre it does take, drawn at its
+true height, and the app sets that beside the widest the frame's maker lists. Whether to run it is
+the rider's call. Tyre width, walls and tread can be changed on their own too.
 
 Everything happens on the rider's device, including the small open segmentation model that works
 out what stands in front of the wheels. The photo is sent nowhere.
@@ -35,16 +40,16 @@ npm run prototype  # the original browser prototype
 
 ## What is where
 
-| Path                   | What it holds                                                                                                                                                                           |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`             | The app: React and Vite. `src/TryOn.tsx` and `src/tryon` are the photo screen; `src/Showroom.tsx` and `src/showroom` the 3D showroom, in three.js.                                      |
-| `packages/core`        | Plain TypeScript, no page code. The ruler that reads a real photo, the rim change, the first ruler ported from the prototype, and the skeleton that turns a geometry chart into points. |
-| `packages/catalogue`   | Real bikes, wheelsets and groupsets as numbers. Every number carries the page it was read on, the day, and whose number it is.                                                          |
-| `tools/photos`         | Fetches makers' product photos and lifts the wheels and bikes off their backdrops. The photos are the makers' property and are never committed.                                         |
-| `packages/sample-bike` | The prototype's flat sample bike, kept to generate test photos for the ruler.                                                                                                           |
-| `prototype`            | The original browser prototype, unchanged. The core is checked against it.                                                                                                              |
-| `docs/STATUS.md`       | Where the build stands, what is known not to work yet, and what is waiting on the founder.                                                                                              |
-| `CLAUDE.md`            | Standing rules for Claude Code sessions in this repository.                                                                                                                             |
+| Path                   | What it holds                                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web`             | The app: React and Vite. `src/TryOn.tsx` and `src/tryon` are the photo screen; `src/Showroom.tsx` and `src/showroom` the 3D showroom, in three.js.                                                                 |
+| `packages/core`        | Plain TypeScript, no page code. The ruler that reads a real photo, the wheel swap, the tyres, the rim change, the first ruler ported from the prototype, and the skeleton that turns a geometry chart into points. |
+| `packages/catalogue`   | Real bikes, wheelsets and groupsets as numbers. Every number carries the page it was read on, the day, and whose number it is.                                                                                     |
+| `tools/photos`         | Fetches makers' product photos and lifts the wheels and bikes off their backdrops. The photos are the makers' property and are never committed.                                                                    |
+| `packages/sample-bike` | The prototype's flat sample bike, kept to generate test photos for the ruler.                                                                                                                                      |
+| `prototype`            | The original browser prototype, unchanged. The core is checked against it.                                                                                                                                         |
+| `docs/STATUS.md`       | Where the build stands, what is known not to work yet, and what is waiting on the founder.                                                                                                                         |
+| `CLAUDE.md`            | Standing rules for Claude Code sessions in this repository.                                                                                                                                                        |
 
 ## Ground rules
 
