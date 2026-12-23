@@ -6,9 +6,9 @@ import { claimed, type Reading, type Sourced } from './sourced.ts';
  * the maker's, its source says so.
  *
  * The first ones were read on 22 December 2026 from search extracts of the pages named, because
- * those pages could not be opened then: they are provisional until read again from the pages.
- * What is built with `pair` and with `tyres` was read on 23 December 2026 from the makers' own
- * pages and manuals.
+ * those pages could not be opened then: they are provisional until read again from the pages. That
+ * leaves a few outer widths and spoke counts. Everything else was read on 23 December 2026 from the
+ * makers' own pages and manuals.
  */
 
 /** One rim's numbers. A pair can differ front to rear. */
@@ -51,15 +51,18 @@ const READ_ON = '2026-12-22';
 /** A maker's own page, opened and read. */
 const read = (source: string): Reading => ({ source, readOn: '2026-12-23', how: 'page' });
 const page = (source: string): Reading => ({ source, readOn: READ_ON, how: 'extract' });
-const mm = (value: number, source: string) => claimed(value, 'mm', page(source));
-const count = (value: number, source: string) => claimed(value, 'count', page(source));
+/** Where a number was read: an address by itself is a search extract of that page. */
+type From = string | Reading;
+const reading = (from: From): Reading => (typeof from === 'string' ? page(from) : from);
+const mm = (value: number, from: From) => claimed(value, 'mm', reading(from));
+const count = (value: number, from: From) => claimed(value, 'count', reading(from));
 
 /** A pair of rims from one row of numbers each: [front, rear, where it was read]. */
 function rims(
-  depth: [number, number, string],
-  internal: [number, number, string],
-  external: [number, number, string],
-  spokes: [number, number, string, string?],
+  depth: [number, number, From],
+  internal: [number, number, From],
+  external: [number, number, From],
+  spokes: [number, number, From],
 ): { front: RimNumbers; rear: RimNumbers } {
   return {
     front: {
@@ -72,7 +75,7 @@ function rims(
       depthMm: mm(depth[1], depth[2]),
       internalMm: mm(internal[1], internal[2]),
       externalMm: mm(external[1], external[2]),
-      spokes: count(spokes[1], spokes[3] ?? spokes[2]),
+      spokes: count(spokes[1], spokes[2]),
     },
   };
 }
@@ -133,6 +136,9 @@ function tyres(
 const ENVE_45 = 'https://enve.com/products/ses-4-5-pro';
 const ENVE_67 = 'https://enve.com/products/ses-6-7-pro';
 const ENVE_G67 = 'https://enve.com/products/g-ses-6-7-pro';
+/** ENVE's pages that set its Pro road wheels, and its deep gravel wheels, side by side in a table. */
+const ENVE_SES_PRO = 'https://enve.com/collections/ses-pro-road-wheels';
+const ENVE_G_SES = 'https://enve.com/collections/g-ses-wheels';
 const ZIPP_303S = 'https://www.sram.com/en/service/models/wh-303-stld-a1';
 const ZIPP_303FC = 'https://www.sram.com/en/service/models/wh-303-ftld-a1';
 const ZIPP_303XPLR = 'https://www.sram.com/en/zipp/models/wh-303-xpsw-a1';
@@ -186,12 +192,12 @@ export const WHEELSETS: readonly Wheelset[] = [
     name: 'SES 4.5 Pro',
     use: 'road',
     ...rims(
-      [49, 55, ENVE_45],
-      [23.5, 23.5, 'https://eu.enve.com/collections/ses-4-5-pro'],
+      [49, 55, read(ENVE_SES_PRO)],
+      [23.5, 23.5, read(ENVE_SES_PRO)],
       [30.8, 30.8, ENVE_45],
       [24, 24, ENVE_45],
     ),
-    weightG: claimed(1295, 'g', page(ENVE_45)),
+    weightG: claimed(1295, 'g', read(ENVE_SES_PRO)),
     ...tyres({ least: 28, best: 28, hookless: false }, ENVE_TYRES, { best: ENVE_45 }),
     lettering: { text: 'ENVE SES 4.5 PRO', repeats: 3, ink: 'light' },
     note: `${ENVE_DECALS} ENVE’s tables give the inner width as 23.5 mm; its spec table’s contour name reads 23. The rim has a 0.5 mm hook. ENVE gives no widest tyre.`,
@@ -202,15 +208,15 @@ export const WHEELSETS: readonly Wheelset[] = [
     name: 'SES 6.7 Pro',
     use: 'road',
     ...rims(
-      [59, 65, ENVE_67],
-      [22.5, 22.5, ENVE_67],
+      [59, 65, read(ENVE_SES_PRO)],
+      [22.5, 22.5, read(ENVE_SES_PRO)],
       [30.5, 30.5, 'https://www.backcountry.com/enve-ses-6.7-pro-wheel'],
       [24, 24, ENVE_67],
     ),
-    weightG: claimed(1495, 'g', page(ENVE_67)),
+    weightG: claimed(1495, 'g', read(ENVE_SES_PRO)),
     ...tyres({ least: 25, best: 28, hookless: false }, ENVE_67, { least: ENVE_TYRES }),
     lettering: { text: 'ENVE SES 6.7 PRO', repeats: 3, ink: 'light' },
-    note: `${ENVE_DECALS} The outer width is a shop’s figure: it was not found on ENVE’s own page. ENVE’s page says there is no widest tyre, only less gain past the suggested one.`,
+    note: `${ENVE_DECALS} The outer width is a shop’s figure: it was not found on ENVE’s own page. ENVE’s page says there is no widest tyre, only less gain past the suggested one. Its tyre tables say 25 mm at least; its page of Pro wheels says 28, or 27 for its own tyres.`,
   },
   {
     id: 'enve-g-ses-6-7-pro',
@@ -218,8 +224,8 @@ export const WHEELSETS: readonly Wheelset[] = [
     name: 'G SES 6.7 Pro',
     use: 'gravel',
     ...rims(
-      [60, 67, ENVE_G67],
-      [35, 35, ENVE_G67],
+      [60, 67, read(ENVE_G_SES)],
+      [35, 35, read(ENVE_G_SES)],
       [
         42.6,
         42.6,
@@ -227,7 +233,7 @@ export const WHEELSETS: readonly Wheelset[] = [
       ],
       [24, 24, ENVE_G67],
     ),
-    weightG: claimed(1580, 'g', page(ENVE_G67)),
+    weightG: claimed(1580, 'g', read(ENVE_G_SES)),
     ...tyres({ least: 44, best: [44, 52], hookless: true }, ENVE_G67),
     lettering: { text: 'ENVE G SES 6.7 PRO', repeats: 3, ink: 'light' },
     note: `${ENVE_DECALS} The outer width is a magazine’s figure: ENVE’s own table does not give it. ENVE suggests 44 to 52 mm tyres and gives no widest.`,
@@ -268,12 +274,12 @@ export const WHEELSETS: readonly Wheelset[] = [
     name: '303 XPLR SW',
     use: 'gravel',
     ...rims(
-      [54, 54, ZIPP_303XPLR],
-      [32, 32, ZIPP_303XPLR],
-      [40, 40, ZIPP_303XPLR],
+      [54, 54, read(ZIPP_303XPLR)],
+      [32, 32, read(ZIPP_303XPLR)],
+      [40, 40, read(ZIPP_303XPLR)],
       [24, 24, 'https://shop.sram.com/collections/wheels-gravel/products/303-xplr-sw'],
     ),
-    weightG: claimed(1452, 'g', page(ZIPP_303XPLR)),
+    weightG: claimed(1452, 'g', read(ZIPP_303XPLR)),
     ...tyres({ least: 40, most: 61, hookless: true }, ZIPP_303XPLR),
     lettering: { text: 'ZIPP 303 XPLR SW', repeats: 2, ink: 'light' },
     note: `${UNREAD_DECALS} Zipp allows only tyres it has approved. Its compatibility page stops at 60 mm.`,
@@ -297,8 +303,8 @@ export const WHEELSETS: readonly Wheelset[] = [
     maker: 'Scope',
     name: 'Artech 4',
     use: 'road',
-    ...rims([45, 45, SCOPE_4], [23, 23, SCOPE_4], [31, 31, SCOPE_4], [18, 24, SCOPE_4]),
-    weightG: claimed(1120, 'g', page(SCOPE_4)),
+    ...pair({ depth: [45, 45], internal: [23, 23], external: [31, 31], spokes: [18, 24] }, SCOPE_4),
+    weightG: claimed(1120, 'g', read(SCOPE_4)),
     ...tyres({ least: 28, most: 65, best: 28, hookless: false }, SCOPE_4),
     lettering: { text: 'SCOPE ARTECH 4', repeats: 2, ink: 'light' },
     note: `${UNREAD_DECALS} ${SCOPE_PHOTO}`,
@@ -308,8 +314,8 @@ export const WHEELSETS: readonly Wheelset[] = [
     maker: 'Scope',
     name: 'Artech 6',
     use: 'road',
-    ...rims([65, 65, SCOPE_6], [23, 23, SCOPE_6], [31, 31, SCOPE_6], [18, 24, SCOPE_6]),
-    weightG: claimed(1244, 'g', page(SCOPE_6)),
+    ...pair({ depth: [65, 65], internal: [23, 23], external: [31, 31], spokes: [18, 24] }, SCOPE_6),
+    weightG: claimed(1244, 'g', read(SCOPE_6)),
     ...tyres({ least: 28, most: 65, best: 28, hookless: false }, SCOPE_6),
     lettering: { text: 'SCOPE ARTECH 6', repeats: 2, ink: 'light' },
     note: `${UNREAD_DECALS} ${SCOPE_PHOTO}`,
@@ -368,7 +374,7 @@ export const WHEELSETS: readonly Wheelset[] = [
     weightG: claimed(1432, 'g', read('https://enve.com/products/ses-4-5')),
     ...tyres({ least: 29, best: 29, hookless: true }, ENVE_TYRES),
     lettering: { text: 'ENVE SES 4.5', repeats: 2, ink: 'light' },
-    note: `${UNREAD_DECALS} 1,432 g is ENVE’s headline weight; its table says 1,493 with tape, valves and decals. ENVE gives no widest tyre.`,
+    note: `${UNREAD_DECALS} 1,432 g is ENVE’s headline weight; its table says 1,493 with tape, valves and decals, and its page of Pro wheels says 1,450. ENVE gives no widest tyre.`,
   },
   {
     id: 'zipp-202-nsw',
