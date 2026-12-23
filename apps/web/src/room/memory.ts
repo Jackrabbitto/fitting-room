@@ -184,10 +184,13 @@ export const opening = (key: string) => {
   if (notes().last !== key) change({ ...notes(), last: key });
 };
 
-/** A photo as it is kept: its picture, redrawn and so without the camera's tags, and its tracing. */
+/**
+ * A photo as it is kept: its picture, redrawn and so without the camera's tags, and its tracing. Until that
+ * is done the picture is kept as fine as it is read.
+ */
 interface KeptPhoto {
   image: ArrayBuffer;
-  study: SavedStudy;
+  study?: SavedStudy;
 }
 
 /** One request to the browser's own store of files, or null where there is none or it refuses. */
@@ -225,26 +228,31 @@ function ask<T>(mode: IDBTransactionMode, act: (photos: IDBObjectStore) => IDBRe
   });
 }
 
-/** Keeps one of the rider's own photos, with what was worked out about it, for the next visit. */
-export async function keepPhoto(key: string, photo: WorkingPhoto, study: BikeStudy): Promise<void> {
+/**
+ * Keeps one of the rider's own photos for the next visit, with what was worked out about it. Without that,
+ * it is one that is still being worked on, which they may leave before it is done.
+ */
+export async function keepPhoto(key: string, photo: WorkingPhoto, study?: BikeStudy): Promise<void> {
+  const { W, H, pixels } = study ? photo : (photo.finer ?? photo);
   const canvas = document.createElement('canvas');
-  canvas.width = photo.W;
-  canvas.height = photo.H;
-  canvas.getContext('2d')?.putImageData(photo.pixels, 0, 0);
+  canvas.width = W;
+  canvas.height = H;
+  canvas.getContext('2d')?.putImageData(pixels, 0, 0);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
   if (!blob) return;
-  const kept: KeptPhoto = { image: await blob.arrayBuffer(), study: packStudy(study, photo.W, photo.H) };
+  const kept: KeptPhoto = { image: await blob.arrayBuffer(), study: study && packStudy(study, W, H) };
   await ask('readwrite', (photos) => photos.put(kept, key));
   const old = surplus(notes());
   if (old.length) await forget(old);
 }
 
 /** One of the rider's own photos, as it was kept, or null where it no longer is. */
-export async function keptPhoto(key: string): Promise<{ photo: WorkingPhoto; study: BikeStudy } | null> {
+export async function keptPhoto(key: string): Promise<{ photo: WorkingPhoto; study?: BikeStudy } | null> {
   const kept = await ask('readonly', (photos) => photos.get(key) as IDBRequest<KeptPhoto | undefined>);
   if (!kept) return null;
   try {
     const photo = await photoFromFile(new Blob([kept.image], { type: 'image/jpeg' }));
+    if (!kept.study) return { photo };
     const { W, H } = kept.study;
     return photo.W === W && photo.H === H ? { photo, study: unpackStudy(kept.study) } : null;
   } catch {

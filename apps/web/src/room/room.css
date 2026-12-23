@@ -108,6 +108,7 @@
   border-radius: 50%;
   background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.2) 55%, transparent);
   transform: translate(-50%, -62%);
+  animation: stage-in 260ms 300ms ease-out both;
 }
 .room .stage-touch {
   position: absolute;
@@ -483,12 +484,29 @@
 }
 
 /* What is being done to a photo, on its edge, where the two buttons come when it is ready. */
-.room .stage-progress {
+/* Each tyre fills up as it is measured. The steps come seconds apart, so it is always on its way to one. */
+.room .stage-rings {
   position: absolute;
-  height: 4px;
-  margin-top: -4px;
-  background: var(--blue);
-  transition: width 600ms linear;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  animation: stage-in 300ms 560ms ease-out both; /* once the bike is where it goes */
+}
+@keyframes stage-in {
+  from {
+    opacity: 0;
+  }
+}
+.room .stage-rings path {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.28);
+  stroke-width: 3;
+}
+.room .stage-rings path + path {
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 3s cubic-bezier(0.2, 0.6, 0.3, 1);
 }
 .room .stage-state {
   position: absolute;
@@ -501,6 +519,16 @@
   font: 600 14px/1.15 var(--font-ui);
   white-space: nowrap;
   transform: translate(-50%, -50%);
+  overflow: hidden;
+  isolation: isolate;
+}
+.room .stage-state i {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #d5dbff;
+  transform-origin: left;
+  transition: transform 2s cubic-bezier(0.2, 0.6, 0.3, 1);
 }
 .room .stage-point {
   position: absolute;

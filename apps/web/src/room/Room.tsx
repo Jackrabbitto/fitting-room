@@ -45,6 +45,7 @@ const TROUBLE = {
   tracing: 'The wheels could not be put on this photo.',
   picture: 'This wheel’s picture could not be fetched. Try again',
   gone: 'Your photo is no longer here. Bring it again',
+  unfinished: 'Your photo is not measured yet. Go on with it',
 };
 
 /** The one thing to press, at each point. */
@@ -71,7 +72,8 @@ function useLaid(
   const place = useMemo(() => {
     if (stated) return stated;
     if (photo && reading && measure) return bikeIn(photo, reading, measure);
-    return guessIn(photo ?? UPRIGHT, status === 'lost');
+    // where a closer look is needed the bike may be anywhere: all of the photo is shown
+    return guessIn(photo ?? UPRIGHT, status === 'closer' || status === 'lost');
   }, [photo, reading, measure, stated, status]);
   const laid = useMemo(() => arrange({ W, H, head, foot, short }, place), [W, H, head, foot, short, place]);
   return { place, laid };
@@ -164,8 +166,10 @@ export function Room({ on }: { on: TheBike }) {
       ? 'tracing'
       : picked && shop?.lacks(picked)
         ? 'picture'
-        : on.gone && on.gone === kept.last
-          ? 'gone'
+        : on.left && on.left.key === kept.last
+          ? on.left.here
+            ? 'unfinished'
+            : 'gone'
           : null;
   const said: { text: string; flag?: boolean } = trouble
     ? { text: TROUBLE[trouble] }
@@ -175,13 +179,13 @@ export function Room({ on }: { on: TheBike }) {
   const [taking, setTaking] = useState(false);
   /** How far the rider's own photo has got, and what is being done to it. */
   const working = taking
-    ? { text: 'Opening your photo', share: 0.02 }
+    ? { text: 'Opening your photo' }
     : status === 'reading'
-      ? { text: 'Finding the wheels', share: 0.06 }
+      ? { text: 'Finding the wheels', share: 0.3 }
       : status === 'closer'
-        ? { text: 'Looking closer for the wheels', share: 0.06 + 0.3 * on.looked }
+        ? { text: 'Looking closer for the wheels', share: 0.3 + 0.7 * on.looked }
         : status === 'ready' && tracing.state === 'working'
-          ? { text: 'Measuring the bike', share: 0.4 + 0.6 * tracing.share }
+          ? { text: 'Measuring the bike', share: tracing.share, onWheels: true }
           : null;
   /** While that goes on there is time to say what makes the comparison exact. */
   const asks = (what: 'own' | 'name') => working && !taking && !askedFor.includes(`${key}/${what}`);
@@ -240,7 +244,8 @@ export function Room({ on }: { on: TheBike }) {
   const act = () => {
     if (trouble === 'tracing') on.traceNow();
     else if (trouble === 'picture') shop?.again();
-    else if (trouble === 'gone') bring(on.gone ?? undefined);
+    else if (trouble === 'gone') bring(on.left?.key);
+    else if (trouble === 'unfinished' && on.left) void goTo(on.left.key);
     else setSheet('details');
   };
   const takeAway = async () => {

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import type { WorkingPhoto } from '../tryon/photo.ts';
 import type { Arranged } from './arrange.ts';
 import { isStill, moves } from './motion.ts';
@@ -17,10 +17,13 @@ import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
 /** How long the line takes to go across, and one pair of wheels to give way to the next. */
 const SWEEP_MS = 560;
 const FADE_MS = 220;
-/** How long a photo takes to come into focus. */
+/** How long a photo takes to come into focus, and the bike in it to its place once its wheels are found. */
 const FOCUS_MS = 380;
+const GLIDE_MS = 620;
 /** How far a finger goes before it is dragging the line and not tapping the bike. */
 const DRAG_PX = 7;
+/** Where the middle of a tyre's rubber is, seen from the side: this much of the way out to its edge. */
+const ON_TYRE = 0.955;
 /** This near to a side the line goes all the way. */
 const TO_SIDE = 0.06;
 
@@ -46,8 +49,11 @@ interface Props {
   /** Whether there are two states of the bike to tell apart. */
   compares: boolean;
   sweep: Sweep;
-  /** What is being done to the photo or asked of the rider, and how far that has got. */
-  state: { text: string; share?: number } | null;
+  /**
+   * What is being done to the photo or asked of the rider, and how far that has got: shown behind those
+   * words, or round the bike's own wheels once they are found.
+   */
+  state: { text: string; share?: number; onWheels?: boolean } | null;
   /** Asks for places in the photo, and shows those pointed out so far. */
   onPoint?: (x: number, y: number) => void;
   points: readonly { x: number; y: number }[];
@@ -64,6 +70,57 @@ function clean(canvas: HTMLCanvasElement, W: number, H: number): CanvasRendering
   c?.setTransform(fine, 0, 0, fine, 0, 0);
   c?.clearRect(0, 0, W, H);
   return c;
+}
+
+/** A ring in the photo as a line on the screen, from its top round as the hands of a clock go. */
+function outlineOf({ cx, cy, r, q, phi }: Ring, { k, x, y }: Arranged): string {
+  const [rx, ry] = [ON_TYRE * r * q * k, ON_TYRE * r * k];
+  const up = 1 / Math.hypot(Math.sin(phi) / rx, Math.cos(phi) / ry);
+  const [mx, my] = [x + k * cx, y + k * cy];
+  const round = `A ${rx} ${ry} ${(phi * 180) / Math.PI} 0 1`;
+  return `M ${mx} ${my - up} ${round} ${mx} ${my + up} ${round} ${mx} ${my - up}`;
+}
+
+/** Keeps the bike as it was photographed painted. Once its wheels are found it glides to its place. */
+function useBefore(
+  canvas: RefObject<HTMLCanvasElement | null>,
+  source: HTMLCanvasElement | null,
+  { at, rings, W, H }: { at: Arranged; rings: readonly [Ring, Ring] | null; W: number; H: number },
+) {
+  const was = useRef<{ source: unknown; found: boolean; W: number; at: Arranged } | null>(null);
+  useLayoutEffect(() => {
+    if (!source) return;
+    const put = (now: Arranged) => {
+      const c = canvas.current && clean(canvas.current, W, H);
+      if (c) paint(c, { photo: source, at: now, rings, on: AS_PHOTOGRAPHED });
+    };
+    const last = was.current;
+    was.current = { source, found: rings !== null, W, at };
+    if (last?.source !== source || last.found || !rings || last.W !== W || isStill()) {
+      put(at);
+      return;
+    }
+    moves(GLIDE_MS);
+    let frame = 0;
+    let begun = 0;
+    const step = (time: number) => {
+      begun ||= time;
+      const t = Math.min(1, (time - begun) / GLIDE_MS);
+      const done = 1 - (1 - t) ** 3;
+      const mix = (key: 'k' | 'x' | 'y') => last.at[key] + (at[key] - last.at[key]) * done;
+      put({ ...at, k: mix('k'), x: mix('x'), y: mix('y') });
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    put({ ...at, k: last.at.k, x: last.at.x, y: last.at.y });
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [canvas, source, at, rings, W, H]);
+  // a new photo comes into focus
+  useLayoutEffect(() => {
+    if (!source || isStill()) return;
+    moves(FOCUS_MS);
+    canvas.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FOCUS_MS, easing: 'ease-out' });
+  }, [canvas, source]);
 }
 
 /** Keeps the bike with its new wheels painted, the next pair coming on over the last. */
@@ -114,6 +171,7 @@ export function Stage(props: Props) {
   const one = useRef<HTMLCanvasElement>(null);
   const other = useRef<HTMLCanvasElement>(null);
   const afters = useMemo(() => [one, other], []);
+  const inPhoto = useId();
   const source = useMemo(() => {
     if (!photo) return null;
     const canvas = document.createElement('canvas');
@@ -125,15 +183,7 @@ export function Stage(props: Props) {
   const H = Math.ceil(at.low) + 6;
   const scene = useMemo(() => ({ at, rings, W, H }), [at, rings, W, H]);
 
-  useLayoutEffect(() => {
-    const c = source && before.current && clean(before.current, W, H);
-    if (c) paint(c, { photo: source, at, rings, on: AS_PHOTOGRAPHED });
-  }, [source, at, rings, W, H]);
-  useLayoutEffect(() => {
-    if (!source || isStill()) return;
-    moves(FOCUS_MS);
-    before.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FOCUS_MS, easing: 'ease-out' });
-  }, [source]);
+  useBefore(before, source, scene);
   useAfter(afters, source, scene, fitting);
 
   // --- the line ---
@@ -248,14 +298,28 @@ export function Stage(props: Props) {
       {points.map(({ x, y }, i) => (
         <i key={i} className="stage-point" style={{ left: at.x + at.k * x, top: at.y + at.k * y }} />
       ))}
-      {state?.share !== undefined && (
-        <i
-          className="stage-progress"
-          style={{ top: at.edge, left: at.left, width: (at.right - at.left) * state.share }}
-        />
+      {state?.onWheels && rings && (
+        <svg className="stage-rings" width={W} height={H} aria-hidden="true">
+          <clipPath id={inPhoto}>
+            <rect x={at.left} y={at.from} width={at.right - at.left} height={at.edge - at.from} />
+          </clipPath>
+          {rings.map((ring, i) => (
+            <g key={i} clipPath={at.out[i] ? undefined : `url(#${inPhoto})`}>
+              <path d={outlineOf(ring, at)} />
+              <path
+                d={outlineOf(ring, at)}
+                pathLength={1}
+                style={{ strokeDashoffset: 1 - (state.share ?? 0) }}
+              />
+            </g>
+          ))}
+        </svg>
       )}
       {state && (
         <p className="stage-state" role="status" style={{ top: at.edge }} data-testid="state">
+          {state.share !== undefined && !state.onWheels && (
+            <i style={{ transform: `scaleX(${state.share})` }} />
+          )}
           {state.text}
         </p>
       )}

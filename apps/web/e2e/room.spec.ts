@@ -515,6 +515,38 @@ test.describe('the rider’s own bike', () => {
     expect(fetched).toHaveLength(before + 1);
   });
 
+  test('is not lost when they leave before it is measured, or look at the example meanwhile', async ({
+    page,
+  }) => {
+    await visit(page);
+    await page.getByTestId('picker').setInputFiles(mine);
+    await expect(page.getByTestId('state')).toHaveText('Measuring the bike', TRACED);
+    await wheel(page, 'scope-artech-6').click();
+    const bikes = sheet(page, 'Bikes');
+    const theirs = bikes.getByRole('button', { name: /Your photo, / });
+    await page.getByTestId('bikes').click();
+    await expect(theirs.locator('img')).toHaveJSProperty('naturalWidth', 1500);
+    await bikes.getByRole('button', { name: /Example/ }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(name(page)).toHaveText('Zipp 404 Firecrest');
+    await page.getByTestId('bikes').click();
+    await theirs.click();
+    await expect(page.getByTestId('state')).toHaveText('Measuring the bike', TRACED);
+
+    // the next visit does not start on it unasked, in case it was too much for the device, and offers it
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(note(page)).toHaveText('Your photo is not measured yet. Go on with it');
+    await note(page).click();
+    await expect(name(page)).toHaveText('Scope Artech 6');
+    await wheelsOn(page);
+    expect(await onBike(page)).toEqual(['blue', 'blue']);
+    // and once it is, the visit after opens on it
+    await page.reload();
+    await expect(name(page)).toHaveText('Scope Artech 6');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0);
+  });
+
   test('is asked for again where the device no longer has it, and goes on with the wheels it had', async ({
     page,
   }) => {

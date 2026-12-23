@@ -46,8 +46,14 @@ export interface Opening {
   photo: WorkingPhoto;
   study?: BikeStudy;
   known?: Known;
-  /** The rider's own photo this one is opened in place of, because it is no longer here. */
-  insteadOf?: string;
+  /** The rider's own bike this one is opened in place of. */
+  insteadOf?: Left;
+}
+
+/** One of the rider's own that was open last and is not opened: its photo is gone, or was left half done. */
+export interface Left {
+  key: string;
+  here: boolean;
 }
 
 /** Which bike a sample is of, which is known before its photo is here. */
@@ -87,6 +93,8 @@ export async function ownOf(key: string): Promise<Opening | null> {
 
 /**
  * The bike to open on: the one that was open last, or else a sample, or the drawn bike where there is none.
+ * A photo of the rider's that was not done with is not gone on with unasked: if it was too much for the
+ * device, it would be again.
  *
  * @param expect told which it is before its photo is here
  */
@@ -97,12 +105,12 @@ async function firstOf(
   const { last } = notes();
   const theirs = last && isOwn(last) ? last : undefined;
   if (theirs) expect({ key: theirs });
-  const own = theirs && (await ownOf(theirs));
-  if (own) return own;
+  const own = theirs ? await ownOf(theirs) : null;
+  if (own?.study) return own;
   const sample = samples.find((s) => s.image === last) ?? samples[0];
   if (sample) expect(named(sample));
   const first = sample ? await sampleOf(sample) : { key: 'drawn', photo: drawnSample() };
-  return { ...first, insteadOf: theirs };
+  return { ...first, insteadOf: theirs ? { key: theirs, here: own !== null } : undefined };
 }
 
 export type TheBike = ReturnType<typeof useBike>;
@@ -116,8 +124,8 @@ export function useBike() {
   /** The bike that is open, or is about to be: from the start, the one that was open last. */
   const [key, setKey] = useState<string | null>(() => notes().last ?? null);
   const [photo, setPhoto] = useState<WorkingPhoto | null>(null);
-  /** The rider's own photo that should have been open, where it is no longer here. */
-  const [gone, setGone] = useState<string | null>(null);
+  /** The rider's own bike that should have been open, where another is. */
+  const [left, setLeft] = useState<Left | null>(null);
   const [status, setStatus] = useState<Status>('opening');
   /** How far a second, closer look for the wheels has got. */
   const [looked, setLooked] = useState(0);
@@ -201,7 +209,7 @@ export function useBike() {
     if (isOwn(next.key)) note(next.key, {});
     // a stand-in for the rider's own photo is not the bike they had open: that stays the one to come back to
     if (!next.insteadOf) opening(next.key);
-    setGone(next.insteadOf ?? null);
+    setLeft(next.insteadOf ?? null);
     setKey(next.key);
     setPhoto(next.photo);
     setKnown(about);
@@ -219,6 +227,8 @@ export function useBike() {
       return true;
     }
     setStatus('reading');
+    // it takes a while, and a phone may close the page meanwhile: the photo is not lost with it
+    if (isOwn(next.key)) void keepPhoto(next.key, next.photo);
     void (async () => {
       let bike: BikeReading | null;
       try {
@@ -403,7 +413,7 @@ export function useBike() {
     taps,
     opened,
     found,
-    gone,
+    left,
     known,
     bike,
     size,
