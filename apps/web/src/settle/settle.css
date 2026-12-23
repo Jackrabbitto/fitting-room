@@ -201,13 +201,15 @@
   font: 400 11px/1 var(--font-ui);
   color: var(--accent);
 }
-/* A wheel that is still to come, as its maker shows it. */
+/* A wheel that is still to come, as its maker shows it: the top of it, where the depth of a rim shows best. */
 .side img {
-  width: 92px;
+  width: 112px;
   height: 100%;
   margin: 0 -12px 0 auto;
   object-fit: cover;
+  object-position: 50% 8%;
   border-radius: 0 3px 3px 0;
+  background: radial-gradient(circle at 50% 40%, #f4f4f0, #cfd3cc);
 }
 .side-name {
   flex: 1 1 auto;
@@ -401,6 +403,17 @@
   color: var(--ink);
   font: 400 13px/1.45 var(--font-body);
   resize: vertical;
+}
+
+/* The narrowest phones: room for a maker's name on one line beside its numbers. */
+@media (max-width: 340px) {
+  .side[data-brief='true'] {
+    gap: 5px;
+    padding-right: 9px;
+  }
+  .side[data-brief='true'] .side-letter {
+    width: 30px;
+  }
 }
 
 /* Wide screens: the two wheels stand beside the bike. */
