@@ -98,7 +98,7 @@ export async function studyBike<E>(
     angled ? clear(frontPlane, side[1]) : [60, 15, -40, -90, -140, 165],
     loose,
   );
-  if (rear || front) {
+  if (rear?.wheel || front?.wheel) {
     bike = {
       ...bike,
       [side[0]]: rear?.wheel ?? bike[side[0]],
@@ -120,5 +120,11 @@ export async function studyBike<E>(
     (share) => step?.(0.6 + 0.4 * share),
     { angled, rearRing: rear?.mask, frontRing: front?.mask },
   );
-  return { bike, measure, facesLeft: left, front: parts, sharpened: { rear: !!rear, front: !!front } };
+  return {
+    bike,
+    measure,
+    facesLeft: left,
+    front: parts,
+    sharpened: { rear: !!rear?.wheel, front: !!front?.wheel },
+  };
 }

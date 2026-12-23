@@ -5,9 +5,11 @@ import type { BikeStudy, WheelFront } from '@fitting-room/core';
  * opens ready to try wheels on and nobody waits. tools/photos/samples.ts writes them.
  */
 
-interface SavedFront extends Omit<WheelFront, 'a'> {
+interface SavedFront extends Omit<WheelFront, 'a' | 'beside'> {
   /** The mask as runs: a value, how many pixels hold it, the next value, and so on. */
   runs: number[];
+  /** And the mask of the frame past the tyre: none in a study made before there was one. */
+  beside?: number[];
 }
 
 export interface SavedStudy extends Omit<BikeStudy, 'front'> {
@@ -17,26 +19,38 @@ export interface SavedStudy extends Omit<BikeStudy, 'front'> {
   front: { rear: SavedFront; front: SavedFront };
 }
 
-function pack({ a, ...rest }: WheelFront): SavedFront {
+function toRuns(mask: Uint8Array): number[] {
   const runs: number[] = [];
-  for (let i = 0; i < a.length;) {
+  for (let i = 0; i < mask.length;) {
     let n = i + 1;
-    while (n < a.length && a[n] === a[i]) n++;
-    runs.push(a[i], n - i);
+    while (n < mask.length && mask[n] === mask[i]) n++;
+    runs.push(mask[i], n - i);
     i = n;
   }
-  return { ...rest, runs };
+  return runs;
 }
 
-function unpack({ runs, ...rest }: SavedFront): WheelFront {
-  const a = new Uint8Array(rest.w * rest.h);
+function fromRuns(runs: readonly number[], length: number): Uint8Array {
+  const mask = new Uint8Array(length);
   let at = 0;
   for (let i = 0; i < runs.length; i += 2) {
-    a.fill(runs[i], at, at + runs[i + 1]);
+    mask.fill(runs[i], at, at + runs[i + 1]);
     at += runs[i + 1];
   }
-  return { ...rest, a };
+  return mask;
 }
+
+const pack = ({ a, beside, ...rest }: WheelFront): SavedFront => ({
+  ...rest,
+  runs: toRuns(a),
+  beside: toRuns(beside),
+});
+
+const unpack = ({ runs, beside, ...rest }: SavedFront): WheelFront => ({
+  ...rest,
+  a: fromRuns(runs, rest.w * rest.h),
+  beside: fromRuns(beside ?? [], rest.w * rest.h),
+});
 
 export const packStudy = (study: BikeStudy, W: number, H: number): SavedStudy => ({
   ...study,

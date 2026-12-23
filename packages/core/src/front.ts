@@ -1,10 +1,12 @@
+import { findBeside, inSpan, type Beside } from './beside.ts';
 import { RIM_EDGE_RADIUS_MM } from './constants.ts';
 import { findBreaks, type Breaks } from './gaps.ts';
+import type { Ellipse } from './outline.ts';
 import type { Plane } from './plane.ts';
 import type { WheelReading } from './read.ts';
 import type { FrontMask, RimWheel } from './rim.ts';
 import { M, maskOf, polar, type P2, type SegmentAnswer, type View } from './segment.ts';
-import { toPhoto } from './shape.ts';
+import { toPhoto, toRound } from './shape.ts';
 import { solve } from './trace.ts';
 import type { Pixels } from './types.ts';
 
@@ -33,6 +35,11 @@ export interface WheelFront {
   h: number;
   /** 0 where the wheel, or what shows through it, is seen; 255 where something is in front. */
   a: Uint8Array;
+  /**
+   * The same for what lies past the tyre in the photo: 255 where a wider tyre would have to pass
+   * behind the frame. Nothing is marked on the wheel itself.
+   */
+  beside: Uint8Array;
   /** Which parts were found, and how sure each is, for saying so and for looking at when it goes wrong. */
   parts: { name: string; score: number }[];
   /** The chainring's circle, in millimetres from the hub, when it was made out. */
@@ -43,6 +50,9 @@ export interface WheelFront {
    */
   hubMm: number;
 }
+
+/** The tyre's outer edge, or a likely one where it was not made out. */
+const outerEdge = (wheel: WheelReading) => wheel.tyre ?? { ...wheel.inner, r: wheel.inner.r * 1.3 };
 
 export interface BikeFront {
   rear: WheelFront;
@@ -296,6 +306,25 @@ function edgesAt(b: Bar, t: number): [number, number] {
   return [l + drift * (t - u), r + drift * (t - u)];
 }
 
+/** How far along a bar's line, as a share of it, the line is this far from the hub, going outward. */
+function reach(b: Bar, r: number): number {
+  const [x, y] = b.from;
+  const dx = b.to[0] - x;
+  const dy = b.to[1] - y;
+  const a = dx * dx + dy * dy;
+  const half = x * dx + y * dy;
+  return (-half + Math.sqrt(Math.max(0, half * half - a * (x * x + y * y - r * r)))) / a;
+}
+
+/** The middle of a bar at a step along it. */
+function middleOf(b: Bar, t: number): P2 {
+  const dx = b.to[0] - b.from[0];
+  const dy = b.to[1] - b.from[1];
+  const [l, r] = edgesAt(b, t);
+  const d = (l + r) / 2 / Math.hypot(dx, dy);
+  return [b.from[0] + dx * t - dy * d, b.from[1] + dy * t + dx * d];
+}
+
 /** A round part: a disc in the bike's plane. */
 interface Disc {
   x: number;
@@ -536,7 +565,7 @@ class Painter {
   private readonly plane: Plane;
 
   constructor(W: number, H: number, wheel: WheelReading, plane: Plane) {
-    const r = (wheel.tyre?.r ?? wheel.inner.r * 1.3) * 1.12;
+    const r = outerEdge(wheel).r * 1.16;
     this.x0 = Math.max(0, Math.floor(wheel.inner.cx - r));
     this.y0 = Math.max(0, Math.floor(wheel.inner.cy - r));
     this.w = Math.min(W, Math.ceil(wheel.inner.cx + r)) - this.x0;
@@ -595,12 +624,32 @@ class Painter {
     this.each((x, y) => (d.r + grow - Math.hypot(x - d.x, y - d.y)) * this.plane.pxPerMm);
   }
 
+  /** Whether most of what a mask covers of the wheel's ring is marked already: a part, found again. */
+  has<E>(view: View<E>, m: Float32Array, wheel: WheelReading): boolean {
+    const edge = outerEdge(wheel).r / this.plane.pxPerMm;
+    const inner = wheel.inner.r / this.plane.pxPerMm;
+    let there = 0;
+    let marked = 0;
+    for (let j = 0; j < this.h; j += 2) {
+      for (let i = 0; i < this.w; i += 2) {
+        const px = this.x0 + i + 0.5;
+        const py = this.y0 + j + 0.5;
+        const r = Math.hypot(...this.plane.fromPhoto(px, py));
+        if (r < inner || r > edge || view.valueAt(m, px, py) <= 0) continue;
+        there++;
+        if (this.a[j * this.w + i] >= 128) marked++;
+      }
+    }
+    return marked > 0.6 * there;
+  }
+
   /**
    * Marks whatever breaks the wheel's ring. On the ring itself a pixel is in front if its colour is
-   * none a wheel has, or if the model puts it in the thing and not in the ring; and the rim's own
-   * white lettering, where a thing's mask ran over it, is handed back to the rim.
+   * none a wheel has, or if the model puts it in the thing and not in the ring; and what is printed
+   * on the rim and the tyre is handed back to them. Past the tyre, only what crosses its edge is in
+   * front, and it goes on outward: a wider tyre would pass behind it too.
    */
-  breaks<E>(view: View<E>, W: number, wheel: WheelReading, ring: Float32Array, found: Breaks) {
+  breaks<E>(view: View<E>, photo: Pixels, W: number, wheel: WheelReading, ring: Float32Array, found: Breaks) {
     const { w, h, plane } = this;
     const { things, coloured, pale } = found;
     const extra = new Uint8Array(w * h);
@@ -611,7 +660,9 @@ class Painter {
     const away = new Float32Array(w * h);
     const turn = new Uint16Array(w * h);
     const inner = wheel.inner.r / plane.pxPerMm;
-    const outer = (wheel.tyre?.r ?? wheel.inner.r * 1.3) / plane.pxPerMm;
+    const edge = outerEdge(wheel);
+    const outer = edge.r / plane.pxPerMm;
+    const round = toRound(wheel.shape);
     for (let j = 0; j < h; j++) {
       for (let i = 0; i < w; i++) {
         const o = j * w + i;
@@ -619,11 +670,16 @@ class Painter {
         const py = this.y0 + j + 0.5;
         const [x, y] = plane.fromPhoto(px, py);
         const r = Math.hypot(x, y);
-        away[o] = r <= inner ? inner - r : Math.max(0, r - outer);
+        // the tyre's edge has a centre of its own, a little off the hub's
+        const dx = px - edge.cx;
+        const dy = py - edge.cy;
+        const far =
+          Math.hypot(round.a * dx + round.b * dy, round.c * dx + round.d * dy) / plane.pxPerMm - outer;
+        away[o] = r <= inner ? inner - r : Math.max(0, far);
         turn[o] = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-        if (r > inner && r < outer) {
+        if (r > inner && far < 0) {
           zone[o] = r < RIM_EDGE_RADIUS_MM + 4 ? 1 : 2;
-          across[o] = Math.round((255 * (r - inner)) / (outer - inner));
+          across[o] = Math.round((255 * (r - inner)) / Math.max(1, r - inner - far));
           if (coloured(((this.y0 + j) * W + this.x0 + i) * 4)) {
             extra[o] = 255;
             continue;
@@ -664,24 +720,39 @@ class Painter {
     const onRing = (o: number) => zone[o] > 0;
     const mm2 = (pixels: number) => pixels / (plane.pxPerMm ** 2 * wheel.shape.q);
 
-    // the lettering: pale patches that keep to the rim, with more rim round them than petal
+    // The lettering: pale patches that keep to the rim, with more rim round them than petal, and that
+    // go on past the thing's edge. The sun's glint on a stay is as pale, but ends where the stay does.
+    const white = (o: number) => pale(((this.y0 + ((o / w) | 0)) * W + this.x0 + (o % w)) * 4);
     patches(
-      (o) => extra[o] > 0 && pale(((this.y0 + ((o / w) | 0)) * W + this.x0 + (o % w)) * 4),
+      (o) => extra[o] > 0 && white(o),
       (patch, border) => {
         if (patch.some((o) => zone[o] !== 1)) return;
-        const rim = border.filter((o) => !extra[o] && !this.a[o]).length;
-        if (rim > 0.3 * border.length) for (const o of patch) extra[o] = 0;
+        const rim = border.filter((o) => !extra[o] && !this.a[o]);
+        if (rim.length > 0.3 * border.length && rim.filter(white).length > 0.08 * border.length)
+          for (const o of patch) extra[o] = 0;
       },
       (o) => zone[o] === 1,
     );
-    // what only just comes over the ring's inner edge is behind the wheel, and the edge is a little out
+    // What only just comes over either of the ring's edges is behind the wheel, and the edge is a
+    // little out. And what reaches neither edge may be printed on the rim or the tyre.
+    const thin = (4 * 255) / Math.max(20, outer - inner);
+    const beside = this.coloursBeside(photo, W, away, turn);
+    const maybe: Marks[] = [];
     patches(
       (o) => extra[o] > 0 && onRing(o),
-      (patch) => {
-        if (patch.every((o) => across[o] < 40)) for (const o of patch) extra[o] = 0;
+      (patch, border) => {
+        if (patch.every((o) => across[o] < 40) || patch.every((o) => across[o] > 255 - thin)) {
+          for (const o of patch) extra[o] = 0;
+        } else if (border.filter((o) => zone[o] === 0).length < 0.03 * border.length) {
+          const at = patch.map((o) =>
+            plane.fromPhoto(this.x0 + (o % w) + 0.5, this.y0 + ((o / w) | 0) + 0.5),
+          );
+          maybe.push(marksOf(patch, at, patch.filter(beside).length >= 0.3 * patch.length));
+        }
       },
       onRing,
     );
+    for (const o of printed(maybe)) extra[o] = 0;
     // What fills much of the wheel's opening is behind the wheel, seen through it, even where the
     // same lawn or hedge also comes up in front of the tyre. Only the part next to where it crosses
     // the ring is taken to be in front.
@@ -707,13 +778,16 @@ class Painter {
           patch.push(q);
         }
       }
-      if (mm2(patch.length) < 0.12 * opening) continue;
+      const large = mm2(patch.length) >= 0.12 * opening;
       for (const q of patch) {
         const [x, y] = plane.fromPhoto(this.x0 + (q % w) + 0.5, this.y0 + ((q / w) | 0) + 0.5);
-        const side = Math.hypot(x, y) < inner ? 0 : 1;
-        if (away[q] > 16 || !crossed[side][turn[q]]) extra[q] = 0;
+        const outside = Math.hypot(x, y) > inner;
+        // Past the tyre there is no wheel to be in front of, only room for a wider one: there the
+        // thing has to have crossed the tyre's edge, whatever its size.
+        if ((large || outside) && (away[q] > 16 || !crossed[outside ? 1 : 0][turn[q]])) extra[q] = 0;
       }
     }
+    const parts = this.a.slice();
     for (let o = 0; o < w * h; o++) if (extra[o] > this.a[o]) this.a[o] = extra[o];
     // a fleck on its own is a glint, not a thing, and a small gap within a thing is the same again
     patches(
@@ -726,17 +800,409 @@ class Painter {
     patches(
       (o) => this.a[o] < 128 && onRing(o),
       (patch, border) => {
-        if (mm2(patch.length) < 140 && border.every((o) => this.a[o] >= 128))
+        if (mm2(patch.length) < 300 && border.every((o) => this.a[o] >= 128))
           for (const o of patch) this.a[o] = 255;
       },
       onRing,
     );
+
+    // --- and on past the tyre's edge, wherever something other than the bike itself crosses it
+    const crossing = new Float32Array(BINS);
+    const all = new Float32Array(BINS);
+    const bin = new Int16Array(w * h);
+    for (let o = 0; o < w * h; o++) {
+      const [x, y] = plane.fromPhoto(this.x0 + (o % w) + 0.5, this.y0 + ((o / w) | 0) + 0.5);
+      bin[o] = Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * BINS) % BINS;
+      if (!onRing(o) || across[o] < 255 - 1.3 * thin) continue;
+      all[bin[o]]++;
+      if (this.a[o] >= 128 && parts[o] < 128) crossing[bin[o]]++;
+    }
+    const over = Array.from(crossing, (n, d) => n > 0.5 * all[d]);
+    const lines = groundLines(over, outer);
+    for (let o = 0; o < w * h; o++) {
+      if (onRing(o) || !away[o]) continue;
+      const [x, y] = plane.fromPhoto(this.x0 + (o % w) + 0.5, this.y0 + ((o / w) | 0) + 0.5);
+      if (Math.hypot(x, y) < inner) continue;
+      if (over[bin[o]]) this.a[o] = 255;
+      for (const line of lines) {
+        const t = (bin[o] - line.from + BINS) % BINS;
+        if (t > line.span + 24 && t < BINS - 24) continue; // too far along for the line to mean anything
+        const below = (line.y + line.slope * (x - line.x) - y) / Math.hypot(1, line.slope);
+        const v = Math.min(1, 0.5 + (below * plane.pxPerMm) / 2);
+        if (v * 255 > this.a[o]) this.a[o] = Math.round(v * 255);
+      }
+    }
+  }
+
+  /**
+   * Says of a pixel of the wheel whether its colour, leaving brightness aside, is also met just off
+   * the wheel's ring, inside it or out, within a few degrees.
+   */
+  private coloursBeside(photo: Pixels, W: number, away: Float32Array, turn: Uint16Array) {
+    const SECTOR = 6;
+    const SHADES = 12;
+    const n = 360 / SECTOR;
+    const met = new Float32Array(n * SHADES * SHADES);
+    const of = (o: number) => {
+      const q = ((this.y0 + ((o / this.w) | 0)) * W + this.x0 + (o % this.w)) * 4;
+      const light = 0.3 * photo[q] + 0.59 * photo[q + 1] + 0.11 * photo[q + 2] + 12;
+      const shade = (v: number) =>
+        Math.min(SHADES - 1, Math.max(0, Math.floor((v / light + 1) * (SHADES / 2))));
+      return shade(photo[q] - photo[q + 1]) * SHADES + shade(photo[q + 1] - photo[q + 2]);
+    };
+    const all = new Float32Array(n);
+    for (let o = 0; o < away.length; o++) {
+      if (away[o] <= 1 || away[o] > 30) continue;
+      const s = Math.floor(turn[o] / SECTOR) % n;
+      all[s]++;
+      met[s * SHADES * SHADES + of(o)]++;
+    }
+    return (o: number) => {
+      const s = Math.floor(turn[o] / SECTOR) % n;
+      const c = of(o);
+      let count = 0;
+      let total = 0;
+      for (const d of [n - 1, 0, 1]) {
+        const at = (s + d) % n;
+        total += all[at];
+        count += met[at * SHADES * SHADES + c];
+      }
+      return count > 0.01 * total;
+    };
+  }
+
+  /**
+   * What of the bike lies past the tyre, from the bike's outline. Where there is no outline to go
+   * by, everything between a rear wheel's stays is taken for the frame: both ends of that are
+   * hidden behind the stays, so a tyre that grows everywhere else does not show a step.
+   *
+   * @param ring the model's own mask of the wheel's ring, rim and tyre
+   */
+  beside<E>(
+    view: View<E>,
+    photo: Pixels,
+    W: number,
+    wheel: WheelReading,
+    ring: Float32Array | null | undefined,
+    found: Beside | null,
+    rear: boolean,
+  ): Uint8Array {
+    const out = new Uint8Array(this.w * this.h);
+    const { shape } = wheel;
+    const edge = outerEdge(wheel);
+    const round = toRound(shape);
+    const back = toPhoto(shape);
+    // The outline takes in the tyre too, whose knobs stand a little past the ring fitted to it, and
+    // more than a little where the ring is out.
+    const knobs = edge.r + 9 * this.plane.pxPerMm;
+    const most = edge.r + 18 * this.plane.pxPerMm;
+    for (let j = 0; j < this.h; j++) {
+      for (let i = 0; i < this.w; i++) {
+        const px = this.x0 + i + 0.5;
+        const py = this.y0 + j + 0.5;
+        const dx = px - edge.cx;
+        const dy = py - edge.cy;
+        const ux = round.a * dx + round.b * dy;
+        const uy = round.c * dx + round.d * dy;
+        const r = Math.hypot(ux, uy);
+        if (r < edge.r + 1) continue;
+        const [x, y] = this.plane.fromPhoto(px, py);
+        const deg = (Math.atan2(y, x) * 180) / Math.PI;
+        if (!found) {
+          if (rear && inSpan([-12, 55], deg)) out[j * this.w + i] = 255;
+          continue;
+        }
+        if (!inSpan(found.span, deg)) continue;
+        if (ring && r < most && view.valueAt(ring, px, py) > 0) continue;
+        let v = view.valueAt(found.m, px, py) * 0.6 + 0.5;
+        if (v > 0 && r < knobs) {
+          // the tyre's own, unless the outline goes on past where any knob could reach
+          const s = knobs / r;
+          const qx = edge.cx + (back.a * ux + back.b * uy) * s;
+          const qy = edge.cy + (back.c * ux + back.d * uy) * s;
+          if (view.valueAt(found.m, qx, qy) <= 0) v = 0;
+        }
+        if (v > 0) out[j * this.w + i] = v >= 1 ? 255 : Math.round(v * 255);
+      }
+    }
+    if (found) {
+      this.whole(out, (i, j) => this.off(i, j, edge, round) >= 1);
+      this.gap(out, photo, W, (i, j) => this.off(i, j, edge, round));
+    }
+    return out;
+  }
+
+  /**
+   * Takes out of the frame's mask the strip of background that shows between frame and tyre. Where it
+   * is narrow the model runs it in with the frame, and a wider tyre would then seem to keep clear of
+   * a tube it meets. The strip is told by its colours, which are the background's and not the
+   * frame's; where the two are alike, leaving it in does not show.
+   *
+   * @param off how far a pixel is outside the tyre's edge, in photo pixels
+   */
+  private gap(mask: Uint8Array, photo: Pixels, W: number, off: (i: number, j: number) => number) {
+    const { w, h } = this;
+    const k = this.plane.pxPerMm;
+    const [near, far] = [16 * k, 70 * k];
+    const LEVELS = 10;
+    const colour = (o: number) => {
+      const q = ((this.y0 + ((o / w) | 0)) * W + this.x0 + (o % w)) * 4;
+      const light = 0.3 * photo[q] + 0.59 * photo[q + 1] + 0.11 * photo[q + 2];
+      const level = (v: number) => Math.min(LEVELS - 1, Math.max(0, Math.floor(v * LEVELS)));
+      return (
+        level(light / 256) * LEVELS * LEVELS +
+        level(((photo[q] - photo[q + 1]) / (light + 40)) * 1.5 + 0.5) * LEVELS +
+        level(((photo[q + 1] - photo[q + 2]) / (light + 40)) * 1.5 + 0.5)
+      );
+    };
+    // the frame's colours, further out than any such strip, and the background's, on its other side
+    const frame = new Float32Array(LEVELS ** 3);
+    const behind = new Float32Array(LEVELS ** 3);
+    const strip: { o: number; d: number; bin: number }[] = [];
+    let [frames, behinds] = [0, 0];
+    for (let o = 0; o < w * h; o++) {
+      const [i, j] = [o % w, (o / w) | 0];
+      const d = off(i, j);
+      if (d < 0 || d > far) continue;
+      const [x, y] = this.plane.fromPhoto(this.x0 + i + 0.5, this.y0 + j + 0.5);
+      if (mask[o] >= 128 && d <= near) {
+        const bin = Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * BINS) % BINS;
+        strip.push({ o, d, bin });
+      } else if (mask[o] >= 128) {
+        frame[colour(o)]++;
+        frames++;
+      } else if (!mask[o] && !this.a[o] && d > 3 * k) {
+        behind[colour(o)]++;
+        behinds++;
+      }
+    }
+    if (Math.min(frames, behinds) < 300 * k * k) return;
+    const isBehind = (o: number) => {
+      const c = colour(o);
+      return behind[c] / behinds > 2 * (frame[c] / frames) + 0.0005;
+    };
+    // out from the tyre in each direction, to where the first run of background colours ends
+    const rays: { o: number; d: number }[][] = Array.from({ length: BINS }, () => []);
+    for (const { o, d, bin } of strip) rays[bin].push({ o, d });
+    const ends = rays.map((ray) => {
+      let end = 0;
+      let run = 0;
+      for (const { o, d } of ray.sort((p, q) => p.d - q.d)) {
+        if (isBehind(o)) {
+          run++;
+          end = d;
+        } else if (d - end > (run ? 2 : 4.5)) break;
+      }
+      return run >= 2 ? end : 0;
+    });
+    // What its neighbours say too: one direction may start on a letter, or on a leaf. And a strip does
+    // not stop and start again within a few degrees.
+    const within = (v: readonly number[], n: number, of: (about: number[]) => number) =>
+      v.map((_, b) => {
+        const about: number[] = [];
+        for (let d = -n; d <= n; d++)
+          if (rays[(b + d + BINS) % BINS].length) about.push(v[(b + d + BINS) % BINS]);
+        return about.length ? of(about) : 0;
+      });
+    const usual = within(ends, 5, (about) => about.sort((p, q) => p - q)[about.length >> 1]);
+    const even = within(
+      within(usual, 7, (about) => Math.max(...about)),
+      7,
+      (about) => Math.min(...about),
+    );
+    for (const { o, d, bin } of strip) {
+      if (!even[bin]) continue;
+      const v = Math.round(Math.min(1, Math.max(0, d - even[bin] - 0.3)) * 255);
+      if (v < mask[o]) mask[o] = v;
+    }
+  }
+
+  /** How far a pixel of the box is outside a ring, in photo pixels along the wheel's long axis. */
+  private off(i: number, j: number, edge: Ellipse, round: ReturnType<typeof toRound>): number {
+    const dx = this.x0 + i + 0.5 - edge.cx;
+    const dy = this.y0 + j + 0.5 - edge.cy;
+    return Math.hypot(round.a * dx + round.b * dy, round.c * dx + round.d * dy) - edge.r;
+  }
+
+  /**
+   * Makes a mask of the frame whole: slits and holes in it closed, which are the model's doubts and
+   * not gaps in a frame, and specks that belong to nothing taken off.
+   */
+  private whole(mask: Uint8Array, where: (i: number, j: number) => boolean) {
+    const { w, h } = this;
+    const k = this.plane.pxPerMm;
+    const near = Math.max(1, Math.round(3 * k));
+    /** The most, or the least, within `near` pixels each way: across, then down. */
+    const spread = (from: Uint8Array, most: boolean) => {
+      const along = (v: Uint8Array, step: number, n: number, starts: number, next: number) => {
+        const to = new Uint8Array(v.length);
+        for (let s = 0; s < starts; s++) {
+          const o = s * next;
+          let count = 0;
+          const on = (i: number) => (i >= 0 && i < n ? (v[o + i * step] ? 1 : 0) : most ? 0 : 1);
+          for (let i = -near; i < near; i++) count += on(i);
+          for (let i = 0; i < n; i++) {
+            count += on(i + near);
+            to[o + i * step] = (most ? count > 0 : count === 2 * near + 1) ? 1 : 0;
+            count -= on(i - near);
+          }
+        }
+        return to;
+      };
+      return along(along(from, 1, w, h, w), w, h, w, 1);
+    };
+    const on = mask.map((v) => (v >= 128 ? 1 : 0));
+    const closed = spread(spread(on, true), false);
+    for (let o = 0; o < w * h; o++) if (closed[o] && !on[o] && where(o % w, (o / w) | 0)) mask[o] = 255;
+    // pieces under half a square centimetre go; gaps under four, with frame all round them, are filled
+    for (const [marked, size, to] of [
+      [true, 50, 0],
+      [false, 400, 255],
+    ] as const) {
+      const seen = new Uint8Array(w * h);
+      for (let start = 0; start < w * h; start++) {
+        if (seen[start] || mask[start] >= 128 !== marked) continue;
+        const patch = [start];
+        seen[start] = 1;
+        let open = false;
+        for (let g = 0; g < patch.length; g++) {
+          const o = patch[g];
+          const i = o % w;
+          const j = (o / w) | 0;
+          if (i === 0 || j === 0 || i === w - 1 || j === h - 1 || !where(i, j)) open = true;
+          for (const q of [i > 0 ? o - 1 : -1, i < w - 1 ? o + 1 : -1, o - w, o + w]) {
+            if (q < 0 || q >= w * h || seen[q] || mask[q] >= 128 !== marked) continue;
+            seen[q] = 1;
+            patch.push(q);
+          }
+        }
+        if (patch.length < size * k * k && (marked || !open)) for (const o of patch) mask[o] = to;
+      }
+    }
   }
 
   /** A mask as the model gave it, where `where` allows. */
   mask<E>(view: View<E>, m: Float32Array, where: (x: number, y: number) => boolean) {
     this.each((x, y, px, py) => (where(x, y) ? view.valueAt(m, px, py) * 0.6 : -9));
   }
+}
+
+/** A patch of strange colour on a wheel's ring: its pixels, and the stretch of the ring they take up. */
+interface Marks {
+  patch: number[];
+  /** From where to where along the ring, in degrees, the first of them from 0 to 360. */
+  from: number;
+  to: number;
+  /** And across it, in millimetres from the hub. */
+  low: number;
+  high: number;
+  /** Whether its colours are also met beside the wheel, where a petal's or a leaf's would be. */
+  met: boolean;
+}
+
+function marksOf(patch: number[], at: readonly P2[], met: boolean): Marks {
+  const middle = Math.atan2(at[0][1], at[0][0]);
+  let from = 0;
+  let to = 0;
+  let low = Infinity;
+  let high = 0;
+  for (const [x, y] of at) {
+    let d = Math.atan2(y, x) - middle;
+    if (d > Math.PI) d -= 2 * Math.PI;
+    if (d < -Math.PI) d += 2 * Math.PI;
+    from = Math.min(from, d);
+    to = Math.max(to, d);
+    const r = Math.hypot(x, y);
+    low = Math.min(low, r);
+    high = Math.max(high, r);
+  }
+  const start = (((middle + from) * 180) / Math.PI + 360) % 360;
+  return { patch, from: start, to: start + ((to - from) * 180) / Math.PI, low, high, met };
+}
+
+/**
+ * Which patches are print: a word runs along the ring as a band, much longer than it is high, its
+ * letters one after another at the same height. A petal or a leaf on its own does not.
+ */
+function printed(marks: Marks[]): number[] {
+  const GAP_MM = 22;
+  const left = [...marks].sort((p, q) => p.from - q.from);
+  const found: number[] = [];
+  while (left.length) {
+    const word = [left.shift() as Marks];
+    let { to, low, high } = word[0];
+    const { from } = word[0];
+    for (let more = true; more;) {
+      more = false;
+      for (let i = 0; i < left.length; i++) {
+        const next = left[i];
+        const shared = Math.min(high, next.high) - Math.max(low, next.low);
+        const gap = ((next.from - to) * Math.PI * low) / 180;
+        if (gap > GAP_MM || shared < 0.5 * Math.min(high - low, next.high - next.low)) continue;
+        word.push(next);
+        left.splice(i, 1);
+        to = Math.max(to, next.to);
+        low = Math.min(low, next.low);
+        high = Math.max(high, next.high);
+        more = true;
+        break;
+      }
+    }
+    // a petal can be long too, but not as long as a word is, and as straight along the ring
+    const longer = word.some((m) => m.met) ? 4.5 : 2.6;
+    if (((to - from) * Math.PI * low) / 180 > longer * (high - low))
+      found.push(...word.flatMap((m) => m.patch));
+  }
+  return found;
+}
+
+/** Directions round a wheel, half a degree each: 0 is forward and a quarter of them on is up. */
+const BINS = 720;
+
+/** Where a wheel goes into grass and comes out of it again: the line between the two, in millimetres. */
+interface GroundLine {
+  x: number;
+  y: number;
+  slope: number;
+  /** The first direction and how many on from it are in the grass. */
+  from: number;
+  span: number;
+}
+
+/**
+ * Where a tyre stands in something: blades of grass or leaves cross its edge again and again along
+ * the bottom. Between the blades its edge can still be seen, but a taller tyre would stand in the
+ * same grass, so all below the line from where it goes in to where it comes out counts as in front.
+ *
+ * @param over  the directions in which something crosses the tyre's edge
+ * @param outer the tyre's radius
+ */
+function groundLines(over: readonly boolean[], outer: number): GroundLine[] {
+  const lines: GroundLine[] = [];
+  const at = (d: number): P2 => {
+    const a = (2 * Math.PI * (d + 0.5)) / BINS;
+    return [outer * Math.cos(a), outer * Math.sin(a)];
+  };
+  const GAP = 28;
+  // the bottom of the wheel, from 60 degrees one side of straight down to 60 the other
+  let first = -1;
+  let last = -1;
+  const close = () => {
+    if (first >= 0 && last - first >= 24) {
+      const [x, y] = at(first);
+      const [u, v] = at(last);
+      lines.push({ x, y, slope: (v - y) / (u - x), from: first, span: last - first });
+    }
+    first = -1;
+  };
+  for (let d = (BINS * 210) / 360; d <= (BINS * 330) / 360; d++) {
+    if (!over[d]) continue;
+    if (first >= 0 && d - last > GAP) close();
+    if (first < 0) first = d;
+    last = d;
+  }
+  close();
+  return lines;
 }
 
 /** A mask without anything under about three of its cells wide: spokes that came along with a part. */
@@ -760,6 +1226,31 @@ function withoutThreads(m: Float32Array): Float32Array {
   return out;
 }
 
+/** A mask without its scraps: pieces that stand apart from it and are under a tenth of the largest. */
+function withoutScraps(m: Float32Array): Float32Array {
+  const seen = new Uint8Array(m.length);
+  const pieces: number[][] = [];
+  for (let start = 0; start < m.length; start++) {
+    if (seen[start] || m[start] <= 0) continue;
+    const piece = [start];
+    seen[start] = 1;
+    for (let g = 0; g < piece.length; g++) {
+      const o = piece[g];
+      const x = o % M;
+      for (const q of [x > 0 ? o - 1 : -1, x < M - 1 ? o + 1 : -1, o - M, o + M]) {
+        if (q < 0 || q >= m.length || seen[q] || m[q] <= 0) continue;
+        seen[q] = 1;
+        piece.push(q);
+      }
+    }
+    pieces.push(piece);
+  }
+  const least = Math.max(0, ...pieces.map((p) => p.length)) / 10;
+  const out = m.slice();
+  for (const piece of pieces) if (piece.length < least) for (const o of piece) out[o] = -20;
+  return out;
+}
+
 /** The best of an answer's four masks that is about the right size and in about the right place. */
 function pick<E>(
   view: View<E>,
@@ -776,6 +1267,47 @@ function pick<E>(
     if (!best || answer.iou[j] > best.score) best = { m: m.slice(), score: answer.iou[j] };
   }
   return best;
+}
+
+/**
+ * The front derailleur, on a bike with two chainrings: a box a few centimetres across that stands
+ * over the back of the rings, against the seat tube, and half over the tyre. The tyre behind it and
+ * the gap before the seat tube are as easily pointed at by mistake, but the one lies all on the
+ * wheel and the other not at all.
+ *
+ * @param rings the chainring
+ * @param outer the rear tyre's radius, in millimetres
+ */
+async function frontDerailleur<E>(
+  view: View<E>,
+  rings: Disc,
+  outer: number,
+): Promise<{ m: Float32Array; score: number } | null> {
+  const up = Math.max(95, rings.r) + 52;
+  for (const deg of [106, 98, 88, 78, 114]) {
+    const [x, y] = polar(up, deg);
+    const answer = await view.ask(
+      [[rings.x + x, rings.y + y]],
+      [polar(outer - 12, 40), polar(outer - 12, -14)],
+    );
+    const found = pick(view, answer, 2400, 6800, (cx, cy) => {
+      const r = Math.hypot(cx, cy);
+      return r > outer - 18 && r < outer + 40 && cy > -12 && cy < 115;
+    });
+    if (!found || found.score < 0.8) continue;
+    // how much of it lies over the tyre
+    let over = 0;
+    let all = 0;
+    for (let r = outer - 60; r < outer + 90; r += 5) {
+      for (let a = -12; a < 24; a += 1) {
+        if (view.value(found.m, polar(r, a)) <= 0) continue;
+        all++;
+        if (r < outer) over++;
+      }
+    }
+    if (over > 0.05 * all) return found;
+  }
+  return null;
 }
 
 /**
@@ -868,7 +1400,9 @@ export async function findFront<E>(
     look: [0.3, 0.42, 0.54, 0.65, 0.75, 0.85, 0.94],
   });
   if (stay) {
-    rp.bar(stay, 0.1, 1.02);
+    // up to the seat tube, which a tall tyre stands closer to; from an angle the stay starts off to
+    // one side of the hub, and its line has further to go
+    rp.bar(stay, 0.1, Math.max(1.02, reach(stay, outerEdge(rearW).r / rearPlane.pxPerMm + 6)));
     const [hx, hy] = stay.from;
     rp.mask(rv, withoutThreads(stay.m), (x, y) => Math.hypot(x - hx, y - hy) < 80);
     rearParts.push({ name: 'seat stay', score: stay.score });
@@ -892,6 +1426,19 @@ export async function findFront<E>(
     rp.mask(rv, withoutThreads(chainstay.m), (x, y) => Math.hypot(x - hx, y - hy) < 80);
     rearParts.push({ name: 'chainstay', score: chainstay.score });
   }
+  // From an angle the stays meet off to one side of the hub, clear of the cassette, and curve into
+  // each other there: asked for as one piece.
+  if (angled && stay && chainstay) {
+    const both = [middleOf(stay, 0.22), middleOf(chainstay, 0.22)];
+    const joined = pick(rv, await rv.ask(both, [...not, polar(165, 150)]), 3000, 70000, () => true);
+    if (joined && both.every((p) => rv.value(joined.m, p) > 0))
+      rp.mask(
+        rv,
+        withoutThreads(joined.m),
+        (x, y) =>
+          both.some(([u, v]) => Math.hypot(x - u, y - v) < 140) && x < Math.max(both[0][0], both[1][0]),
+      );
+  }
   step?.(0.65);
 
   // the chainring and crank, from the bottom bracket
@@ -910,6 +1457,15 @@ export async function findFront<E>(
     rearParts.push({ name: 'chainring and crank', score: ring.score });
   }
   if (disc && disc.r > 50 && disc.r < 135) rp.disc(disc, 2.5); // the teeth, which the model trims
+  const changer = disc && (await frontDerailleur(rv, disc, outerEdge(rearW).r / rearPlane.pxPerMm));
+  if (changer) {
+    rp.mask(
+      rv,
+      withoutScraps(withoutThreads(changer.m)),
+      (x, y) => Math.hypot(x, y) > RIM_EDGE_RADIUS_MM - 40,
+    );
+    rearParts.push({ name: 'front derailleur', score: changer.score });
+  }
   step?.(0.72);
 
   // the cassette: the roundest thing about the hub, on the side where nothing else is in front of it
@@ -957,23 +1513,39 @@ export async function findFront<E>(
   if (roundest > 0.35) rearParts.push({ name: 'cassette', score: roundest });
   else hubMm = 70; // not made out: about an ordinary cassette
   rp.disc({ x: 0, y: 0, r: hubMm }, 0);
-  step?.(0.82);
+  step?.(0.8);
 
-  // the derailleur: whatever is found hanging under the hub, short of the rim
+  // the derailleur: whatever is found hanging under the hub, short of the rim. It is the nearest part
+  // to the camera on the whole bike, so from an angle it hangs well to one side, and may cover the rim.
+  // Its cage is not asked about there: that far off, the question falls on what is behind the wheel.
+  const hung: P2 = angled ? back(rearW, rearPlane, 84) : [0, 0];
   const hanging: { m: Float32Array; score: number }[] = [];
-  for (const p of [
+  const under: P2[] = [
     [8, -58],
-    [25, -125],
     [-28, -72],
     [5, -100],
-  ] as const) {
-    const answer = await rv.ask([p], [...not, polar(235, -90), polar(205, -20)]);
-    const found = pick(rv, answer, 1400, 24000, (x, y) => y < -28 && Math.hypot(x, y) < 185);
-    if (found && found.score > 0.7) hanging.push({ m: withoutThreads(found.m), score: found.score });
+  ];
+  if (!angled) under.push([25, -125]);
+  for (const p of under) {
+    const answer = await rv.ask(
+      [[hung[0] + p[0], hung[1] + p[1]]],
+      [...not, polar(235, -90), polar(205, -20)],
+    );
+    const most = 24000 / (angled ? rearW.shape.q : 1);
+    const found = pick(rv, answer, 1400, most, (x, y) => {
+      return y < hung[1] - 28 && Math.hypot(x - hung[0], y - hung[1]) < 185;
+    });
+    if (found && found.score > 0.7)
+      hanging.push({ m: withoutScraps(withoutThreads(found.m)), score: found.score });
   }
-  for (const part of hanging) rp.mask(rv, part.m, (x, y) => y < 10 && Math.hypot(x, y) < 235);
+  for (const part of hanging)
+    rp.mask(
+      rv,
+      part.m,
+      (x, y) => y < hung[1] + (angled ? 40 : 10) && Math.hypot(x - hung[0], y - hung[1]) < 235,
+    );
   if (hanging.length) rearParts.push({ name: 'derailleur', score: Math.max(...hanging.map((q) => q.score)) });
-  step?.(0.95);
+  step?.(0.86);
 
   // the chain, top run and bottom
   if (disc && disc.r > 40) {
@@ -984,7 +1556,7 @@ export async function findFront<E>(
       rearParts.push({ name: upper ? 'upper chain' : 'lower chain', score: run.score / 17 });
     }
   }
-  step?.(1);
+  step?.(0.88);
 
   // --- and whatever else breaks the ring of either wheel
   for (const [painter, view, wheel, ring, parts] of [
@@ -993,18 +1565,50 @@ export async function findFront<E>(
   ] as const) {
     if (!ring) continue;
     const found = await findBreaks(view, px, W, H, wheel, ring);
-    painter.breaks(view, W, wheel, ring, found);
-    if (found.things.length)
-      parts.push({
-        name: `${found.things.length} more`,
-        score: Math.min(...found.things.map((t) => t.score)),
-      });
+    const more = found.things.filter((t) => !painter.has(view, t.m, wheel));
+    painter.breaks(view, px, W, wheel, ring, found);
+    if (more.length)
+      parts.push({ name: `${more.length} more`, score: Math.min(...more.map((t) => t.score)) });
   }
+
+  step?.(0.92);
+
+  // --- the frame past each tyre, for a wider one to go behind
+  const besideRear = rp.beside(
+    rv,
+    px,
+    W,
+    rearW,
+    how.rearRing,
+    await findBeside(rv, W, H, rearW, 'rear', null),
+    true,
+  );
+  const bracket = frontPlane.fromPhoto(...rearPlane.toPhoto(403, -72));
+  const besideFront = fp.beside(
+    fv,
+    px,
+    W,
+    frontW,
+    how.frontRing,
+    await findBeside(fv, W, H, frontW, 'front', [polar(400, 118), bracket]),
+    false,
+  );
+
+  step?.(1);
 
   const { x0, y0, w, h, a } = rp;
   return {
-    rear: { x0, y0, w, h, a, parts: rearParts, ring: disc ?? undefined, hubMm },
-    front: { x0: fp.x0, y0: fp.y0, w: fp.w, h: fp.h, a: fp.a, parts: frontParts, hubMm: angled ? 40 : 13 },
+    rear: { x0, y0, w, h, a, beside: besideRear, parts: rearParts, ring: disc ?? undefined, hubMm },
+    front: {
+      x0: fp.x0,
+      y0: fp.y0,
+      w: fp.w,
+      h: fp.h,
+      a: fp.a,
+      beside: besideFront,
+      parts: frontParts,
+      hubMm: angled ? 40 : 13,
+    },
   };
 }
 

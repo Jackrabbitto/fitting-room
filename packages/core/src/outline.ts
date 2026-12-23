@@ -503,7 +503,9 @@ export function linesRound(
 /**
  * Reads a wheel again from the ring the model sees, and the photo's edges beside it.
  *
- * Returns null, and the first reading should stand, when no ring worth the name was seen.
+ * Returns null when no ring worth the name was seen. Where one was, but the photo's edges bear out
+ * the first reading better, there is no new `wheel` and the first should stand; the model's mask of
+ * the ring is still worth having, as it shows what breaks it.
  *
  * @param free  directions, in degrees up from forward, where nothing stands in front of the rim: one
  *              set of them, or several to ask about in turn when it is not known which are clear
@@ -516,7 +518,7 @@ export async function sharpen<E>(
   first: WheelReading,
   free: readonly number[] | readonly (readonly number[])[],
   loose?: { q: number; off: number },
-): Promise<{ wheel: WheelReading; mask: Float32Array } | null> {
+): Promise<{ wheel?: WheelReading; mask: Float32Array } | null> {
   const k = view.plane.pxPerMm;
   const tyreMm = (first.tyre?.r ?? first.inner.r * 1.3) / k;
   // The first reading may have taken the wrong ring for the rim's inner edge, but it knows the
@@ -591,7 +593,7 @@ export async function sharpen<E>(
 
   // Better than the first reading only if the photo's edges bear it out better.
   const now = borne(photo, { shape: rings.shape, inner: rings.inner, tyre: rings.outer });
-  if (now <= borne(photo, first)) return null;
+  if (now <= borne(photo, first)) return { mask: best.m };
 
   const back = 1 / photo.k;
   const inner = { ...rings.inner, support: rings.innerSupport, strength: 20 };
