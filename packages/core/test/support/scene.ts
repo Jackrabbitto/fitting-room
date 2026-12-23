@@ -63,7 +63,12 @@ export interface Extras {
   petal?: boolean;
   /** A lawn the wheels stand in, its blades coming up in front of both tyres. */
   lawn?: boolean;
+  /** Gravel in place of the plain wall: grains of `GRAIN` photo pixels, each its own shade. */
+  gravel?: boolean;
 }
+
+/** How large the gravel's grains are, in photo pixels. */
+export const GRAIN = 3;
 
 /** Where the lettering is on the front tyre: its first direction and its last, and how far out, in millimetres. */
 export const PRINT = { from: -0.95, to: -0.45, low: 326, high: 336 };
@@ -138,6 +143,16 @@ export function scene(
   wheels.setTransform(1, 0, 0, 1, 0, 0);
   wheels.fillStyle = css('wall');
   wheels.fillRect(0, 0, W, H);
+  if (extras.gravel) {
+    const ground = wheels.getImageData(0, 0, W, H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const v = Math.sin(Math.floor(x / GRAIN) * 12.9898 + Math.floor(y / GRAIN) * 78.233) * 43758.5453;
+        for (let c = 0; c < 3; c++) ground.data[(y * W + x) * 4 + c] += 40 * (v - Math.floor(v)) - 20;
+      }
+    }
+    wheels.putImageData(ground, 0, 0);
+  }
   wheels.restore();
   for (const hub of [0, wheelbase]) {
     const [cx, cy] = at(hub, 0, 0);

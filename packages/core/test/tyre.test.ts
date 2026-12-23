@@ -15,6 +15,7 @@ import {
 import {
   COLOUR,
   colourSegmenter,
+  GRAIN,
   LAWN,
   PETAL,
   PRINT,
@@ -25,23 +26,28 @@ import {
   type Scene,
 } from './support/scene.ts';
 
-const { W, H, pxPerMm, wheelbase } = SCENE;
+const { pxPerMm, wheelbase } = SCENE;
 /** The drawn tyre's own width, from how far it stands past the rim. */
 const OWN_MM = (TYRE_MM - RIM_EDGE_RADIUS_MM + 6) / 1.04;
 
 /** A drawn bike, studied, with both tyres ready to be drawn again. */
 class Drawn {
+  readonly W: number;
+  readonly H: number;
   readonly s: Scene;
   readonly model: ReturnType<typeof colourSegmenter>;
   study!: BikeStudy;
   layers!: Record<'rear' | 'front', TyreLayer>;
 
-  constructor(extras: Extras, model: Parameters<typeof colourSegmenter>[0] = {}) {
-    this.s = scene(false, undefined, SCENE, extras);
+  constructor(extras: Extras, model: Parameters<typeof colourSegmenter>[0] = {}, size = SCENE) {
+    this.W = size.W;
+    this.H = size.H;
+    this.s = scene(false, undefined, size, extras);
     this.model = colourSegmenter(model);
   }
 
   async ready() {
+    const { W, H } = this;
     const { px, bike } = this.s;
     const grey = { g: toGray(px, W, H), W, H, k: 1 };
     this.study = await studyBike(px, W, H, grey, bike, this.model, { wheelbaseMm: wheelbase });
@@ -59,6 +65,7 @@ class Drawn {
 
   /** The photo with a tyre this wide on one wheel, and which of its pixels were drawn over. */
   draw(which: 'rear' | 'front', widthMm: number, how: Partial<TyreLook> = {}) {
+    const { W, H } = this;
     const layer = this.layers[which];
     const tall = layer.tall + (tyreStandsMm(widthMm) - tyreStandsMm(OWN_MM)) * layer.pxPerMm;
     const over = new Uint8ClampedArray(layer.w * layer.h * 4);
@@ -79,6 +86,7 @@ class Drawn {
 
   /** Every pixel near a wheel, with its distance from the hub in millimetres and its direction in degrees. */
   *near(which: 'rear' | 'front', from: number, to: number) {
+    const { W, H } = this;
     const { inner, shape } = this.s.bike[which === 'rear' ? 'left' : 'right'];
     const m = toRound(shape);
     // straight up on the bike is straight up the photo, or near enough, on a wheel this little turned
@@ -93,6 +101,11 @@ class Drawn {
         yield { p: y * W + x, mm, deg: ((Math.atan2(-v, u) * 180) / Math.PI + 360) % 360 };
       }
     }
+  }
+
+  /** Whether a pixel is in the body of a part. Its edge is half wall already, and may be drawn either way. */
+  solid(p: number) {
+    return [p, p - 1, p + 1, p - this.W, p + this.W].every((q) => this.s.front[q]);
   }
 
   /** The mean colour of a band round a wheel, over directions nothing stands in front of. */
@@ -146,8 +159,7 @@ describe('another tyre', () => {
       let there = 0;
       let kept = 0;
       for (const { p } of bike.near(which, RIM_EDGE_RADIUS_MM + 3, RIM_EDGE_RADIUS_MM + tyreStandsMm(50))) {
-        // the body of each part: its edge is half wall already, and may be drawn either way
-        if ([p, p - 1, p + 1, p - W, p + W].some((q) => !bike.s.front[q])) continue;
+        if (!bike.solid(p)) continue;
         there++;
         if (!touched[p] || like(at(px, p), at(bike.s.px, p)) < 12) kept++;
       }
@@ -280,6 +292,75 @@ describe('a bike standing in grass', () => {
       }
       expect(lawn).toBeGreaterThan(300);
       expect(covered / lawn).toBeLessThan(0.12);
+    }
+  });
+});
+
+describe('a bike on gravel, on a tyre much lower than its own', () => {
+  /** Lower by about as much as a road tyre is than a gravel one. */
+  const LOW = 19;
+  const low = RIM_EDGE_RADIUS_MM + tyreStandsMm(LOW);
+
+  describe('with ground all round it', () => {
+    const bike = new Drawn({ frame: true, gravel: true });
+    beforeAll(() => bike.ready());
+
+    for (const which of ['rear', 'front'] as const) {
+      it(`draws in ground as sharp as the rest behind the ${which} tyre`, () => {
+        const { px } = bike.draw(which, LOW);
+        const [a, b] = CLEAR[which];
+        const { inner } = bike.s.bike[which === 'rear' ? 'left' : 'right'];
+        // How much the ground changes from one grain to the next, outward and along. The ground itself
+        // changes as much either way; pulled out by half as much again, two thirds as much outward. On
+        // real gravel it starts to look smeared at about 1.3 times.
+        let outward = 0;
+        let along = 0;
+        for (const { p, deg } of bike.near(which, low + 4, TYRE_MM + 2)) {
+          if (deg < a || deg > b) continue;
+          const x = p % bike.W;
+          const y = (p / bike.W) | 0;
+          const [dx, dy] = [x + 0.5 - inner.cx, y + 0.5 - inner.cy];
+          const r = Math.hypot(dx, dy);
+          const [ox, oy] = [Math.round((GRAIN * dx) / r), Math.round((GRAIN * dy) / r)];
+          outward += (px[p * 4] - px[((y + oy) * bike.W + x + ox) * 4]) ** 2;
+          along += (px[p * 4] - px[((y + ox) * bike.W + x - oy) * 4]) ** 2;
+        }
+        expect(outward / along).toBeGreaterThan(1 / 1.3);
+      });
+
+      it(`leaves the frame about the ${which} wheel where it is`, () => {
+        const { px } = bike.draw(which, LOW);
+        let there = 0;
+        let moved = 0;
+        for (const { p } of bike.near(which, low, TYRE_MM + 130)) {
+          if (!bike.solid(p)) continue;
+          there++;
+          if (like(at(px, p), at(bike.s.px, p)) > 12) moved++;
+        }
+        expect(there).toBeGreaterThan(5000);
+        expect(moved / there).toBeLessThan(0.02);
+      });
+    }
+  });
+
+  it('leaves the ground as it is where the photo ends just under the wheels', async () => {
+    const bike = new Drawn({ gravel: true }, {}, { ...SCENE, H: 912 });
+    await bike.ready();
+    const { W, H } = bike;
+    for (const which of ['rear', 'front'] as const) {
+      const { px, touched } = bike.draw(which, LOW);
+      const { cx } = bike.s.bike[which === 'rear' ? 'left' : 'right'].inner;
+      let drawn = 0;
+      let moved = 0;
+      for (let x = Math.round(cx - 90); x < cx + 90; x++) {
+        for (let y = H - 3; y < H; y++) {
+          const p = y * W + x;
+          drawn += touched[p];
+          moved += Math.abs(px[p * 4] - bike.s.px[p * 4]);
+        }
+      }
+      expect(drawn).toBeGreaterThan(0);
+      expect(moved / (180 * 3)).toBeLessThan(5);
     }
   });
 });

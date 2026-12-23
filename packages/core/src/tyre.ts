@@ -67,8 +67,8 @@ export interface TyreLayer {
   /** Where the old tyre really ends, all the way round, in the terms of `across`: 1 or a little more. */
   ends: Float32Array;
   /**
-   * And how far out what lies past it can be drawn in from: as far as `far`, or to the frame where
-   * that stands beside the tyre, since the frame stays where it is.
+   * And how far out what lies past it can be drawn in from: as far as `far`, or to whatever has to
+   * stay where it is, the frame beside the tyre or the photo's own edge.
    */
   stops: Float32Array;
   /** What white comes out as in this photo. */
@@ -81,8 +81,13 @@ const EVEN_TURNS = 180;
 const EVEN_ROWS = 8;
 /** The tallest tyre that can be drawn, past the rim's edge, in millimetres: a 60 mm one. */
 const MOST_MM = 57;
-/** How far past the old tyre the surroundings are drawn in after a lower one, in millimetres. */
-const FAR_MM = 46;
+/**
+ * How far past the old tyre the surroundings are drawn in after a lower one, in millimetres. Much
+ * nearer, and what fills the gap is pulled out so far that gravel looks smeared.
+ */
+const FAR_MM = 100;
+/** Directions this near the frame, in degrees, may meet it further out than it was looked for. */
+const NEAR_FRAME_DEG = 30;
 /**
  * The old tyre may reach this far past the ring the ruler fits to it, by its knobs or by the ring
  * being a little out: at least the first, and the second at most. None of it is to be left behind.
@@ -398,17 +403,31 @@ export function prepareTyre(
   // --- what lies past it, from where the old tyre really ends in each direction
   const near = unroll(NEAR_TURNS, NEAR_ROWS, 1, 1 + (PAST_MM[1] * 2 * pxPerMm) / tall, hides);
   const ends = tyreEnds(near.v, near.known, even).map((mm) => 1 + (1.6 + mm * pxPerMm) / tall);
-  const beside = maskAt(front, front.beside);
-  const stops = evenly(
-    ends.map((end, j) => {
-      const a = (2 * Math.PI * (j + 0.5)) / NEAR_TURNS;
+  /** How far out from the old tyre's end, in each direction, before a place where nothing may be moved. */
+  const until = (stays: (x: number, y: number, way: number) => boolean) =>
+    ends.map((end, way) => {
+      const a = (2 * Math.PI * (way + 0.5)) / NEAR_TURNS;
       const [ac, as] = [Math.cos(a), Math.sin(a)];
       for (let t = 1; t < 1 + far; t += 0.7 / tall) {
-        const [x, y] = placeOf(t, ac, as);
-        if (beside(Math.floor(x), Math.floor(y)) > 127) return Math.max(end, t);
+        const [x, y] = placeOf(t, ac, as).map(Math.floor);
+        if (stays(x, y, way)) return Math.max(end, t);
       }
       return 1 + far;
-    }),
+    });
+  const beside = maskAt(front, front.beside);
+  const framed = evenly(
+    until((x, y) => beside(x, y) > 127).map((t) => (t < 1 + far ? 1 : 0)),
+    Math.round((NEAR_FRAME_DEG * NEAR_TURNS) / 360),
+    0,
+    Math.max,
+  );
+  const lookedAt = (x: number, y: number) =>
+    x >= front.x0 && y >= front.y0 && x < front.x0 + front.w && y < front.y0 + front.h;
+  const stops = evenly(
+    until(
+      (x, y, way) =>
+        x < 0 || y < 0 || x >= W || y >= H || beside(x, y) > 127 || (framed[way] > 0 && !lookedAt(x, y)),
+    ),
     4,
     6,
     Math.min,
