@@ -36,6 +36,12 @@ const OWN = 'own-';
 export const isOwn = (key: string | null): key is string => key?.startsWith(OWN) ?? false;
 /** A name to keep a new photo of the rider's under. The later the photo, the later the name in the alphabet. */
 export const ownKey = (): string => OWN + Date.now().toString(36);
+/** The day one of the rider's own photos was brought, in words. */
+export const dayOf = (key: string): string =>
+  new Date(parseInt(key.slice(OWN.length), 36)).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  });
 
 const isBike = (one: unknown): one is BikeNotes => {
   const { settled, open } = (one ?? {}) as Partial<BikeNotes>;

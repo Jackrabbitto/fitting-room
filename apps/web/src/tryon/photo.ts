@@ -111,10 +111,12 @@ declare const __HAS_SAMPLES__: boolean;
 
 /**
  * The sample photos this build carries, if any. They are riders' own photos, lent for a private
- * preview: they are not in the repository, so most builds carry none and do not go looking.
+ * preview: they are not in the repository, so most builds carry none and do not go looking, unless
+ * the address says to (`?photos`), as for the makers' pictures. `?drawn` asks for the drawn bike.
  */
 export async function loadSamples(): Promise<Sample[]> {
-  if (!__HAS_SAMPLES__ || new URLSearchParams(window.location.search).has('drawn')) return [];
+  const asked = new URLSearchParams(window.location.search);
+  if (asked.has('drawn') || !(__HAS_SAMPLES__ || asked.has('photos'))) return [];
   try {
     const answer = await fetch(new URL('real/samples.json', document.baseURI));
     if (!answer.ok) return [];

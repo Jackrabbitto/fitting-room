@@ -58,15 +58,13 @@ export function SideRow({
                 <b>{facts.depth}</b> mm
               </span>
             )}
-            <span>
-              {facts.weight ? (
-                <>
-                  <b>{facts.weight}</b> g
-                </>
-              ) : (
-                'No weight'
-              )}
-            </span>
+            {facts.weight ? (
+              <span>
+                <b>{facts.weight}</b> g
+              </span>
+            ) : (
+              facts.source && <span>No weight given</span>
+            )}
             {!brief && facts.source && (
               <a className="link" href={facts.source} target="_blank" rel="noreferrer noopener">
                 Source

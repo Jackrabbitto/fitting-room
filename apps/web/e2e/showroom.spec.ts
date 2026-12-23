@@ -584,7 +584,7 @@ test.describe('the showroom', () => {
     await tab(page, 'Wheels').click();
     await expect(depth(page, 'rear')).toHaveText('56'); // read off the photo
     await choice(page, 'Wheelset', 'ENVE SES 4.5 Pro').click();
-    await expect(photo).toHaveAttribute('data-drawn', 'frame.png|wheel.png');
+    await expect(photo).toHaveAttribute('data-drawn', 'frame.png|red.png');
     await expect(page.getByTestId('credit')).toHaveText('Photo Cervélo · wheels ENVE · private preview');
     await expect(depth(page, 'rear')).toHaveText('55');
     await expect(page.getByTestId('photo-note')).toContainText('Only the rims and spokes change');

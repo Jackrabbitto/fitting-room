@@ -20,11 +20,12 @@ export function usePictures(wanted: readonly WheelChoice[]): {
         try {
           const [rear, front] = await Promise.all([wheelPicture(photos.rear), wheelPicture(photos.front)]);
           if (!live) return;
-          // only what is wanted is held: each pair is some fifty megabytes
-          setPictures((was) => ({
-            ...Object.fromEntries(wanted.flatMap((w) => (was[w.set.id] ? [[w.set.id, was[w.set.id]]] : []))),
-            [set.id]: { rear, front },
-          }));
+          setPictures((was) => {
+            // only what is wanted is held: each pair is some fifty megabytes
+            const held = wanted.flatMap((w) => (was[w.set.id] ? [[w.set.id, was[w.set.id]] as const] : []));
+            // one that is held already stays the very same, so that a wheel that is on is not drawn again
+            return { [set.id]: { rear, front }, ...Object.fromEntries(held) };
+          });
         } catch {
           failed = true;
         }

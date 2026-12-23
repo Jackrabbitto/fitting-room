@@ -1,5 +1,6 @@
 import { createCanvas } from '@napi-rs/canvas';
 import type { Page } from '@playwright/test';
+import { drawing } from './drawings.ts';
 
 /*
  * Stand-in photos for the checks. Makers' photos are not in the repository, so the photo view is
@@ -64,20 +65,32 @@ const stock = png(W, H, (c) => {
   for (const w of [REAR, FRONT]) ring(c, w.cx, w.cy, EDGE, RIM_IN, '#777777');
 });
 
-/** A wheel to put in: a red rim with a white mark at 12 o'clock, and four spokes. */
-const wheel = png(220, 220, (c) => {
-  ring(c, 110, 110, 100, 78, '#cc2222');
-  c.fillStyle = '#ffffff';
-  c.fillRect(102, 12, 16, 16);
-  c.strokeStyle = '#333333';
-  c.lineWidth = 3;
-  c.beginPath();
-  c.moveTo(110, 32);
-  c.lineTo(110, 188);
-  c.moveTo(32, 110);
-  c.lineTo(188, 110);
-  c.stroke();
-});
+/** The wheels to put in are told apart by the colour of their rims. */
+export const COLOURS = {
+  red: '#cc2222',
+  yellow: '#c8ad14',
+  green: '#1c9c3a',
+  cyan: '#17a5bb',
+  blue: '#2a50dc',
+  magenta: '#bf2bbf',
+} as const;
+export type Colour = keyof typeof COLOURS;
+
+/** A wheel to put in: a coloured rim with a white mark at 12 o'clock, and four spokes. */
+const wheel = (colour: Colour) =>
+  png(220, 220, (c) => {
+    ring(c, 110, 110, 100, 78, COLOURS[colour]);
+    c.fillStyle = '#ffffff';
+    c.fillRect(102, 12, 16, 16);
+    c.strokeStyle = '#333333';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(110, 32);
+    c.lineTo(110, 188);
+    c.moveTo(32, 110);
+    c.lineTo(188, 110);
+    c.stroke();
+  });
 
 const place = (w: { cx: number; cy: number }) => ({
   ...w,
@@ -88,7 +101,21 @@ const place = (w: { cx: number; cy: number }) => ({
   depthMm: 56,
   tyreHeightMm: 23,
 });
-const shot = { image: 'wheel.png', size: 220, cx: 110, cy: 110, rimOut: 100, rimIn: 78, depthAsShotMm: 70 };
+const shot = (colour: Colour) => ({
+  image: `${colour}.png`,
+  size: 220,
+  cx: 110,
+  cy: 110,
+  rimOut: 100,
+  rimIn: 78,
+  depthAsShotMm: 70,
+});
+const pictured = (maker: string, colour: Colour) => ({
+  maker,
+  page: 'https://example.com/',
+  rear: shot(colour),
+  front: shot(colour),
+});
 
 const manifest = {
   readOn: '2026-12-22',
@@ -111,38 +138,63 @@ const manifest = {
     },
   },
   wheels: {
-    'enve-ses-4-5-pro': {
-      maker: 'ENVE',
-      page: 'https://enve.com/products/ses-4-5-pro',
-      rear: shot,
-      front: shot,
-    },
+    'enve-ses-4-5-pro': pictured('ENVE', 'red'),
     // a gravel wheel, which takes no road tyre
-    'enve-g-ses-6-7-pro': {
-      maker: 'ENVE',
-      page: 'https://enve.com/products/g-ses-6-7-pro',
-      rear: shot,
-      front: shot,
-    },
+    'enve-g-ses-6-7-pro': pictured('ENVE', 'red'),
   },
 };
 
-/** Serve stand-in photos to the page, or none at all. */
-export async function photos(page: Page, on: boolean) {
+/**
+ * Enough wheels to ask about: three that differ in depth alone, lighter ones, and one for gravel. The
+ * sample bike has the red ones on it.
+ */
+const MANY = {
+  'enve-ses-4-5-pro': pictured('ENVE', 'red'),
+  'zipp-303-firecrest': pictured('Zipp', 'green'),
+  'zipp-404-firecrest': pictured('Zipp', 'cyan'),
+  'zipp-808-firecrest': pictured('Zipp', 'magenta'),
+  'scope-artech-4': pictured('Scope', 'yellow'),
+  'scope-artech-6': pictured('Scope', 'blue'),
+  'enve-g-ses-6-7-pro': pictured('ENVE', 'red'),
+  'enve-g23': pictured('ENVE', 'green'),
+};
+const samples = [
+  {
+    image: 'bike.png',
+    label: 'The stand-in bike',
+    bike: 'cervelo-s5',
+    size: '54',
+    tyreMm: 28,
+    wheels: 'enve-ses-4-5-pro',
+  },
+];
+
+/** Every picture there is a stand-in for, by the name it is asked for under. */
+const pictures: Record<string, Buffer> = {
+  'frame.png': frame,
+  'stock.png': stock,
+  'bike.png': drawing('square'),
+  ...Object.fromEntries(Object.keys(COLOURS).map((colour) => [`${colour}.png`, wheel(colour as Colour)])),
+};
+
+/**
+ * Serve stand-in photos to the page, or none at all: two wheels for the bench, or many and a sample
+ * bike with wheels of its own for the questions.
+ */
+export async function photos(page: Page, on: boolean | 'many') {
+  // a machine that holds real photos builds a page that asks for the lists: give it empty ones
+  const lists: Record<string, unknown> = {
+    'manifest.json': {
+      ...manifest,
+      ...(on === 'many' ? { wheels: MANY } : !on && { bikes: {}, wheels: {} }),
+    },
+    'samples.json': { samples: on === 'many' ? samples : [] },
+  };
   await page.route('**/real/**', (route) => {
-    const name = new URL(route.request().url()).pathname.split('/').pop();
-    if (!on) {
-      // a machine that holds real photos builds a page that asks for the list: give it an empty one
-      return name === 'manifest.json'
-        ? route.fulfill({
-            contentType: 'application/json',
-            body: JSON.stringify({ readOn: '', bikes: {}, wheels: {} }),
-          })
-        : route.fulfill({ status: 404, body: 'none' });
-    }
-    if (name === 'manifest.json')
-      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(manifest) });
-    const body = { 'frame.png': frame, 'stock.png': stock, 'wheel.png': wheel }[name ?? ''];
+    const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+    if (name in lists)
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(lists[name]) });
+    const body = on ? pictures[name] : undefined;
     return body
       ? route.fulfill({ contentType: 'image/png', body })
       : route.fulfill({ status: 404, body: 'none' });

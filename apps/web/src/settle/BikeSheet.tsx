@@ -1,5 +1,5 @@
 import { BIKES } from '@fitting-room/catalogue';
-import { isOwn, notes, notesOn } from './memory.ts';
+import { dayOf, isOwn, notes, notesOn } from './memory.ts';
 import type { TheBike } from '../tryon/useBike.ts';
 import { Sheet } from '../ui/controls.tsx';
 
@@ -14,7 +14,7 @@ export function calledBy(key: string | null, on: Pick<TheBike, 'samples'>): stri
   const known = notesOn(key).known;
   const bike = BIKES.find((one) => one.id === known?.bike);
   if (bike) return `${bike.maker} ${bike.name}`;
-  return isOwn(key) ? 'Your photo' : 'The sample bike';
+  return isOwn(key) ? `Your photo of ${dayOf(key)}` : 'The sample bike';
 }
 
 export function BikeSheet({

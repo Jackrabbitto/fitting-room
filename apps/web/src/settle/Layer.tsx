@@ -34,7 +34,8 @@ export function Layer({
   ownTyre: OwnTyre | null;
   frame: { x: number; y: number; w: number; h: number } | null;
   showing: boolean;
-  onDrawn: (id: string) => void;
+  /** Told once the wheel is on, and again when it is taken off. */
+  onDrawn: (id: string, on: boolean) => void;
 }) {
   const fitted = useMemo(() => fittedOn(set, pictures, bare), [set, pictures, bare]);
   // a wheel that will not take the tyres on the bike is shown on the nearest size its maker gives
@@ -44,8 +45,11 @@ export function Layer({
   );
   // Drawing holds the page up, so whatever waits for it to be done is told a moment after it was begun.
   useEffect(() => {
-    const done = window.setTimeout(() => onDrawn(id), 60);
-    return () => window.clearTimeout(done);
+    const done = window.setTimeout(() => onDrawn(id, true), 60);
+    return () => {
+      window.clearTimeout(done);
+      onDrawn(id, false);
+    };
   }, [id, onDrawn]);
   return (
     <div className="layer" data-side={side} data-on={showing}>

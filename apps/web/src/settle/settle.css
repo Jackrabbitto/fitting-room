@@ -15,15 +15,11 @@
   pointer-events: auto;
   padding-bottom: 4px;
 }
-.settle .mark h1 {
-  font-size: 13.75px;
-  color: var(--ink-muted);
-}
 .pill.bikes {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: 60vw;
+  max-width: 64vw;
 }
 .pill.bikes::after {
   content: '';
@@ -65,6 +61,7 @@
 .flip {
   position: absolute;
   inset: 0;
+  touch-action: manipulation; /* two quick taps go there and back, and do not zoom the page */
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
@@ -110,16 +107,24 @@
   max-height: 62dvh;
 }
 .duel,
-.answer {
+.answer,
+.findings {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  padding: 12px var(--gutter) 12px;
   min-height: 0;
 }
+.duel,
 .answer {
+  padding: 12px var(--gutter) 12px;
+}
+/* What was found out can be long. It scrolls, and what to do next stays where it is. */
+.findings {
   overflow-y: auto;
   scrollbar-width: none;
+}
+.findings > * {
+  flex: none;
 }
 .sides {
   display: grid;
@@ -131,7 +136,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 68px; /* the same before and after a wheel is named, so the bike does not shift */
+  height: 60px; /* the same before and after a wheel is named, so the bike does not shift */
   padding: 0 12px 0 0;
   border: 1px solid var(--glass-rim);
   border-radius: 4px;
@@ -274,6 +279,7 @@
 }
 .ways {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .ways .pill {
@@ -339,6 +345,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 12px 8px;
+  align-items: start;
 }
 .picker .wheel-card,
 .picker .wheel-pic {

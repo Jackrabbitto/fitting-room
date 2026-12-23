@@ -32,9 +32,10 @@ export async function pictureOf(
   });
   const head = 190;
   const foot = 118;
+  const mark = 62;
   const canvas = document.createElement('canvas');
   canvas.width = W;
-  canvas.height = head + views.reduce((sum, { h }) => sum + h + foot, 0) + EDGE;
+  canvas.height = head + views.reduce((sum, { h }) => sum + h + foot, 0) + mark;
   const c = canvas.getContext('2d');
   if (!c || !views.every(({ h }) => h > 0)) return null;
   c.fillStyle = '#0b0f0c';
@@ -68,5 +69,6 @@ export async function pictureOf(
     write(facts.name, EDGE, y + 88, 38.5, INK, W - 2 * EDGE - 480);
     y += foot;
   });
+  write('FITTING ROOM', EDGE, y + 24, 22, MUTED);
   return new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.9));
 }

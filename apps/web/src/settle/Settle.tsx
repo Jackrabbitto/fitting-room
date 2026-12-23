@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { NameBike } from '../tryon/NameBike.tsx';
 import { YOURS } from '../tryon/own.ts';
 import { PhotoView } from '../tryon/PhotoView.tsx';
@@ -13,7 +13,9 @@ import { pictureOf } from './picture.ts';
 import {
   answerTo,
   begin,
+  champion,
   depthsOf,
+  depthWords,
   keep,
   meetTwo,
   nextQuestion,
@@ -96,14 +98,20 @@ export function Settle({ on }: { on: TheBike }) {
   const kept = useSyncExternalStore(follow, notes);
   const { key, photo, status, reading, tracing, bare, choices } = on;
   const { settled, open: live } = notesOn(key);
-  const [today] = useState(dateHere);
+  const [today, setToday] = useState(dateHere);
+  // a phone keeps a page open for days: coming back to it is another visit
+  useEffect(() => {
+    const back = () => setToday(dateHere());
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
   /** The question the rider asked for, where it is not the one that comes up by itself. */
   const [wanted, setWanted] = useState<{ key: string; q: Asked } | null>(null);
   const [asking, setAsking] = useState(false);
   const [sheet, setSheet] = useState<Opened>(null);
   const [close, setClose] = useState(false);
-  /** The bike whose wheels the rider was asked for, whether or not they said. */
-  const [askedOwn, setAskedOwn] = useState<string | null>(null);
+  /** What the rider was asked for while their photo was worked on, whether or not they said. */
+  const [askedFor, setAskedFor] = useState<readonly string[]>([]);
   const [keepsake, setKeepsake] = useState<string | null>(null);
   const { notice, say } = useNotice();
   const picker = useRef<HTMLInputElement>(null);
@@ -148,8 +156,7 @@ export function Settle({ on }: { on: TheBike }) {
   // --- the wheels, drawn one after the other before they are asked for ---
 
   const coming = then?.duels.at(-1)?.b ?? round?.then[0];
-  const wanting =
-    stage === 'asking' ? '' : [last?.a, last?.b, coming].filter((s) => s && s !== YOURS).join(' ');
+  const wanting = [last?.a, last?.b, coming].filter((s) => s && s !== YOURS).join(' ');
   const toDraw = useMemo(
     () => wanting.split(' ').flatMap((id) => choices.find(({ set }) => set.id === id) ?? []),
     [wanting, choices],
@@ -157,7 +164,7 @@ export function Settle({ on }: { on: TheBike }) {
   const { pictures, missing, again } = usePictures(toDraw);
   const [drawn, setDrawn] = useState<readonly string[]>([]);
   const onDrawn = useCallback(
-    (id: string) => setDrawn((was) => (was.includes(id) ? was : [...was, id].slice(-12))),
+    (id: string, on: boolean) => setDrawn((was) => [...was.filter((one) => one !== id), ...(on ? [id] : [])]),
     [],
   );
   const layerId = (side: Side) => `${on.opened}.${on.found}.${side}`;
@@ -186,13 +193,13 @@ export function Settle({ on }: { on: TheBike }) {
     });
   };
   const choose = (side: Side) => {
-    if (!round || !steady()) return;
+    if (!round) return;
     moved();
     const chosen = keep(round, side);
     write(chosen, onward(chosen, c) === null);
   };
   const goOn = () => {
-    if (!then || !steady()) return;
+    if (!then) return;
     moved();
     write(then);
     // the newcomer comes into view at once: the one it meets was there a moment ago
@@ -203,12 +210,15 @@ export function Settle({ on }: { on: TheBike }) {
       seen: [a, b],
     });
   };
+  /** Whether a question has been begun and not yet answered. */
+  const halfWay = live && last && (!last.kept || then) ? live.round.q : null;
   const ask = (what: Asked) => {
     if (!key) return;
     moved();
+    setAsking(false);
+    if (what === halfWay) return; // it goes on from where it was left
     if (live) note(key, { open: undefined });
     setWanted({ key, q: what });
-    setAsking(false);
     setLook(null);
   };
   const askTwo = (ids: string[]) => {
@@ -225,8 +235,16 @@ export function Settle({ on }: { on: TheBike }) {
     if (key && live && id && [...seenIn([live.round]), ...live.round.then].includes(id))
       note(key, { open: undefined });
     on.tell({ wheels: id });
-    setAskedOwn(key);
-    setSheet(null);
+    put('own');
+  };
+  /** The big button says one thing after another in one place: a press meant for the last does not count. */
+  const pressed = (act: () => void) => () => {
+    if (steady()) act();
+  };
+  /** Puts a sheet away. What it asked for is not asked for again. */
+  const put = (which: Opened) => {
+    setSheet((was) => (was === which ? null : was));
+    setAskedFor((was) => [...was, `${key}/${which}`]);
   };
   const reset = () => {
     setSheet(null);
@@ -274,15 +292,26 @@ export function Settle({ on }: { on: TheBike }) {
 
   // --- what it says ---
 
+  const lost = status === 'lost';
+
   const letterOf = (side: Side) => (side === last?.a ? 'A' : 'B');
-  /** Whether a side may be named: it has been picked for or against, or it is the rider's own. */
-  const known = (side: Side) =>
-    side === YOURS ||
-    stage !== 'choosing' ||
-    seenIn([...c.before, { duels: round?.duels.slice(0, -1) ?? [] }]).has(side);
+  /**
+   * Whether a side may be named: it has been picked for or against, or it is the rider's own. Two wheels
+   * the rider named themselves are not told apart, however well they are known, until one is kept.
+   */
+  const met = [...(round?.q === 'mine' ? [] : c.before), { duels: round?.duels.slice(0, -1) ?? [] }];
+  const known = (side: Side) => side === YOURS || stage !== 'choosing' || seenIn(met).has(side);
   const nameOf = (side: Side) => factsOf(side, c, onBike).name;
 
-  const lastSaid = c.before.at(-1);
+  /** What led to the question: the wheels it starts from, or those the bike has. */
+  const before = c.before.at(-1);
+  const had = c.before.some((one) => one.q !== 'other') ? champion(c) : null;
+  const when =
+    before?.q === 'other'
+      ? `For ${own.use} you kept`
+      : before?.on === today
+        ? 'You kept'
+        : 'Last time you kept';
   const eyebrow =
     stage === 'answered' && round
       ? titleOf(round, c)
@@ -290,20 +319,18 @@ export function Settle({ on }: { on: TheBike }) {
         ? against
           ? 'Now against what you own'
           : `Now against the ${last ? nameOf(last.a) : ''}`
-        : lastSaid
-          ? `${lastSaid.on === today ? 'So far' : 'Last time'}: ${lastSaid.said}`
-          : calledBy(key, on);
+        : had
+          ? `${when} ${had === YOURS ? 'your own' : `the ${nameOf(had)}`}`
+          : own.depth
+            ? `On it now: ${own.id ? `${nameOf(YOURS)}, ` : 'about '}${depthWords(own.depth)} mm`
+            : calledBy(key, on);
   const title =
     stage === 'asking' ? 'What do you want to know?' : (answer?.title ?? (round ? titleOf(round, c) : ''));
 
-  const lost = status === 'lost';
   /** The first pair anyone meets on this device gets a word of help. No other does. */
   const novice = !Object.values(kept.bikes).some(
     (one) => one.settled.length || (one.open && one.open.round.duels.some((d) => d.kept)),
   );
-  const unnamed = !own.id && !against;
-  /** While the rider's own photo is being worked on, there is time to say which wheels are on it. */
-  const askOwn = stage === 'choosing' && !both && isOwn(key) && !own.id && askedOwn !== key;
   const chosen = answer && answer.kept !== YOURS ? c.pool.find(({ id }) => id === answer.kept) : undefined;
   const after = stage === 'answered' ? begin(next, all) : null;
   /** The pages the two wheels' numbers were read on. */
@@ -321,6 +348,10 @@ export function Settle({ on }: { on: TheBike }) {
         : tracing.state === 'working'
           ? `Tracing your frame, so wheels go in behind it · ${Math.round(tracing.share * 100)}%`
           : null;
+  /** While the rider's own photo is being worked on, there is time to say what the answer can use. */
+  const waits = stage === 'choosing' && working !== null && isOwn(key);
+  const asks = (what: 'own' | 'name') => waits && !askedFor.includes(`${key}/${what}`);
+  const askFor = asks('own') && !own.id ? 'own' : asks('name') && !on.bike ? 'name' : null;
 
   const line = () => {
     if (tracing.state === 'failed')
@@ -353,6 +384,10 @@ export function Settle({ on }: { on: TheBike }) {
         </>
       );
     }
+    if (askFor)
+      return askFor === 'own'
+        ? 'Then the answer can weigh them too.'
+        : 'Then each wheel’s tyres can be set beside what your frame is sold as taking.';
     if (stage === 'choosing' && novice)
       return 'Tap the bike to flip between them. Keep the one you’d ride: names and numbers come after.';
     if (stage === 'choosing' && against && !own.id)
@@ -369,15 +404,21 @@ export function Settle({ on }: { on: TheBike }) {
     if (stage === 'kept' && then) {
       const { b } = then.duels.at(-1)!;
       return (
-        <button type="button" className="main" onClick={goOn} data-testid="main">
+        <button type="button" className="main" onClick={pressed(goOn)} data-testid="main">
           {b === YOURS ? 'Now against mine' : round?.q === 'deep' ? 'Next: one in between' : 'Next wheel'}
         </button>
       );
     }
-    if (askOwn)
+    if (lost)
       return (
-        <button type="button" className="main" onClick={() => setSheet('own')} data-testid="main">
-          Which wheels are on it now?
+        <button type="button" className="main" onClick={() => picker.current?.click()} data-testid="main">
+          Choose another photo
+        </button>
+      );
+    if (askFor)
+      return (
+        <button type="button" className="main" onClick={() => setSheet(askFor)} data-testid="main">
+          {askFor === 'own' ? 'Which wheels are on it now?' : 'Which bike is it?'}
         </button>
       );
     if (!seen.includes(other))
@@ -397,7 +438,7 @@ export function Settle({ on }: { on: TheBike }) {
         type="button"
         className="main"
         disabled={!isDrawn(inView)}
-        onClick={() => choose(inView)}
+        onClick={pressed(() => choose(inView))}
         data-testid="main"
       >
         {inView === YOURS ? 'Keep mine' : against ? 'I’d swap to these' : `Keep ${letterOf(inView)}`}
@@ -410,7 +451,7 @@ export function Settle({ on }: { on: TheBike }) {
       key={side}
       letter={letterOf(side)}
       facts={known(side) ? factsOf(side, c, onBike) : null}
-      state={inView === side && isDrawn(side) ? 'On the bike' : isDrawn(side) ? 'Tap to see' : 'Going on'}
+      state={inView === side && isDrawn(side) ? 'On the bike' : isDrawn(side) ? 'Tap to see' : 'Not on yet'}
       brief={stage === 'answered'}
       showing={inView === side}
       kept={stage !== 'choosing' && last?.kept === side}
@@ -421,24 +462,20 @@ export function Settle({ on }: { on: TheBike }) {
   return (
     <div className="app settle" data-stage={stage}>
       <header className="top">
-        <div className="mark">
-          <h1>Fitting Room</h1>
-        </div>
-        <div className="top-pills">
-          {!theirs && (
-            <button
-              type="button"
-              className="pill"
-              aria-pressed={asking}
-              onClick={() => setAsking((was) => !was)}
-            >
-              Ask another
-            </button>
-          )}
-          <button type="button" className="pill bikes" onClick={() => setSheet('bikes')} data-testid="bikes">
-            {on.bike?.name ?? (isOwn(key) ? 'Your photo' : 'Bikes')}
+        <h1 className="visually-hidden">Fitting Room</h1>
+        <button type="button" className="pill bikes" onClick={() => setSheet('bikes')} data-testid="bikes">
+          {on.bike ? `${on.bike.maker} ${on.bike.name}` : isOwn(key) ? 'Your photo' : 'Bikes'}
+        </button>
+        {!theirs && (
+          <button
+            type="button"
+            className="pill"
+            aria-pressed={asking}
+            onClick={() => setAsking((was) => !was)}
+          >
+            {asking ? 'Back' : 'Ask another'}
           </button>
-        </div>
+        )}
         <input
           ref={picker}
           type="file"
@@ -564,34 +601,36 @@ export function Settle({ on }: { on: TheBike }) {
 
         {answer && last && (
           <div className="answer" data-testid="answer">
-            <p className="verdict">
-              <b>{answer.kept === YOURS ? 'Keep your wheels.' : 'Worth a closer look.'}</b> {answer.text}
-            </p>
-            <div className="sides">
-              {row(last.a)}
-              {row(last.b)}
+            <div className="findings">
+              <p className="verdict">
+                <b>{answer.kept === YOURS ? 'Keep your wheels.' : 'Worth a closer look.'}</b> {answer.text}
+              </p>
+              <div className="sides">
+                {row(last.a)}
+                {row(last.b)}
+              </div>
+              <ul className="checks" data-testid="checks">
+                {chosen &&
+                  beforeYouBuy(chosen, c, onBike).map(({ text, flag }) => (
+                    <li key={text} className={flag ? 'flagged' : undefined}>
+                      {text}
+                    </li>
+                  ))}
+                <li>
+                  Numbers from{' '}
+                  {sources.map(({ name, source }, i) => (
+                    <Fragment key={name}>
+                      {i > 0 && ' and '}
+                      <a className="link" href={source} target="_blank" rel="noreferrer noopener">
+                        {name}
+                      </a>
+                    </Fragment>
+                  ))}
+                </li>
+              </ul>
             </div>
-            <ul className="checks" data-testid="checks">
-              {chosen &&
-                beforeYouBuy(chosen, c, onBike).map(({ text, flag }) => (
-                  <li key={text} className={flag ? 'flagged' : undefined}>
-                    {text}
-                  </li>
-                ))}
-              <li>
-                Numbers from{' '}
-                {sources.map(({ name, source }, i) => (
-                  <Fragment key={name}>
-                    {i > 0 && ' and '}
-                    <a className="link" href={source} target="_blank" rel="noreferrer noopener">
-                      {name}
-                    </a>
-                  </Fragment>
-                ))}
-              </li>
-            </ul>
             {after && (
-              <button type="button" className="main" onClick={() => ask(next)} data-testid="main">
+              <button type="button" className="main" onClick={pressed(() => ask(next))} data-testid="main">
                 <small>Next</small> {titleOf(after, all)}
               </button>
             )}
@@ -603,7 +642,7 @@ export function Settle({ on }: { on: TheBike }) {
                 My own question
               </button>
               <button type="button" className="pill small" onClick={() => void takeAway()}>
-                Take it with me
+                Save or send
               </button>
             </div>
           </div>
@@ -620,7 +659,9 @@ export function Settle({ on }: { on: TheBike }) {
                   <button type="button" className="line" onClick={() => (could ? ask(one) : setSheet('own'))}>
                     <span>{could ? titleOf(could, all) : 'Can I get this look lighter?'}</span>
                     {!could ? (
-                      <small>{unnamed || !own.id ? 'Name your wheels first' : 'Not with these'}</small>
+                      <small>{own.id ? 'None here is' : 'Name your wheels first'}</small>
+                    ) : one === halfWay ? (
+                      <small>Half way</small>
                     ) : (
                       was && <small>{was.said}</small>
                     )}
@@ -652,11 +693,7 @@ export function Settle({ on }: { on: TheBike }) {
         }}
         onClose={() => setSheet((was) => (was === 'bikes' ? null : was))}
       />
-      <NameBike
-        on={on}
-        open={sheet === 'name'}
-        onClose={() => setSheet((was) => (was === 'name' ? null : was))}
-      />
+      <NameBike on={on} open={sheet === 'name'} onClose={() => put('name')} />
       <WheelPicker
         title="Which wheels are on it?"
         open={sheet === 'own'}
@@ -665,10 +702,7 @@ export function Settle({ on }: { on: TheBike }) {
         many={1}
         use={own.use}
         onDone={([id]) => nameOwn(id === YOURS ? undefined : id)}
-        onClose={() => {
-          setAskedOwn(key);
-          setSheet((was) => (was === 'own' ? null : was));
-        }}
+        onClose={() => put('own')}
       />
       <WheelPicker
         title="Pick two to compare"

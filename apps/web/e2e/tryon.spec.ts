@@ -1,11 +1,11 @@
-import { createCanvas } from '@napi-rs/canvas';
 import { expect, test, type Page } from '@playwright/test';
-import { drawSampleBike, type SampleContext } from '@fitting-room/sample-bike';
-import { turned } from '@fitting-room/sample-bike/turned';
+import { drawing, fromAnAngle } from './drawings.ts';
 import { photos } from './photos.ts';
 
 /*
- * The first screen, driven in Chrome: a photo of a bike, with other wheels put on it.
+ * The bench, driven in Chrome: a photo of a bike, with every wheel, tyre and depth to try on it. It is
+ * behind the question the app opens on (settle.spec.ts), and the first screen of a build that carries
+ * no pictures of wheels.
  *
  * Neither riders' photos nor makers' are in the repository, so these run on the drawn sample bike
  * (`?drawn` asks for it even on a machine that holds real samples), on drawings made here and
@@ -26,7 +26,7 @@ const photo = (page: Page) => page.getByTestId('photo');
 async function open(page: Page, size = PHONE, wheels = false) {
   await photos(page, wheels);
   await page.setViewportSize(size);
-  await page.goto(wheels ? '/?drawn&photos' : '/?drawn');
+  await page.goto(wheels ? '/?drawn&photos#bench' : '/?drawn');
   // the photo is shown at once and measured a moment later
   await expect(page.getByTestId('depths')).toBeVisible({ timeout: 30_000 });
 }
@@ -122,51 +122,6 @@ const bands = (page: Page) =>
     return sums;
   });
 
-/** A drawing of a bike as a file, squeezed at a slant the way a real photo is, or with no bike in it. */
-function drawing(kind: 'slanted' | 'empty'): Buffer {
-  const W = 1500;
-  const H = 1000;
-  const canvas = createCanvas(W, H);
-  const c = canvas.getContext('2d');
-  c.fillStyle = '#c9cdc6';
-  c.fillRect(0, 0, W, H);
-  c.fillStyle = '#9da29a';
-  c.fillRect(0, H * 0.86, W, H * 0.14);
-  if (kind === 'slanted') {
-    // 20 degrees off square: 0.94 as long along a direction 25 degrees from across
-    const phi = (25 * Math.PI) / 180;
-    const k = 0.94 - 1;
-    const a = 1 + k * Math.cos(phi) ** 2;
-    const b = k * Math.cos(phi) * Math.sin(phi);
-    const d = 1 + k * Math.sin(phi) ** 2;
-    c.translate(W / 2, H / 2);
-    c.transform(a, b, b, d, 0, 0);
-    c.translate(-W / 2, -H / 2);
-    drawSampleBike(c as unknown as SampleContext, W, H, {
-      backdrop: false,
-      rimDepthMm: { rear: 60, front: 40 },
-    });
-  }
-  return canvas.toBuffer('image/png');
-}
-
-/** The same bike from well round to one side, as if leaning on something: the front wheel nearer the camera. */
-function fromAnAngle(yawDeg: number): Buffer {
-  const flat = createCanvas(1905, 1190);
-  drawSampleBike(flat.getContext('2d') as unknown as SampleContext, flat.width, flat.height);
-  const { data } = flat.getContext('2d').getImageData(0, 0, flat.width, flat.height);
-  const seen = turned(
-    { px: data, W: flat.width, H: flat.height },
-    { yawDeg, distance: 1.5, W: 1500, H: 1000, zoom: 0.85 },
-  );
-  const canvas = createCanvas(seen.W, seen.H);
-  const c = canvas.getContext('2d');
-  const image = c.createImageData(seen.W, seen.H);
-  image.data.set(seen.px);
-  c.putImageData(image, 0, 0);
-  return canvas.toBuffer('image/png');
-}
-
 /** Everything in the tray that sticks out of it, where only rows that scroll sideways may. */
 const spilled = (page: Page) =>
   page.locator('.panel').evaluate((el) => {
@@ -188,7 +143,7 @@ const spilled = (page: Page) =>
       );
   });
 
-test.describe('the photo screen', () => {
+test.describe('the bench', () => {
   test.use({ reducedMotion: 'reduce' });
 
   test('opens on a bike already measured', async ({ page }) => {
@@ -233,11 +188,11 @@ test.describe('the photo screen', () => {
     await wheelOn(page);
 
     // its picture is on both wheels, not just its depth
-    await expect(page.getByTestId('summary')).toContainText('ENVE SES 4.5 Pro · 55/49 mm deep');
+    await expect(page.getByTestId('summary')).toContainText('ENVE SES 4.5 Pro · 49/55 mm deep');
     const [rear, front] = await red(page);
     expect(rear).toBeGreaterThan(4000);
     expect(front).toBeGreaterThan(4000);
-    await expect(page.getByTestId('wheel-facts')).toContainText('55/49 mm deep, yours about');
+    await expect(page.getByTestId('wheel-facts')).toContainText('49/55 mm deep, yours about');
     // and nothing above the wheels has changed by a pixel
     const after = await bands(page);
     expect(after.slice(0, 3)).toEqual(before.slice(0, 3));
@@ -418,7 +373,7 @@ test.describe('the photo screen', () => {
     await card.click();
     await wheelOn(page);
     expect((await red(page))[1]).toBeGreaterThan(1000);
-    await expect(page.getByTestId('summary')).toContainText('67/60 mm deep · 44 mm tyres');
+    await expect(page.getByTestId('summary')).toContainText('60/67 mm deep · 44 mm tyres');
     await expect(page.getByTestId('tyres')).toContainText('On 44 mm tyres, the narrowest ENVE lists.');
     await expect(page.getByTestId('tyres').locator('.flagged')).toHaveText('Cervélo lists 34 mm at most.');
 
@@ -558,7 +513,7 @@ test.describe('the photo screen', () => {
   });
 });
 
-test.describe('the photo screen’s privacy', () => {
+test.describe('the bench’s privacy', () => {
   test.use({ reducedMotion: 'reduce' });
 
   test('sends a rider’s photo nowhere while it is measured, traced and given a wheel', async ({
