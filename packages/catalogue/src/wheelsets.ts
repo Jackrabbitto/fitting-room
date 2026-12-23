@@ -175,6 +175,7 @@ const AEOLUS_37V = 'https://www.trekbikes.com/us/en_US/FAQ/aeolus-pro-37v-49v-wh
 const ENVE_DECALS = 'ENVE says its SES wheels carry three decals a side, in silver or white.';
 const UNREAD_DECALS = 'How many decals it carries, and where, was not read: the name is set twice a side.';
 const CADEX_TYRES = 'Cadex suggests tyre sizes and gives no limits.';
+const SCOPE_PHOTO = 'Scope’s photo is of the front wheel: it stands in for the rear, which has 24 spokes.';
 const TREK_UNREAD = (what: string) =>
   `Not read on Trek’s pages: ${what}. The spokes were counted in its pictures.`;
 
@@ -289,7 +290,7 @@ export const WHEELSETS: readonly Wheelset[] = [
     weightG: claimed(965, 'g', read('https://www.scopecycling.com/product/artech-2/')),
     ...tyres({ least: 28, most: 65, best: 28, hookless: false }, SCOPE_2),
     lettering: { text: 'SCOPE ARTECH 2', repeats: 2, ink: 'light' },
-    note: `${UNREAD_DECALS} A rim this shallow has no room for it.`,
+    note: `${UNREAD_DECALS} A rim this shallow has no room for it. ${SCOPE_PHOTO}`,
   },
   {
     id: 'scope-artech-4',
@@ -300,7 +301,7 @@ export const WHEELSETS: readonly Wheelset[] = [
     weightG: claimed(1120, 'g', page(SCOPE_4)),
     ...tyres({ least: 28, most: 65, best: 28, hookless: false }, SCOPE_4),
     lettering: { text: 'SCOPE ARTECH 4', repeats: 2, ink: 'light' },
-    note: UNREAD_DECALS,
+    note: `${UNREAD_DECALS} ${SCOPE_PHOTO}`,
   },
   {
     id: 'scope-artech-6',
@@ -311,7 +312,7 @@ export const WHEELSETS: readonly Wheelset[] = [
     weightG: claimed(1244, 'g', page(SCOPE_6)),
     ...tyres({ least: 28, most: 65, best: 28, hookless: false }, SCOPE_6),
     lettering: { text: 'SCOPE ARTECH 6', repeats: 2, ink: 'light' },
-    note: UNREAD_DECALS,
+    note: `${UNREAD_DECALS} ${SCOPE_PHOTO}`,
   },
   {
     id: 'scope-artech-4g',
@@ -325,7 +326,7 @@ export const WHEELSETS: readonly Wheelset[] = [
     weightG: claimed(1150, 'g', read('https://www.scopecycling.com/product/artech-4g/')),
     ...tyres({ least: 35, most: 65, best: 40, hookless: true }, SCOPE_4G),
     lettering: { text: 'SCOPE ARTECH 4.G', repeats: 2, ink: 'light' },
-    note: `${UNREAD_DECALS} Scope’s table gives 65 mm as the widest tyre; its text says up to 83.`,
+    note: `${UNREAD_DECALS} Scope’s table gives 65 mm as the widest tyre; its text says up to 83. ${SCOPE_PHOTO}`,
   },
   {
     id: 'enve-ses-2-3',
@@ -807,6 +808,6 @@ export const WHEELSETS: readonly Wheelset[] = [
     weightG: claimed(1439, 'g', read(SCOPE_R4G)),
     ...tyres({ least: 35, most: 65, best: 40, hookless: true }, SCOPE_R4G),
     lettering: { text: 'SCOPE R4.G', repeats: 2, ink: 'light' },
-    note: `${UNREAD_DECALS} The weight is without valves and tape. Scope’s photo is of the front wheel: it stands in for the rear, which has 24 spokes.`,
+    note: `${UNREAD_DECALS} The weight is without valves and tape. ${SCOPE_PHOTO}`,
   },
 ];

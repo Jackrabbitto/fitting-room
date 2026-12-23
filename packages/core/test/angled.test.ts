@@ -225,7 +225,8 @@ describe('what the wheels of such a photo are worth as a ruler', () => {
         m.pxPerMm,
         study.front[side === 'left' ? 'rear' : 'front'],
       );
-      expect(layer.spokes).toBeGreaterThan(10);
+      expect(layer.holes).toBe(24);
+      expect(layer.spokes).toBeGreaterThan(20);
     }
   });
 });

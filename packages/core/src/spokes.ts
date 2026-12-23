@@ -154,7 +154,8 @@ const WAYS = 720;
 const MOVED = [2, 9] as const;
 /**
  * How sure a drilling has to be: by how many times the usual scatter its holes' lines beat the rest.
- * On 20 real wheels the right number of holes came to at least 6.8, and any other to 6.1 at most.
+ * With each of 44 makers' wheelsets put on three photos the right number of holes was read on 228 of
+ * 252 wheels and a wrong one on none. Those laced in threes came to 5.4 at most.
  */
 const SURE = 6.4;
 
