@@ -268,8 +268,8 @@ The photo screen and the new ruler:
   as pale grass or a drawer's edge. Where a brake rotor is seen through the wheel it is the
   rider's own, partly painted over by the new wheel's picture where that has a rotor of its own.
 - **Some makers show one wheel only.** Where there is no side-on picture of both, one stands in
-  for the other at the other's depth: Zipp 303 S, 303 Firecrest and 303 SW, all Scope and all
-  Reserve wheels. Scope's are seen from the brake side, with a rotor.
+  for the other at the other's depth: Zipp 303 S, 303 Firecrest, 303 SW and 303 XPLR SW, all Scope
+  and all Reserve wheels. Scope's are seen from the brake side, with a rotor.
 - **Bars, a brake or a seat tube over the tyre** are not traced. That does not matter while tyres
   are left as they are, and will when they change.
 - **Reading and tracing a photo took 13 to 14 seconds** in a desktop Chrome kept to one thread,
