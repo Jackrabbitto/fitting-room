@@ -215,9 +215,9 @@ export function sourcesOf(spec: BikeSpec): SourceGroup[] {
       ...pair('Inner width', front.internalMm, rear.internalMm, ' mm'),
       ...pair('Outer width', front.externalMm, rear.externalMm, ' mm'),
       ...pair('Spokes', front.spokes, rear.spokes, ''),
-      [`Pair ${wheels.weightG.value} g`, wheels.weightG],
-      [wheels.hookless.value ? 'Hookless rim' : 'Hooked rim', wheels.hookless],
     ];
+    if (wheels.weightG) read.push([`Pair ${wheels.weightG.value} g`, wheels.weightG]);
+    if (wheels.hookless) read.push([wheels.hookless.value ? 'Hookless rim' : 'Hooked rim', wheels.hookless]);
     if (wheels.tyreMinMm) read.push([`Narrowest tyre ${wheels.tyreMinMm.value} mm`, wheels.tyreMinMm]);
     if (wheels.tyreMaxMm) read.push([`Widest tyre ${wheels.tyreMaxMm.value} mm`, wheels.tyreMaxMm]);
     out.push(group(`${wheels.maker} ${wheels.name}`, read, wheels.note));

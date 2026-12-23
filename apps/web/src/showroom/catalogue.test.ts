@@ -359,7 +359,7 @@ describe('where the numbers came from', () => {
       for (const page of part.pages) {
         expect(page.url).toMatch(/^https:\/\//);
         expect(page.host).not.toMatch(/^www\.|\//);
-        expect(page.readOn).toBe('22 Dec 2026');
+        expect(page.readOn).toMatch(/^2[23] Dec 2026$/);
         expect(page.items.length).toBeGreaterThan(0);
       }
     }

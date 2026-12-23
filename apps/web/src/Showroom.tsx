@@ -457,8 +457,14 @@ export function Showroom() {
                 </p>
               ) : named ? (
                 <p className="facts" data-testid="rim-facts">
-                  Rim <b>{rim.internalMm}</b> inside <b>{rim.externalMm}</b> outside · pair{' '}
-                  <b>{named.weightG.value}</b> g {sourcesButton}
+                  Rim <b>{rim.internalMm}</b> inside <b>{rim.externalMm}</b> outside
+                  {named.weightG && (
+                    <>
+                      {' '}
+                      · pair <b>{named.weightG.value}</b> g
+                    </>
+                  )}{' '}
+                  {sourcesButton}
                 </p>
               ) : (
                 <Ruler

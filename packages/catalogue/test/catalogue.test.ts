@@ -150,9 +150,13 @@ describe('the wheelsets', () => {
           expect(rim.spokes.value).toBeGreaterThanOrEqual(12);
           expect(rim.spokes.value).toBeLessThanOrEqual(32);
         }
-        expect(w.rear.depthMm.value).toBeGreaterThanOrEqual(w.front.depthMm.value);
-        expect(w.weightG.value).toBeGreaterThan(800);
-        expect(w.weightG.value).toBeLessThan(2200);
+        // a front rim deeper than the rear is rare enough to look like a slip: the note must say so
+        if (w.front.depthMm.value > w.rear.depthMm.value)
+          expect(w.note).toContain('The front rim is the deeper one');
+        if (w.weightG) {
+          expect(w.weightG.value).toBeGreaterThan(800);
+          expect(w.weightG.value).toBeLessThan(2200);
+        }
       });
 
       it('lists a narrowest tyre no wider than its widest', () => {

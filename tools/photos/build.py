@@ -30,6 +30,7 @@ OUT = os.path.join(ROOT, 'apps', 'web', 'public', 'real')
 SHEETS = os.path.join(CACHE, 'sheets')
 BIKE_WIDTH = 2400   # pixels across a bike's layer in the app
 WHEEL_SIZE = 1100   # pixels across a wheel's
+CARD_SIZE = 200     # and across the small picture on its card
 
 
 def fetch(url):
@@ -99,6 +100,10 @@ def main():
             }
             wheels.setdefault(w['id'], {})[side] = (small, entry[side])
             print('wheel %-22s %-5s rim as shot %.1f mm deep' % (w['id'], side, meta['depthAsShotMm']))
+        card = 'card-%s.webp' % w['id']
+        rear = wheels[w['id']]['rear'][0]
+        cv2.imwrite(os.path.join(OUT, card), shrink(rear, CARD_SIZE / rear.shape[0]), [cv2.IMWRITE_WEBP_QUALITY, 86])
+        entry['card'] = card
         manifest['wheels'][w['id']] = entry
 
     for b in src['bikes']:

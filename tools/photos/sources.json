@@ -9,7 +9,14 @@
       "page": "https://www.cervelo.com/products/s5-frameset-2027",
       "image": "https://www.cervelo.com/cdn/shop/files/0M0S5GDI1C_PROFILE-WEB-RESIZED_3e1a1f26-7fc4-4971-8820-fad817ce34b3.png",
       "stockTyreMm": 29,
-      "sizes": { "48": 973, "51": 974, "54": 975, "56": 982, "58": 999, "61": 1013 }
+      "sizes": {
+        "48": 973,
+        "51": 974,
+        "54": 975,
+        "56": 982,
+        "58": 999,
+        "61": 1013
+      }
     },
     {
       "id": "canyon-aeroad-cfr",
@@ -18,7 +25,15 @@
       "page": "https://www.canyon.com/en-us/road-bikes/aero-bikes/aeroad/cfr/aeroad-cfr-axs/4478.html",
       "image": "https://dma.canyon.com/image/upload/f_png/v1780639888/2027_FULL_aeroad_cfr-axs_4478_R136_P01_d8ishu",
       "stockTyreMm": 27,
-      "sizes": { "2XS": 975, "XS": 979, "S": 982, "M": 988, "L": 1003, "XL": 1029, "2XL": 1042 },
+      "sizes": {
+        "2XS": 975,
+        "XS": 979,
+        "S": 982,
+        "M": 988,
+        "L": 1003,
+        "XL": 1029,
+        "2XL": 1042
+      },
       "size": "M",
       "sizeNote": "Taken to be size M: the photo alone reads between S and M, and M gives the rim its maker's 55 mm."
     },
@@ -29,7 +44,15 @@
       "page": "https://www.canyon.com/en-us/gravel-bikes/race/grail/cfr/grail-cfr-axs/4510.html",
       "image": "https://dma.canyon.com/image/upload/f_png/v1787294725/2027_FULL_grail_cfr-axs_4510_R141_P01_wprtgn",
       "stockTyreMm": 45,
-      "sizes": { "2XS": 1034, "XS": 1037, "S": 1039, "M": 1062, "L": 1085, "XL": 1097, "2XL": 1123 }
+      "sizes": {
+        "2XS": 1034,
+        "XS": 1037,
+        "S": 1039,
+        "M": 1062,
+        "L": 1085,
+        "XL": 1097,
+        "2XL": 1123
+      }
     }
   ],
   "wheels": [
@@ -71,6 +94,145 @@
       "maker": "Zipp",
       "page": "https://www.sram.com/en/zipp/models/wh-303-xpsw-a1",
       "both": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-303-xplr-sw-a1/productassets_wh-303-xpsw-a1_fg/wh-303-xpsw-dbcl-700r-xdr-12x142-std-a1-c-side-s.png"
+    },
+    {
+      "id": "zipp-303-firecrest",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/service/models/wh-303-ftld-a1",
+      "both": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-303-firecrest-tl-db-a1/productassets_wh-303-ftld-a1_fg/amwh-303-fc-tl-dbcl-700f-12x100-std-a1-c-side-s.png"
+    },
+    {
+      "id": "zipp-303-s",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/service/models/wh-303-stld-a1",
+      "both": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-303-s-tl-disc-brake-a1/rears.png"
+    },
+    {
+      "id": "zipp-404-firecrest",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-404-ftld-b1",
+      "front": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-404-firecrest-tl-db-b1/productassets_wh-404-ftld-b1_fg/wh-404-fc-tl-dbcl-700f-12x100-std-b1-c-side-s-v2.png",
+      "rear": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-404-firecrest-tl-db-b1/productassets_wh-404-ftld-b1_fg/wh-404-fc-tldbcl-700r-xdr-12x142-std-b1-c-side-s.png"
+    },
+    {
+      "id": "zipp-353-nsw",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-353-nsw-b1",
+      "front": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-353-nsw-b1/productassets_wh-353-nsw-b1_fg/wh-353-nsw-tl-dbcl-700f-12x100-std-b1-c-side-s.png",
+      "rear": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-353-nsw-b1/productassets_wh-353-nsw-b1_fg/wh-353-nsw-tldbcl-700r-xdr-12x142-std-b1-c-side-s.png"
+    },
+    {
+      "id": "zipp-454-nsw",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-454-ntld-c1",
+      "front": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-454-nsw-tl-discbrake-c1/productassets_wh-454-ntld-c1_fg/wh-454-nsw-tl-dbcl-700f-12x100-std-c1-c-ds-s.png",
+      "rear": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-454-nsw-tl-discbrake-c1/productassets_wh-454-ntld-c1_fg/wh-454-nsw-tldbcl-700r-xdr-12x142-std-c1-c-ds-s.png"
+    },
+    {
+      "id": "zipp-303-sw",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-303-sw-a1",
+      "both": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-303-sw-a1/productassets_wh-303-sw-a1_fg/wh-303-sw-tl-dbcl-700f-12x100-std-b1-c-side-s.png"
+    },
+    {
+      "id": "zipp-404-s",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-404-s-a1",
+      "front": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-404-s-a1/productassets_wh-404-s-a1_fg/wh-404-s-cl-f-12x100-dgry-a1-f-driveside.png",
+      "rear": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-404-s-a1/productassets_wh-404-s-a1_fg/wh-404-s-cl-r-xdr-12x142-dgry-a1-c-driveside-s.png"
+    },
+    {
+      "id": "zipp-303-xplr-s",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-303-xps-b1",
+      "front": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-303-xplr-s-b1/productassets_wh-303-xps-b1_fg/wh-303-xp-s-cl-f-12x100-dgry-b1-dside-s.png",
+      "rear": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-303-xplr-s-b1/productassets_wh-303-xps-b1_fg/wh-303-xp-s-cl-r-xdr-12x142-dgry-b1-dside-s.png"
+    },
+    {
+      "id": "zipp-202-nsw",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-202-nsw-a1",
+      "front": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-202-nest-speed-weaponry-a1/productassets_wh-202-nsw-a1_fg/wh-202-nsw-cl-f-12x100-dgry-a1-f-driveside.png",
+      "rear": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-202-nest-speed-weaponry-a1/productassets_wh-202-nsw-a1_fg/wh-202-nsw-cl-r-xdr-12x142-dgry-a1-c-driveside-s.png"
+    },
+    {
+      "id": "zipp-808-firecrest",
+      "maker": "Zipp",
+      "page": "https://www.sram.com/en/zipp/models/wh-808-ftld-b1",
+      "front": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-808-firecrest-tl-db-b1/productassets_wh-808-ftld-b1_fg/wh-808-fc-tl-dbcl-700f-12x100-std-b1-c-front-s.png",
+      "rear": "https://www.sram.com/globalassets/image-hierarchy/sram-product-root-images/wheels/wheels/wh-808-firecrest-tl-db-b1/productassets_wh-808-ftld-b1_fg/wh-808-fc-tl-dbcl-700r-xdr-12x142-std-b1-c-front-s.png"
+    },
+    {
+      "id": "scope-artech-2",
+      "maker": "Scope",
+      "page": "https://www.scopecycling.com/product/artech-2/",
+      "both": "https://www.scopecycling.com/wp-content/uploads/2024/03/Scope_Artech_2_side.jpg"
+    },
+    {
+      "id": "scope-artech-4g",
+      "maker": "Scope",
+      "page": "https://www.scopecycling.com/product/artech-4g/",
+      "both": "https://www.scopecycling.com/wp-content/uploads/2025/04/edited_Fotografie-Scope-2025_02_0463680_2500.png"
+    },
+    {
+      "id": "reserve-57-64-sl",
+      "maker": "Reserve",
+      "page": "https://reservewheels.com/products/57-64-sl-turbulent-aero",
+      "both": "https://reservewheels.com/cdn/shop/files/Reserve_ROAD_5764SLTA_2_64Wheel_Tune.jpg"
+    },
+    {
+      "id": "reserve-42-49-sl",
+      "maker": "Reserve",
+      "page": "https://reservewheels.com/products/42-49-sl-turbulent-aero",
+      "both": "https://reservewheels.com/cdn/shop/files/Reserve_ROAD_4249SLTA_2_49Wheel_Tune.jpg"
+    },
+    {
+      "id": "reserve-34-37-sl",
+      "maker": "Reserve",
+      "page": "https://reservewheels.com/products/34-37-sl-turbulent-aero",
+      "both": "https://reservewheels.com/cdn/shop/files/Reserve_ROAD_3437SLTA_2_37Wheel_Tune.jpg"
+    },
+    {
+      "id": "campagnolo-bora-ultra-wto-45",
+      "maker": "Campagnolo",
+      "page": "https://www.campagnolo.com/us-en/bora-ultra-wto-45-c23-disc-brake/WWRBORAULTRAWTO45C23DB.html",
+      "front": "https://www.campagnolo.com/dw/image/v2/BJSG_PRD/on/demandware.static/-/Sites-cmp-master-catalog/default/dwefe51b82/images/hi-res-1/WWRBORAULTRAWTO45C23DB.standard.1.H1.jpg",
+      "rear": "https://www.campagnolo.com/dw/image/v2/BJSG_PRD/on/demandware.static/-/Sites-cmp-master-catalog/default/dw3beaa17d/images/hi-res-1/WWRBORAULTRAWTO45C23DB.standard.5.H1.jpg"
+    },
+    {
+      "id": "campagnolo-bora-ultra-wto-60",
+      "maker": "Campagnolo",
+      "page": "https://www.campagnolo.com/us-en/bora-ultra-wto-60-c23-disc-brake/WWRBORAULTRAWTO60C23DB.html",
+      "front": "https://www.campagnolo.com/dw/image/v2/BJSG_PRD/on/demandware.static/-/Sites-cmp-master-catalog/default/dweb5056d0/images/hi-res-1/WWRBORAULTRAWTO60C23DB.standard.1.H1.jpg",
+      "rear": "https://www.campagnolo.com/dw/image/v2/BJSG_PRD/on/demandware.static/-/Sites-cmp-master-catalog/default/dw9630281f/images/hi-res-1/WWRBORAULTRAWTO60C23DB.standard.5.H1.jpg"
+    },
+    {
+      "id": "enve-ses-2-3",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/ses-2-3",
+      "front": "https://enve.com/cdn/shop/files/SES_2.3_front_side.jpg",
+      "rear": "https://enve.com/cdn/shop/files/SES_2.3_rear_side.jpg"
+    },
+    {
+      "id": "enve-ses-3-4",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/ses-3-4",
+      "front": "https://enve.com/cdn/shop/files/SES_3.4_front_side.jpg",
+      "rear": "https://enve.com/cdn/shop/files/SES_3.4_rear_side.jpg"
+    },
+    {
+      "id": "enve-ses-4-5",
+      "maker": "ENVE",
+      "page": "https://enve.com/products/ses-4-5",
+      "front": "https://enve.com/cdn/shop/files/SES_4.5_Front_side.jpg",
+      "rear": "https://enve.com/cdn/shop/files/SES_4.5_rear_side.jpg"
+    },
+    {
+      "id": "roval-rapide-clx-iii",
+      "maker": "Roval",
+      "page": "https://www.specialized.com/us/en/roval-rapide-clx-iii/p/1000256237",
+      "front": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DJxnQiiV8oISyguHUmsuATekeC/30026-650_WHL_RAPIDE-CLX-III-700C-FRONT-GLOSS-CARBON-GLOSS_FRONT-SIDE_DARK.webp",
+      "rear": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DJxnyQGQqlwWMTwhFUfOub1Ddp/30026-650_WHL_RAPIDE-CLX-III-700C-FRONT-GLOSS-CARBON-GLOSS_REAR-SIDE_DARK.webp"
     }
   ]
 }
