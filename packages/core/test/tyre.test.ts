@@ -212,6 +212,41 @@ describe('another tyre', () => {
   });
 });
 
+describe('a tyre whose two rings were misread', () => {
+  const bike = new Drawn({ frame: true });
+  beforeAll(() => bike.ready());
+
+  // From an angle, the line read for the rim's edge can come out crossing the tyre's own edge.
+  for (const share of [1, 1.2, 1.7]) {
+    it(`leaves no mark out past the wheel, with one ring ${share} of the tyre's height off the other`, () => {
+      const { W, H, study, s } = bike;
+      const w = study.bike.right;
+      const m = study.measure.right;
+      if (!w.tyre) throw new Error('no tyre');
+      const tall = w.tyre.r - m.edge.r;
+      const off = share * tall;
+      const edge = { ...m.edge, cx: w.tyre.cx - off, cy: w.tyre.cy };
+      const wheel = { shape: { q: 1, phi: 0 }, edge, tyre: w.tyre };
+      const layer = prepareTyre(s.px, W, H, wheel, m.pxPerMm, study.front.front, [240, 240, 240]);
+      const over = new Uint8ClampedArray(layer.w * layer.h * 4);
+      const wider = 1.5;
+      renderTyre(layer, { tall: wider * layer.tall, tread: 'slick', wall: 'own' }, over);
+      const reach = edge.r + wider * (tall + off) + 2;
+      let drawn = 0;
+      let stray = 0;
+      for (let y = 0; y < layer.h; y++) {
+        for (let x = 0; x < layer.w; x++) {
+          if (over[(y * layer.w + x) * 4 + 3] < 6) continue;
+          drawn++;
+          if (Math.hypot(layer.x0 + x + 0.5 - edge.cx, layer.y0 + y + 0.5 - edge.cy) > reach) stray++;
+        }
+      }
+      expect(drawn).toBeGreaterThan(5000);
+      expect(stray).toBe(0);
+    });
+  }
+});
+
 describe('a narrow strip of wall between a tyre and a tube', () => {
   const bike = new Drawn({ frame: true }, { runsIn: true });
   beforeAll(() => bike.ready());

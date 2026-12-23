@@ -1,6 +1,6 @@
 import { BEAD_SEAT_RADIUS_MM, RIM_EDGE_RADIUS_MM } from './constants.ts';
 import type { BikeReading, RingReading, WheelReading } from './read.ts';
-import { shortening, tiltDeg, type Shape } from './shape.ts';
+import { shortening, tiltDeg, toRound, type Shape } from './shape.ts';
 
 /*
  * From rings to millimetres.
@@ -101,6 +101,45 @@ const TYPICAL_TYRE_MM = 30;
 const standsOver = (w: WheelReading, ring: RingReading) =>
   w.tyre ? RIM_EDGE_RADIUS_MM * (w.tyre.r / ring.r - 1) : NaN;
 
+/**
+ * How far the rim's edge may be from the tyre's middle, as a share of the tyre's height over it. At
+ * 1 the two rings touch, and past that they cross.
+ */
+const NESTS = 0.85;
+
+/** How far a place is from the middle of a wheel's tyre, in pixels along the wheel's long axis. */
+function offCentre(w: WheelReading, at: { cx: number; cy: number }): number {
+  if (!w.tyre) return 0;
+  const m = toRound(w.shape);
+  const x = at.cx - w.tyre.cx;
+  const y = at.cy - w.tyre.cy;
+  return Math.hypot(m.a * x + m.b * y, m.c * x + m.d * y);
+}
+
+/**
+ * Whether a tyre could start at a ring: if it did, some of it would show all the way round. From an
+ * angle the rim's near edge sits to one side of the tyre's middle, and a line that is something else
+ * can come out crossing the tyre's edge, however plain it is. Nothing on a wheel does that.
+ */
+const nests = (w: WheelReading, ring: RingReading) =>
+  w.tyre !== null && offCentre(w, ring) < NESTS * (w.tyre.r - ring.r);
+
+/**
+ * The line where tyre meets rim, placed rather than read: a tyre's height in from the tyre's edge,
+ * about the rim's middle, or as near to that as leaves some tyre all the way round.
+ */
+function placedEdge(w: WheelReading, tyre: RingReading, heightMm: number): RingReading {
+  const r = (tyre.r * RIM_EDGE_RADIUS_MM) / (RIM_EDGE_RADIUS_MM + heightMm);
+  const share = Math.min(1, (NESTS * (tyre.r - r)) / Math.max(1e-6, offCentre(w, w.inner)));
+  return {
+    cx: tyre.cx + (w.inner.cx - tyre.cx) * share,
+    cy: tyre.cy + (w.inner.cy - tyre.cy) * share,
+    r,
+    support: 0,
+    strength: 0,
+  };
+}
+
 interface Agreed {
   heightMm: number;
   left: RingReading;
@@ -128,8 +167,9 @@ function agreedEdge(a: WheelReading, b: WheelReading, wantMm?: number): Agreed |
   const tilt = Math.max(tiltDeg(a.shape), tiltDeg(b.shape));
   const slanted = tilt > ANGLED_DEG;
   const lowest = slanted ? 16.5 : 15;
-  for (const ra of a.between) {
-    for (const rb of b.between) {
+  const ofB = b.between.filter((ring) => nests(b, ring));
+  for (const ra of a.between.filter((ring) => nests(a, ring))) {
+    for (const rb of ofB) {
       const ha = standsOver(a, ra);
       const hb = standsOver(b, rb);
       const gap = Math.abs(ha - hb);
@@ -139,7 +179,7 @@ function agreedEdge(a: WheelReading, b: WheelReading, wantMm?: number): Agreed |
       if (height < lowest || height > 62) continue;
       if (wantMm !== undefined && Math.abs(height - wantMm) > 6) continue;
       // nearer agreement, and rings followed further round, are both worth having
-      const cost = gap * (slanted ? 0.15 : 1) - 3 * (ra.support + rb.support);
+      const cost = gap * (slanted ? 0.1 : 1) - 3 * (ra.support + rb.support);
       if (cost < bestCost) {
         bestCost = cost;
         best = { heightMm: height, left: ra, right: rb };
@@ -163,7 +203,7 @@ function loneEdge(a: WheelReading, b: WheelReading, wantMm?: number): Agreed | n
   ] as const) {
     for (const ring of wheel.between) {
       const heightMm = standsOver(wheel, ring);
-      if (!(heightMm >= 15 && heightMm <= 62) || ring.support < 0.42) continue;
+      if (!(heightMm >= 15 && heightMm <= 62) || ring.support < 0.42 || !nests(wheel, ring)) continue;
       if (wantMm !== undefined && Math.abs(heightMm - wantMm) > 6) continue;
       if (!best || ring.support > best.ring.support) best = { ring, left, heightMm };
     }
@@ -171,13 +211,7 @@ function loneEdge(a: WheelReading, b: WheelReading, wantMm?: number): Agreed | n
   if (!best) return null;
   const { heightMm } = best;
   // the other wheel's line is placed from its tyre, at the same height
-  const placed = (w: WheelReading): RingReading => ({
-    cx: w.inner.cx,
-    cy: w.inner.cy,
-    r: ((w.tyre?.r ?? 0) * RIM_EDGE_RADIUS_MM) / (RIM_EDGE_RADIUS_MM + heightMm),
-    support: 0,
-    strength: 0,
-  });
+  const placed = (w: WheelReading) => placedEdge(w, w.tyre ?? w.inner, heightMm);
   return { heightMm, left: best.left ? best.ring : placed(a), right: best.left ? placed(b) : best.ring };
 }
 
@@ -207,14 +241,7 @@ function measureWheel(
       edgeRead: false,
     };
   }
-  // the line as read, or placed a tyre's height in from the tyre's edge, about the rim's centre
-  const edge: RingReading = read ?? {
-    cx: w.inner.cx,
-    cy: w.inner.cy,
-    r: (w.tyre.r * RIM_EDGE_RADIUS_MM) / (RIM_EDGE_RADIUS_MM + tyreHeight),
-    support: 0,
-    strength: 0,
-  };
+  const edge = read ?? placedEdge(w, w.tyre, tyreHeight);
   const pxPerMm = edge.r / RIM_EDGE_RADIUS_MM;
   const noseMm = noseOf(w.shape);
   return {

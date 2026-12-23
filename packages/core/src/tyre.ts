@@ -311,8 +311,11 @@ export function prepareTyre(
       const uy = round.c * dx + round.d * dy;
       // the ring through this pixel, of those between the tyre's two and on past them
       const B = ux * ex + uy * ey + R * tall;
-      const t = (B - Math.sqrt(Math.max(0, B * B - A * (ux * ux + uy * uy - R * R)))) / A;
-      if (t < -1 / tall || t > most) continue;
+      const C = ux * ux + uy * uy - R * R;
+      const D = B * B - A * C;
+      if (D < 0) continue; // two rings that cross leave places outside them that none passes through
+      const t = C / (B + Math.sqrt(D));
+      if (!(t >= -1 / tall && t <= most)) continue;
       const a = Math.atan2(uy - t * ey, ux - t * ex) / (2 * Math.PI);
       at.push(y * w + x);
       across.push(t);
