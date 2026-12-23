@@ -1,6 +1,7 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { expect, test, type Page } from '@playwright/test';
 import { drawSampleBike, type SampleContext } from '@fitting-room/sample-bike';
+import { turned } from '@fitting-room/sample-bike/turned';
 import { photos } from './photos.ts';
 
 /*
@@ -105,6 +106,23 @@ function drawing(kind: 'slanted' | 'empty'): Buffer {
       rimDepthMm: { rear: 60, front: 40 },
     });
   }
+  return canvas.toBuffer('image/png');
+}
+
+/** The same bike from well round to one side, as if leaning on something: the front wheel nearer the camera. */
+function fromAnAngle(yawDeg: number): Buffer {
+  const flat = createCanvas(1905, 1190);
+  drawSampleBike(flat.getContext('2d') as unknown as SampleContext, flat.width, flat.height);
+  const { data } = flat.getContext('2d').getImageData(0, 0, flat.width, flat.height);
+  const seen = turned(
+    { px: data, W: flat.width, H: flat.height },
+    { yawDeg, distance: 1.5, W: 1500, H: 1000, zoom: 0.85 },
+  );
+  const canvas = createCanvas(seen.W, seen.H);
+  const c = canvas.getContext('2d');
+  const image = c.createImageData(seen.W, seen.H);
+  image.data.set(seen.px);
+  c.putImageData(image, 0, 0);
   return canvas.toBuffer('image/png');
 }
 
@@ -349,13 +367,39 @@ test.describe('the photo screen', () => {
     expect(Math.abs(wheelbase / 990 - 1)).toBeLessThan(0.01);
   });
 
+  test('puts a wheel on a bike photographed from an angle, with nothing to tap', async ({ page }) => {
+    await open(page, PHONE, true);
+    await page
+      .getByTestId('picker')
+      .setInputFiles({ name: 'tree.png', mimeType: 'image/png', buffer: fromAnAngle(46) });
+    await expect(photo(page)).toHaveAttribute('aria-label', /^Your photo\. Your own wheels/, {
+      timeout: 60_000,
+    });
+    await expect(page.getByTestId('ask-taps')).toHaveCount(0);
+    // drawn with rims 45 mm deep
+    for (const mm of (await page.getByTestId('depths').textContent())!.split('/').map(Number))
+      expect(Math.abs(mm - 45)).toBeLessThanOrEqual(8);
+    await wheelCard(page, 'ENVE SES 4.5 Pro').click();
+    await wheelOn(page);
+    await expect(page.getByTestId('no-trace')).toHaveCount(0);
+    // on both wheels, and bigger on the nearer one
+    const [far, near] = await red(page);
+    expect(far).toBeGreaterThan(500);
+    expect(near).toBeGreaterThan(far);
+    await tab(page, 'Measure').click();
+    await expect(page.locator('.readout', { hasText: 'Wheelbase' })).toContainText('angled photo');
+    await expect(page.getByTestId('ruler-note')).toContainText('each wheel is measured on its own');
+    expect(await spilled(page)).toEqual([]);
+  });
+
   test('asks for a tap on each wheel when it cannot make out a bike', async ({ page }) => {
     await open(page);
     await page
       .getByTestId('picker')
       .setInputFiles({ name: 'wall.png', mimeType: 'image/png', buffer: drawing('empty') });
+    // it looks a second time, closer, before it asks
     await expect(page.getByTestId('ask-taps')).toContainText('Two wheels could not be made out', {
-      timeout: 30_000,
+      timeout: 60_000,
     });
     await expect(page.getByTestId('depths')).toHaveCount(0);
   });
@@ -363,7 +407,7 @@ test.describe('the photo screen', () => {
   test('gives its advice on photos as advice, not as buttons that do nothing', async ({ page }) => {
     await open(page);
     await tab(page, 'Photo').click();
-    await expect(page.getByTestId('photo-tips')).toContainText('the drive side, seen square-on');
+    await expect(page.getByTestId('photo-tips')).toContainText('from an angle works too');
     await expect(page.locator('.panel').getByRole('button')).toHaveText(['Take or choose a photo']);
     await expect(page.getByTestId('photo-note')).toContainText('Nothing is sent anywhere');
     await page.getByRole('link', { name: '3D showroom' }).click();

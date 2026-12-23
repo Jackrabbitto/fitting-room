@@ -1,6 +1,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import {
   prepareSwap,
+  readAngled,
   studyBike,
   type BikeMeasure,
   type BikeReading,
@@ -22,16 +23,21 @@ import type { PhotoPixels } from './photo.ts';
  * files, from this site, the first time a photo needs them.
  */
 
+interface Models {
+  look: string;
+  ask: string;
+}
+
 /** What the page asks for. Every question has a number, and its answer carries the same one. */
 export type Ask =
   | { do: 'open'; photo: PhotoPixels; finer?: PhotoPixels; read: boolean }
-  | { do: 'taps'; a: { x: number; y: number }; b: { x: number; y: number } }
+  | { do: 'closer'; near?: { x: number; y: number }[]; models: Models }
   | {
       do: 'study';
       first: BikeReading;
       known: KnownSizes;
       facesLeft?: boolean;
-      models: { look: string; ask: string };
+      models: Models;
     }
   | { do: 'ready'; study: BikeStudy; measure: BikeMeasure };
 
@@ -79,7 +85,7 @@ async function fetchAll(urls: string[], step: (share: number) => void): Promise<
   );
 }
 
-function openModel(urls: { look: string; ask: string }, step: (share: number) => void) {
+function openModel(urls: Models, step: (share: number) => void) {
   model ??= (async () => {
     // one thread: more need the page to be cut off from every other site, which a preview is not
     ort.env.wasm.numThreads = 1;
@@ -103,9 +109,19 @@ async function answer(id: number, ask: Ask): Promise<void> {
       made = greyOf(photo, finer);
       return say({ reading: read(made) });
     }
-    case 'taps': {
+    case 'closer': {
+      // The quick reader knows a bike seen from the side. This one takes a photo from any angle, with
+      // things in front of the wheels, and is slower: it asks the segmentation model.
       const grey = greyNow();
-      return say({ reading: grey && readFromTaps(grey, ask.a, ask.b) });
+      if (!photo || !grey) return say({ failed: 'There is no photo to look at.' });
+      const [a, b] = ask.near ?? [];
+      const quick = a && b ? readFromTaps(grey, a, b) : null;
+      if (quick) return say({ reading: quick });
+      const seg = await openModel(ask.models, (share) => say({ step: 0.35 * share }));
+      say({ step: 0.35 });
+      const { px, W, H } = photo;
+      const step = (share: number) => say({ step: 0.35 + 0.65 * share });
+      return say({ reading: await readAngled(px, W, H, seg, { near: ask.near, step }) });
     }
     case 'study': {
       const grey = greyNow();

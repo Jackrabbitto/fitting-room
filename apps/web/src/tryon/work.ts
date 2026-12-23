@@ -19,6 +19,7 @@ export interface SwapLayers {
 }
 
 const model = (name: string) => new URL(`models/${name}`, document.baseURI).href;
+const models = () => ({ look: model('mobile-sam-look.wasm'), ask: model('mobile-sam-ask.wasm') });
 
 export class BikeWork {
   private worker: Worker | null = null;
@@ -78,22 +79,22 @@ export class BikeWork {
     return 'reading' in answer ? answer.reading : null;
   }
 
-  async taps(a: { x: number; y: number }, b: { x: number; y: number }): Promise<BikeReading | null> {
-    const answer = await this.ask({ do: 'taps', a, b });
+  /**
+   * Looks for the wheels again, more slowly, in a photo the first reading could not make out: one
+   * taken from an angle, say. Where the rider has tapped the wheels, it looks there. The first time,
+   * this fetches the model.
+   */
+  async closer(
+    step: (share: number) => void,
+    near?: { x: number; y: number }[],
+  ): Promise<BikeReading | null> {
+    const answer = await this.ask({ do: 'closer', near, models: models() }, step);
     return 'reading' in answer ? answer.reading : null;
   }
 
   /** Works out what stands in front of the wheels. The first time, this fetches the model. */
   async study(first: BikeReading, known: KnownSizes, step: (share: number) => void): Promise<BikeStudy> {
-    const answer = await this.ask(
-      {
-        do: 'study',
-        first,
-        known,
-        models: { look: model('mobile-sam-look.wasm'), ask: model('mobile-sam-ask.wasm') },
-      },
-      step,
-    );
+    const answer = await this.ask({ do: 'study', first, known, models: models() }, step);
     if (!('study' in answer)) throw new Error('The photo could not be looked at.');
     return answer.study;
   }

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BIKES, type Wheelset } from '@fitting-room/catalogue';
 import {
+  innerRadius,
   measureBike,
-  RIM_EDGE_RADIUS_MM,
   type BikeReading,
   type BikeStudy,
   type ReadyPicture,
@@ -115,7 +115,11 @@ function tyreReport(set: Wheelset, tyreMm: number): { text: string; flag: boolea
 
 export function TryOn() {
   const [photo, setPhoto] = useState<WorkingPhoto | null>(null);
-  const [status, setStatus] = useState<'opening' | 'reading' | 'ready' | 'lost' | 'failed'>('opening');
+  const [status, setStatus] = useState<'opening' | 'reading' | 'closer' | 'ready' | 'lost' | 'failed'>(
+    'opening',
+  );
+  /** How far a second, closer look for the wheels has got. */
+  const [looked, setLooked] = useState(0);
   const [reading, setReading] = useState<BikeReading | null>(null);
   const [study, setStudy] = useState<BikeStudy | null>(null);
   const [tracing, setTracing] = useState<Tracing>({ state: 'idle' });
@@ -235,6 +239,20 @@ export function TryOn() {
       found = read(greyOf({ W: p.W, H: p.H, px: p.pixels.data }, finer));
     }
     if (!live()) return;
+    if (!found) {
+      // Not a bike seen from the side. Look again, slower: a photo from an angle takes more finding.
+      setLooked(0);
+      setStatus('closer');
+      try {
+        found = await helper.closer((share) => {
+          if (live()) setLooked(share);
+        });
+      } catch (why) {
+        if (why instanceof Overtaken) return;
+        found = null; // the model could not be fetched or run: the rider can still point the wheels out
+      }
+      if (!live()) return;
+    }
     setReading(found);
     setStatus(found ? 'ready' : 'lost');
     if (!found) return;
@@ -321,7 +339,7 @@ export function TryOn() {
       return {
         layer: layers[name],
         picture: pictures[name],
-        inner: (RIM_EDGE_RADIUS_MM - deep) * measure[side].pxPerMm,
+        inner: innerRadius(measure[side], deep),
       };
     });
   }, [chosen, layers, measure, pictures, facesLeft]);
@@ -347,7 +365,7 @@ export function TryOn() {
     return (['left', 'right'] as const).map((side) => {
       const name: WheelName = (side === 'left') !== facesLeft ? 'rear' : 'front';
       const mm = depth[name];
-      return mm === null ? reading[side].inner.r : (RIM_EDGE_RADIUS_MM - mm) * measure[side].pxPerMm;
+      return mm === null ? reading[side].inner.r : innerRadius(measure[side], mm);
     });
   }, [reading, measure, depth, facesLeft]);
   const frame = useMemo(
@@ -395,11 +413,18 @@ export function TryOn() {
       setSizeId(null);
       return;
     }
-    // the size whose chart wheelbase is nearest what the photo reads: a first guess to correct
-    const blind = reading ? measureBike(reading, { tyreMm: tyreMm || undefined }).wheelbaseMm : 0;
-    const nearest = next.sizes.reduce((p, q) =>
-      Math.abs(q.wheelbaseMm.value - blind) < Math.abs(p.wheelbaseMm.value - blind) ? q : p,
-    );
+    // The size whose chart wheelbase is nearest what the photo reads: a first guess to correct. A photo
+    // from an angle says nothing about the wheelbase, so there the guess is a middling size.
+    const blind = reading && measureBike(reading, { tyreMm: tyreMm || undefined });
+    const nearest =
+      blind && !blind.angled
+        ? next.sizes.reduce((p, q) =>
+            Math.abs(q.wheelbaseMm.value - blind.wheelbaseMm) <
+            Math.abs(p.wheelbaseMm.value - blind.wheelbaseMm)
+              ? q
+              : p,
+          )
+        : next.sizes[next.sizes.length >> 1];
     setSizeId(nearest.id);
   };
 
@@ -413,9 +438,17 @@ export function TryOn() {
     }
     setTaps([]);
     const mine = turn.current;
-    const found = await helper.taps(next[0], next[1]).catch(() => null);
+    const before = status;
+    setLooked(0);
+    setStatus('closer');
+    const found = await helper
+      .closer((share) => {
+        if (turn.current === mine) setLooked(share);
+      }, next)
+      .catch(() => null);
     if (turn.current !== mine) return;
     if (!found) {
+      setStatus(before);
       say('No wheel could be made out there. Tap the middle of each wheel, one after the other.');
       return;
     }
@@ -429,13 +462,14 @@ export function TryOn() {
     if (choices.length) trace(found, { bike: bikeId, size: sizeId ?? undefined, tyreMm });
   };
 
-  const askTaps = status === 'lost' || tapping;
+  const askTaps = status === 'lost' || (tapping && status !== 'closer');
   // A ring followed under half-way round a wheel is a reading to hold loosely.
   const faint = reading ? Math.min(reading.left.inner.support, reading.right.inner.support) < 0.5 : false;
   const report = set && tyreMm ? tyreReport(set, tyreMm) : null;
   const tilt = measure ? Math.round(measure.tiltDeg) : 0;
-  const caution =
-    tilt >= 25 && faint
+  const caution = measure?.angled
+    ? ', so each wheel is measured on its own: allow up to 8 mm on a rim’s depth.'
+    : tilt >= 25 && faint
       ? ', and a rim’s edge was hard to follow: allow several millimetres.'
       : tilt >= 25
         ? ': the readings are less sure.'
@@ -560,6 +594,11 @@ export function TryOn() {
         {status === 'reading' && (
           <p className="stage-note" role="status">
             Measuring by the wheels
+          </p>
+        )}
+        {status === 'closer' && (
+          <p className="stage-note" role="status" data-testid="closer">
+            Looking closer for the wheels · {Math.round(looked * 100)}%
           </p>
         )}
         {status === 'ready' && !askTaps && waiting && (
@@ -749,7 +788,8 @@ export function TryOn() {
                 Take or choose a photo
               </button>
               <p className="fine" data-testid="photo-tips">
-                What works best: the drive side, seen square-on, with the whole bike in the picture.
+                What works best: the drive side, with both wheels in the picture. Square-on measures truest;
+                from an angle works too.
               </p>
               <p className="fine" data-testid="photo-note">
                 Your photo stays on this device. Nothing is sent anywhere.{' '}
@@ -765,10 +805,10 @@ export function TryOn() {
               <div className="readouts compact">
                 <Readout
                   label="Wheelbase"
-                  value={measure ? Math.round(measure.wheelbaseMm) : '–'}
+                  value={measure && !measure.angled ? Math.round(measure.wheelbaseMm) : '–'}
                   unit="mm"
                   testId="wheelbase"
-                  note={chart ? `chart ${chart}` : 'read'}
+                  note={measure?.angled ? 'angled photo' : chart ? `chart ${chart}` : 'read'}
                 />
                 <Readout
                   label="Your rear rim"
@@ -865,11 +905,13 @@ export function TryOn() {
           />
         </Row>
         <p data-testid="bike-note">
-          {bike && size && measure
-            ? `${bike.maker} publishes ${size.wheelbaseMm.value} mm between the hubs of a size ${size.id}. Your photo reads ${Math.round(measure.wheelbaseMm)} mm.`
-            : measure
-              ? `Your photo reads ${Math.round(measure.wheelbaseMm)} mm between the hubs.`
-              : 'The photo has not been read yet.'}
+          {measure?.angled
+            ? 'From this angle a photo cannot say how far apart the hubs are, so your bike’s wheelbase is not used.'
+            : bike && size && measure
+              ? `${bike.maker} publishes ${size.wheelbaseMm.value} mm between the hubs of a size ${size.id}. Your photo reads ${Math.round(measure.wheelbaseMm)} mm.`
+              : measure
+                ? `Your photo reads ${Math.round(measure.wheelbaseMm)} mm between the hubs.`
+                : 'The photo has not been read yet.'}
           {set && tyreMm ? ` ${tyreReport(set, tyreMm)?.text ?? ''}` : ''}
         </p>
       </Sheet>

@@ -90,13 +90,22 @@ export function bikeBox(
   photo: { W: number; H: number },
   bike: BikeReading,
 ): { x: number; y: number; w: number; h: number } {
-  const size = (w: WheelReading) => w.tyre?.r ?? w.inner.r * 1.3;
-  const r = Math.max(size(bike.left), size(bike.right));
-  const x0 = Math.max(0, bike.left.inner.cx - r * 1.3);
-  const x1 = Math.min(photo.W, bike.right.inner.cx + r * 1.3);
-  // a saddle and bars stand up to about three tyre radii above the hubs
-  const y0 = Math.max(0, Math.min(bike.left.inner.cy, bike.right.inner.cy) - r * 3.1);
-  const y1 = Math.min(photo.H, Math.max(bike.left.inner.cy, bike.right.inner.cy) + r * 1.3);
+  // Each wheel by its own size: from an angle the nearer one is drawn a good deal bigger. A saddle
+  // and bars stand up to about three tyre radii above the hub they are over.
+  const reach = [bike.left, bike.right].map(({ inner, tyre, shape }) => {
+    const r = tyre?.r ?? inner.r * 1.3;
+    const across = r * Math.hypot(shape.q * Math.cos(shape.phi), Math.sin(shape.phi));
+    return {
+      x0: inner.cx - across - 0.3 * r,
+      x1: inner.cx + across + 0.3 * r,
+      y0: inner.cy - 3.1 * r,
+      y1: inner.cy + 1.3 * r,
+    };
+  });
+  const x0 = Math.max(0, Math.min(...reach.map((b) => b.x0)));
+  const x1 = Math.min(photo.W, Math.max(...reach.map((b) => b.x1)));
+  const y0 = Math.max(0, Math.min(...reach.map((b) => b.y0)));
+  const y1 = Math.min(photo.H, Math.max(...reach.map((b) => b.y1)));
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
