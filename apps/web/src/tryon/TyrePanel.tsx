@@ -79,7 +79,7 @@ export function TyrePanel({
           widestMm={widestMm}
         />
         <div className="fine" data-testid="tyre-facts">
-          {report.shown && <p className={report.flag ? 'flagged' : undefined}>{report.shown}</p>}
+          {report.shown && <p className={report.shown.flag ? 'flagged' : undefined}>{report.shown.text}</p>}
           {report.frame && (
             <p className={report.frame.flag ? 'flagged' : undefined}>
               {report.frame.text}

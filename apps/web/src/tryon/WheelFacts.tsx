@@ -1,7 +1,10 @@
 import type { RimNumbers, Wheelset } from '@fitting-room/catalogue';
 import type { TyreReport } from './tyres.ts';
 
-/* What is published about the wheel that is on, beside what was read of the rider's own. */
+/*
+ * What is published about the wheel that is on, beside what was read of the rider's own. Short: the
+ * Tyres tab has the rest.
+ */
 
 const grams = (n: number) => n.toLocaleString('en-GB');
 /** Two numbers as one where they are the same. */
@@ -59,11 +62,15 @@ export function WheelFacts({
           Source
         </a>
       </p>
-      {(report.shown ?? report.frame?.text ?? report.ask) && (
+      {(report.shown ?? report.frame ?? report.ask) && (
         <p data-testid="tyres">
-          {report.shown && <span className={report.flag ? 'flagged' : undefined}>{report.shown}</span>}{' '}
-          {report.frame && (
-            <span className={report.frame.flag ? 'flagged' : undefined}>{report.frame.text}</span>
+          {[report.shown, report.frame].map(
+            (said) =>
+              said && (
+                <span key={said.brief} className={said.flag ? 'flagged' : undefined}>
+                  {said.brief}{' '}
+                </span>
+              ),
           )}
           {report.ask && (
             <button type="button" className="link" onClick={onName}>

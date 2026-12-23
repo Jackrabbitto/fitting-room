@@ -154,11 +154,14 @@ describe('a wheel’s card', () => {
 });
 
 describe('what is said of the tyres', () => {
-  const text = (r: ReturnType<typeof reportOf>) => [r.shown, r.frame?.text].filter(Boolean).join(' ');
+  const both = (r: ReturnType<typeof reportOf>, as: 'text' | 'brief') =>
+    [r.shown?.[as], r.frame?.[as]].filter(Boolean).join(' ');
+  const text = (r: ReturnType<typeof reportOf>) => both(r, 'text');
 
   it('gives both makers’ numbers when a gravel wheel goes on a road frame', () => {
     const r = reportOf({ set: GRAVEL, bike: S5, own: given(32), pick: 'auto' });
-    expect(r.shown).toBe('Shown on 44 mm tyres, the narrowest ENVE lists for it.');
+    expect(r.shown?.text).toBe('Shown on 44 mm tyres, the narrowest ENVE lists for it.');
+    expect(both(r, 'brief')).toBe('On 44 mm tyres, the narrowest ENVE lists. Cervélo lists 34 mm at most.');
     expect(r.frame?.flag).toBe(true);
     expect(r.frame?.text).toContain('Cervélo lists 34 mm as the S5’s widest');
     expect(r.frame?.text).toContain('10 mm less');
@@ -175,8 +178,12 @@ describe('what is said of the tyres', () => {
 
   it('raises no flag where the frame’s maker lists wider', () => {
     const r = reportOf({ set: GRAVEL, bike: GRAIL, own: given(40), pick: 'auto' });
-    expect(r.shown).toContain('44 mm');
-    expect(r.frame).toEqual({ text: 'Canyon lists 57 mm as the Grail CFR’s widest.', flag: false });
+    expect(r.shown?.text).toContain('44 mm');
+    expect(r.frame).toEqual({
+      text: 'Canyon lists 57 mm as the Grail CFR’s widest.',
+      brief: 'Canyon lists 57 mm at most.',
+      flag: false,
+    });
   });
 
   it('asks which bike it is when a wider tyre goes on one with no name', () => {
@@ -195,11 +202,14 @@ describe('what is said of the tyres', () => {
 
   it('says so when the rider picks a tyre outside the wheel’s own sizes', () => {
     const narrow = reportOf({ set: GRAVEL, bike: S5, own: given(32), pick: 'own' });
-    expect(narrow.shown).toBe('On your own 32 mm tyres. ENVE lists 44 mm as the narrowest for it.');
-    expect(narrow.flag).toBe(true);
+    expect(narrow.shown).toEqual({
+      text: 'On your own 32 mm tyres. ENVE lists 44 mm as the narrowest for it.',
+      brief: 'On 32 mm tyres. ENVE lists 44 mm as the narrowest.',
+      flag: true,
+    });
     const wide = reportOf({ set: ROAD, bike: GRAIL, own: given(32), pick: 45 });
-    expect(wide.shown).toBe('Shown on 45 mm tyres. Zipp lists 35 mm as the widest for it.');
-    expect(wide.flag).toBe(true);
+    expect(wide.shown?.text).toBe('Shown on 45 mm tyres. Zipp lists 35 mm as the widest for it.');
+    expect(wide.shown?.flag).toBe(true);
   });
 
   it('has nothing to say of a wheel on the rider’s own tyres, within what is listed', () => {
@@ -212,10 +222,14 @@ describe('what is said of the tyres', () => {
       for (const b of [null, ...BIKES]) {
         for (const pick of ['auto', 'own', 25, 32, 38, 45, 55] as const) {
           for (const own of [given(32), seen(47.6)]) {
-            const said = text(reportOf({ set, bike: b, own, pick }));
-            expect(said).not.toMatch(/\bfits?\b|will fit|compatible|safe|clears?\b/i);
-            expect(said).not.toMatch(/undefined|NaN|\d\.\d{2}/);
-            expect(said.length).toBeLessThan(175);
+            const report = reportOf({ set, bike: b, own, pick });
+            for (const said of [both(report, 'text'), both(report, 'brief')]) {
+              expect(said).not.toMatch(/\bfits?\b|will fit|compatible|safe|clears?\b/i);
+              expect(said).not.toMatch(/undefined|NaN|\d\.\d{2}/);
+            }
+            expect(both(report, 'text').length).toBeLessThan(175);
+            // two lines on the smallest phone
+            expect(both(report, 'brief').length).toBeLessThan(92);
           }
         }
       }

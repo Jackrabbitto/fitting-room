@@ -141,13 +141,18 @@ export function tyreWords(drawn: number | null, choice: TyreChoice): string | nu
 /** A width in words, without a string of decimals. */
 const mm = (v: number) => `${Math.round(v * 10) / 10} mm`;
 
+/** Something said about the tyres: in full, and short enough to stand under a wheel's own numbers. */
+export interface Said {
+  text: string;
+  brief: string;
+  /** Whether it is a conflict between published numbers. */
+  flag: boolean;
+}
 export interface TyreReport {
   /** Which tyres the wheel is shown on, when that has to be said. */
-  shown?: string;
-  /** Whether those are outside the wheel's own sizes. */
-  flag: boolean;
+  shown?: Said;
   /** What is published of the frame, beside the tyre shown. */
-  frame?: { text: string; flag: boolean };
+  frame?: Said;
   /** Whether naming the bike would say more: a wider tyre is shown, and nothing is known of the frame. */
   ask: boolean;
 }
@@ -169,19 +174,30 @@ export function reportOf({
 }): TyreReport {
   const drawn = drawnWidth(set, own, pick);
   const now: OwnTyre = drawn === null ? own : { mm: drawn, given: true };
-  const need = set && needed(set, own);
-  const report: TyreReport = { flag: false, ask: false };
+  const report: TyreReport = { ask: false };
 
+  const need = set && needed(set, own);
   const outside = set && needed(set, now);
   if (outside) {
-    const yours = own.given ? `${mm(own.mm)} tyres` : `tyres, about ${Math.round(own.mm)} mm`;
-    report.shown =
-      (drawn === null ? `On your own ${yours}.` : `Shown on ${mm(drawn)} tyres.`) +
-      ` ${set.maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end} for it.`;
-    report.flag = true;
+    const { maker } = set;
+    const on =
+      drawn !== null
+        ? `Shown on ${mm(drawn)} tyres`
+        : own.given
+          ? `On your own ${mm(own.mm)} tyres`
+          : `On your own tyres, about ${Math.round(own.mm)} mm`;
+    report.shown = {
+      text: `${on}. ${maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end} for it.`,
+      brief: `On ${mm(Math.round(now.mm))} tyres. ${maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end}.`,
+      flag: true,
+    };
   } else if (drawn !== null) {
-    const why = need && drawn === need.mm ? `, the ${need.end} ${set.maker} ${need.says} for it` : '';
-    report.shown = `Shown on ${mm(drawn)} tyres${why}.`;
+    const why = need && drawn === need.mm ? `, the ${need.end} ${set.maker} ${need.says}` : '';
+    report.shown = {
+      text: `Shown on ${mm(drawn)} tyres${why && `${why} for it`}.`,
+      brief: `On ${mm(drawn)} tyres${why}.`,
+      flag: false,
+    };
   }
 
   // Only a tyre wider than the one on the bike now raises the question of room in the frame.
@@ -192,8 +208,14 @@ export function reportOf({
     ? `${bike.maker} lists ${mm(widest)} as the ${bike.name}’s widest`
     : `You gave ${mm(widest)} as your frame’s widest`;
   const over = drawn - widest;
-  if (over <= 0) return { ...report, frame: { text: `${says}.`, flag: false } };
   const rim = Math.max(set?.front.externalMm?.value ?? 0, set?.rear.externalMm?.value ?? 0);
   const alone = rim > widest ? ` The rim alone is ${mm(rim)} wide.` : '';
-  return { ...report, frame: { text: `${says}: ${mm(over)} less.${alone}`, flag: true } };
+  return {
+    ...report,
+    frame: {
+      text: over > 0 ? `${says}: ${mm(over)} less.${alone}` : `${says}.`,
+      brief: bike ? `${bike.maker} lists ${mm(widest)} at most.` : `Your frame’s widest: ${mm(widest)}.`,
+      flag: over > 0,
+    },
+  };
 }

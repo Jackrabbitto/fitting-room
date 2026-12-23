@@ -551,13 +551,19 @@ export function TryOn() {
     .slice(0, 3)
     .map(({ c }) => c.set);
 
+  /** What is picked and not in the picture yet: a wheel, or tyres by themselves. */
+  const missing = set ? !(fitted && arrived === set) && 'wheel' : tyresNow && !layers && 'tyres';
+  const behind =
+    missing === 'wheel'
+      ? ', so the wheel goes in behind it'
+      : missing
+        ? ', so the tyres go in behind it'
+        : '';
   const waiting =
-    set && !(fitted && arrived === set) && status === 'ready' && tracing.state !== 'failed'
-      ? tracing.state === 'working'
-        ? `Tracing your frame, so the wheel goes in behind it · ${Math.round(tracing.share * 100)}%`
-        : `Fitting the ${set.name}`
-      : tracing.state === 'working'
-        ? `Tracing your frame · ${Math.round(tracing.share * 100)}%`
+    tracing.state === 'working'
+      ? `Tracing your frame${behind} · ${Math.round(tracing.share * 100)}%`
+      : missing && tracing.state !== 'failed'
+        ? `Fitting the ${set ? set.name : 'tyres'}`
         : null;
   const onNow = set ? `${set.maker} ${set.name}` : reshaped ? 'Your rims, redrawn' : 'Your own wheels';
   const tabs: Tab[] = [
@@ -614,7 +620,10 @@ export function TryOn() {
           {tyresNow && (
             <>
               {' '}
-              · <span data-testid="tyres-now">{tyresNow}</span>
+              ·{' '}
+              <span className="whole-words" data-testid="tyres-now">
+                {tyresNow}
+              </span>
             </>
           )}
         </p>
@@ -996,7 +1005,7 @@ export function TryOn() {
                 ? `Your photo reads ${Math.round(measure.wheelbaseMm)} mm between the hubs.`
                 : 'The photo has not been read yet.'}
           {bike
-            ? ` It lists ${bike.tyreMaxMm.value} mm as the widest tyre.`
+            ? ` ${bike.maker} lists ${bike.tyreMaxMm.value} mm as its widest tyre.`
             : ' If your bike is not listed, give the widest tyre its maker lists for the frame.'}
         </p>
       </Sheet>

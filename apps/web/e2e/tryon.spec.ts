@@ -53,6 +53,47 @@ const red = (page: Page) =>
     return half;
   });
 
+/** How many pixels of the photo on screen are the colour of a tan side wall, in each half of it. */
+const tan = (page: Page) =>
+  photo(page).evaluate((el) => {
+    const canvas = el as HTMLCanvasElement;
+    const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    const half = [0, 0];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const [r, g, b] = data.subarray((y * width + x) * 4);
+        if (r > 90 && r > 1.15 * g && g > 1.2 * b && r < 2.2 * g) half[x < width / 2 ? 0 : 1]++;
+      }
+    }
+    return half;
+  });
+
+/** How many pixels of the photo on screen are black, as its tyres are. */
+const black = (page: Page) =>
+  photo(page).evaluate((el) => {
+    const canvas = el as HTMLCanvasElement;
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    let n = 0;
+    // the canvas is empty above and below the photo
+    for (let o = 0; o < data.length; o += 4)
+      if (data[o + 3] && Math.max(data[o], data[o + 1], data[o + 2]) < 60) n++;
+    return n;
+  });
+
+/** Says which bike it is, and which tyres are on it. */
+async function nameBike(page: Page, { bike, tyre }: { bike?: string; tyre?: string }) {
+  await tab(page, 'Measure').click();
+  await page.getByRole('button', { name: 'Name my bike' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Name your bike' });
+  if (bike) await sheet.getByRole('group', { name: 'Bike' }).getByRole('button', { name: bike }).click();
+  if (tyre)
+    await sheet
+      .getByRole('group', { name: 'Tyre width' })
+      .getByRole('button', { name: tyre, exact: true })
+      .click();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+}
+
 /** Drags the rim ruler to a depth. */
 async function dragTo(page: Page, to: number) {
   const ruler = page.getByTestId('ruler-rear-rim-depth');
@@ -172,8 +213,15 @@ test.describe('the photo screen', () => {
     await expect(tab(page, 'Depth')).toHaveAttribute('aria-current', 'true');
     await open(page, PHONE, true);
     await expect(tab(page, 'Wheels')).toHaveAttribute('aria-current', 'true');
-    // the rider's own, and the one wheel there is a picture of
-    await expect(page.getByRole('group', { name: 'Wheels' }).getByRole('button')).toHaveCount(2);
+    // the rider's own, and the two wheels there are pictures of
+    const cards = page.getByRole('group', { name: 'Wheels' }).getByRole('button');
+    await expect(cards).toHaveCount(3);
+    // one is for the road and one for gravel, so they can be told apart
+    const kinds = page.getByRole('group', { name: 'Kind of wheel' });
+    await kinds.getByRole('button', { name: 'Gravel' }).click();
+    await expect(cards).toHaveText([/Yours/, /G SES 6\.7 Pro/]);
+    await kinds.getByRole('button', { name: 'Road' }).click();
+    await expect(cards).toHaveText([/Yours/, /SES 4\.5 Pro/]);
   });
 
   test('puts the maker’s own wheel on the bike when it is picked', async ({ page }) => {
@@ -252,8 +300,12 @@ test.describe('the photo screen', () => {
   for (const size of PHONES) {
     test(`keeps every control on a ${size.width} by ${size.height} screen`, async ({ page }) => {
       await open(page, size, true);
-      await wheelCard(page, 'ENVE SES 4.5 Pro').click();
-      for (const name of ['Photo', 'Wheels', 'Depth', 'Measure']) {
+      // the wheel, bike and tyre there is most to say about
+      await nameBike(page, { bike: 'Specialized S-Works Tarmac SL9', tyre: '28 mm' });
+      await tab(page, 'Wheels').click();
+      await wheelCard(page, 'ENVE G SES 6.7 Pro').click();
+      await wheelOn(page);
+      for (const name of ['Photo', 'Wheels', 'Tyres', 'Depth', 'Measure']) {
         await tab(page, name).click();
         expect(await spilled(page), `${name} tab`).toEqual([]);
       }
@@ -326,28 +378,114 @@ test.describe('the photo screen', () => {
     await tab(page, 'Measure').click();
     await page.getByRole('button', { name: 'Name my bike' }).click();
     const sheet = page.getByRole('dialog', { name: 'Name your bike' });
-    await expect(sheet).toContainText('it changes nothing in the picture');
+    await expect(sheet).toContainText('Optional. Its maker’s wheelbase steadies the scale');
+    // a bike that is not listed can still bring its widest tyre
+    const widest = sheet.getByRole('group', { name: 'Widest tyre the frame is sold as taking' });
+    await expect(widest).toBeVisible();
     await sheet.getByRole('group', { name: 'Bike' }).getByRole('button', { name: 'Cervélo S5' }).click();
     await expect(sheet.getByRole('group', { name: 'Frame size' })).toBeVisible();
+    await expect(widest).toHaveCount(0);
     await expect(page.getByTestId('bike-note')).toContainText(
-      /Cervélo publishes \d+ mm between the hubs of a size \d+\. Your photo reads \d+ mm\./,
+      /Cervélo publishes \d+ mm between the hubs of a size \d+\. Your photo reads \d+ mm\. Cervélo lists 34 mm as its widest tyre\./,
     );
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(page.locator('.readout', { hasText: 'Wheelbase' })).toContainText('chart');
   });
 
-  test('says when published tyre sizes show a conflict, and never that a tyre fits', async ({ page }) => {
+  test('shows a wheel on a tyre it takes, where the one on the bike is too narrow', async ({ page }) => {
     await open(page, PHONE, true);
-    await tab(page, 'Measure').click();
-    await page.getByRole('button', { name: 'Name my bike' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Name your bike' });
-    await sheet.getByRole('group', { name: 'Tyre width' }).getByRole('button', { name: '25 mm' }).click();
-    await sheet.getByRole('button', { name: 'Close' }).click();
+    await nameBike(page, { tyre: '25 mm' });
     await tab(page, 'Wheels').click();
     await wheelCard(page, 'ENVE SES 4.5 Pro').click();
-    await expect(page.getByTestId('tyres')).toContainText('lists 28 mm as the narrowest tyre');
-    await expect(page.locator('.panel')).not.toContainText(/\bfits\b/i);
-    expect(await spilled(page)).toEqual([]);
+    await expect(page.getByTestId('tyres')).toContainText('On 28 mm tyres, the narrowest ENVE lists.');
+    await expect(page.getByTestId('tyres-now')).toHaveText('28 mm tyres');
+    // nothing is known of the frame, so it is asked for
+    await page.getByTestId('tyres').getByRole('button', { name: 'Name your bike' }).click();
+    await expect(page.getByRole('dialog', { name: 'Name your bike' })).toBeVisible();
+  });
+
+  test('puts a gravel wheel on a road bike with the tyre it needs, and leaves the call to the rider', async ({
+    page,
+  }) => {
+    await open(page, PHONE, true);
+    await nameBike(page, { bike: 'Cervélo S5', tyre: '28 mm' });
+    await tab(page, 'Wheels').click();
+    // its card says so before it is picked, flagged because Cervélo lists less
+    const card = wheelCard(page, 'ENVE G SES 6.7 Pro');
+    await expect(card.locator('.wheel-tag')).toHaveText('44+ tyre');
+    await expect(card.locator('.wheel-tag')).toHaveClass(/flag/);
+    await expect(card).toBeEnabled();
+    await card.click();
+    await wheelOn(page);
+    expect((await red(page))[1]).toBeGreaterThan(1000);
+    await expect(page.getByTestId('summary')).toContainText('67/60 mm deep · 44 mm tyres');
+    await expect(page.getByTestId('tyres')).toContainText('On 44 mm tyres, the narrowest ENVE lists.');
+    await expect(page.getByTestId('tyres').locator('.flagged')).toHaveText('Cervélo lists 34 mm at most.');
+
+    // the width a side view cannot show, against the frame's
+    await tab(page, 'Tyres').click();
+    await expect(page.getByTestId('gauge')).toHaveAttribute(
+      'aria-label',
+      'The tyre end-on: 44 millimetres wide, on a rim 42.6 wide, between lines 34 apart.',
+    );
+    const facts = page.getByTestId('tyre-facts');
+    await expect(facts).toContainText('Cervélo lists 34 mm as the S5’s widest: 10 mm less.');
+    await expect(facts).toContainText('Whether to run it is your call.');
+    await expect(page.locator('.panel')).not.toContainText(/\bfits?\b/i);
+
+    // the picture is on the bigger tyre, and back on the rider's own when they ask for it
+    const wide = await black(page);
+    const widths = page.getByRole('group', { name: 'Tyre width in millimetres' });
+    await expect(widths.getByRole('button', { name: '44', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await widths.getByRole('button', { name: 'Yours 28' }).click();
+    await expect(facts.locator('.flagged')).toHaveText(
+      'On your own 28 mm tyres. ENVE lists 44 mm as the narrowest for it.',
+    );
+    await expect(page.getByTestId('tyres-now')).toHaveCount(0);
+    expect(await black(page)).toBeLessThan(wide * 0.9);
+
+    // a wheel that takes the rider's own tyres goes on them
+    await tab(page, 'Wheels').click();
+    await wheelCard(page, 'ENVE SES 4.5 Pro').click();
+    await wheelOn(page);
+    await expect(page.getByTestId('tyres-now')).toHaveCount(0);
+    await expect(page.getByTestId('tyres')).toHaveCount(0);
+  });
+
+  test('changes the tyres alone, with no makers’ pictures to hand', async ({ page }) => {
+    await open(page);
+    const before = await bands(page);
+    expect(await tan(page)).toEqual([0, 0]);
+    await tab(page, 'Tyres').click();
+    await expect(page.getByTestId('waiting')).toContainText('Tracing your frame');
+    await wheelOn(page);
+    // looking at the tab changes nothing by itself
+    expect(await bands(page)).toEqual(before);
+    await expect(page.getByRole('button', { name: 'Hold to compare' })).toHaveCount(0);
+
+    await page.getByRole('group', { name: 'Side walls' }).getByRole('button', { name: 'Tan' }).click();
+    await expect(page.getByTestId('tyres-now')).toHaveText('tan-wall tyres');
+    await wheelOn(page);
+    const walls = await tan(page);
+    expect(Math.min(...walls)).toBeGreaterThan(300);
+    await page
+      .getByRole('group', { name: 'Tyre width in millimetres' })
+      .getByRole('button', { name: '45', exact: true })
+      .click();
+    await expect(page.getByTestId('tyres-now')).toHaveText('45 mm tan-wall tyres');
+    expect(Math.min(...(await tan(page)))).toBeGreaterThan(Math.max(...walls) * 1.2);
+    // nothing above the wheels has changed by a pixel, and pressing shows the photo as it was taken
+    expect((await bands(page)).slice(0, 3)).toEqual(before.slice(0, 3));
+    const compare = page.getByRole('button', { name: 'Hold to compare' });
+    const box = (await compare.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(page.getByText('As photographed')).toBeVisible();
+    expect(await bands(page)).toEqual(before);
+    await page.mouse.up();
   });
 
   test('reads a rider’s own photo on the device, slant and all', async ({ page }) => {
@@ -445,7 +583,7 @@ test.describe('the photo screen’s privacy', () => {
     await wheelOn(page);
     await expect(page.getByTestId('no-trace')).toHaveCount(0);
     expect((await red(page))[1]).toBeGreaterThan(1000);
-    for (const name of ['Depth', 'Measure', 'Photo', 'Wheels']) await tab(page, name).click();
+    for (const name of ['Tyres', 'Depth', 'Measure', 'Photo', 'Wheels']) await tab(page, name).click();
     await page.waitForTimeout(300);
 
     // everything asked for is a file of this site's own, and nothing is ever handed over with it

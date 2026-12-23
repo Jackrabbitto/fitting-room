@@ -117,6 +117,13 @@ const manifest = {
       rear: shot,
       front: shot,
     },
+    // a gravel wheel, which takes no road tyre
+    'enve-g-ses-6-7-pro': {
+      maker: 'ENVE',
+      page: 'https://enve.com/products/g-ses-6-7-pro',
+      rear: shot,
+      front: shot,
+    },
   },
 };
 

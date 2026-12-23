@@ -234,6 +234,18 @@ button {
   padding: 0 var(--gutter) 8px;
   min-height: 44px;
 }
+/* In the middle, or from the top and scrolling where larger text than ours runs over. */
+.tryon .panel {
+  justify-content: flex-start;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.tryon .panel > :first-child {
+  margin-top: auto;
+}
+.tryon .panel > :last-child {
+  margin-bottom: auto;
+}
 /* The wheels to try on, each on its maker's own picture. They are black, so they lie on something pale. */
 .wheel-strip {
   display: flex;
@@ -491,6 +503,9 @@ a.pill {
   font: 400 11px/1.3 var(--font-ui);
   color: var(--ink-muted);
   text-transform: uppercase;
+}
+.whole-words {
+  white-space: nowrap;
 }
 .hud-note b {
   font-weight: 400;
