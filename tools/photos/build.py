@@ -99,7 +99,8 @@ def main():
                 'depthAsShotMm': round(meta['depthAsShotMm'], 1),
             }
             wheels.setdefault(w['id'], {})[side] = (small, entry[side])
-            print('wheel %-22s %-5s rim as shot %.1f mm deep' % (w['id'], side, meta['depthAsShotMm']))
+            print('wheel %-22s %-5s rim as shot %.1f mm deep' % (w['id'], side, meta['depthAsShotMm'])
+                  + (', its brake disc taken off behind %d spokes' % meta['discOff'] if meta['discOff'] else ''))
         card = 'card-%s.webp' % w['id']
         rear = wheels[w['id']]['rear'][0]
         cv2.imwrite(os.path.join(OUT, card), shrink(rear, CARD_SIZE / rear.shape[0]), [cv2.IMWRITE_WEBP_QUALITY, 86])

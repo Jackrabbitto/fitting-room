@@ -649,6 +649,97 @@ def backdrop(bgr, colour):
     return out
 
 
+def without_disc(alpha, cx, cy, R, r_in):
+    """
+    Some wheels are photographed with a brake disc on, behind the spokes. The disc in the rider's own
+    photo stays where it is, so this one has to go, or there would be two. Each spoke is found where
+    it runs clear of the disc and followed straight in: between the hub and the disc's edge, only the
+    spokes stay. Returns the wheel's alpha without the disc, and how many spokes were followed (none
+    where there is no disc).
+    """
+    mm = R / RIM_EDGE_MM
+    solid = alpha.astype(np.float32)
+    def at(x, y):
+        return cv2.remap(solid, np.float32(x), np.float32(y), cv2.INTER_LINEAR)
+    turn = np.linspace(0, 2 * np.pi, 3600, endpoint=False)[None, :]
+    rings = np.arange(0, 110)[:, None] * mm
+    cover = at(cx + rings * np.cos(turn), cy + rings * np.sin(turn)).mean(axis=1)
+    # Spokes cover a small share of a ring, and a disc nearly all of one, out past the solid hub. The
+    # smallest disc is 140 mm across, and its pads run on the outer third of that.
+    hub = next(r for r in range(12, 100) if cover[r] < 0.85)
+    disc = [r for r in range(max(hub + 4, 45), 90) if cover[r] > 0.9]
+    if not disc:
+        return alpha, 0
+    edge = next(r for r in range(disc[-1], 110) if cover[r] < 1.3 * np.median(cover[92:]))
+    lo, hi = (edge + 3) * mm, 0.8 * r_in
+
+    # Every line that passes near the hub: its direction, and how far from the hub's middle it passes.
+    # Judged on a softened picture, so that a line down the middle of a spoke scores best.
+    soft = cv2.GaussianBlur(solid, (0, 0), 1.2 * mm)
+    out = np.linspace(lo, hi, 60)
+    aim = np.linspace(0, 2 * np.pi, 5400, endpoint=False)
+    off = np.arange(-hub - 6, hub + 6.1, 0.5) * mm
+    score = np.zeros((len(off), len(aim)), np.float32)
+    for i, d in enumerate(off):
+        x = cx + np.outer(out, np.cos(aim)) - d * np.sin(aim)[None, :]
+        y = cy + np.outer(out, np.sin(aim)) + d * np.cos(aim)[None, :]
+        v = cv2.remap(soft, np.float32(x), np.float32(y), cv2.INTER_LINEAR)
+        score[i] = v.mean(axis=0) + v.min(axis=0)     # all of the line lies on the spoke, not most of it
+    spokes = []
+    side = np.linspace(-7, 7, 281) * mm
+    left = score.copy()
+    while len(spokes) < 40:
+        i, j = np.unravel_index(int(np.argmax(left)), left.shape)
+        if left[i, j] < 0.62 * score.max():
+            break
+        d, a = off[i], aim[j]
+        # its middle and its breadth at each distance, and the straight line through the middles
+        for _ in range(3):
+            ux, uy = np.cos(a), np.sin(a)
+            run = at(cx + out[:, None] * ux - (d + side)[None, :] * uy, cy + out[:, None] * uy + (d + side)[None, :] * ux) > 0.5
+            mid, wide, where = [], [], []
+            for k in range(len(out)):
+                n = len(side) // 2
+                if not run[k, n]:
+                    continue
+                p = q = n
+                while p > 0 and run[k, p - 1]:
+                    p -= 1
+                while q < len(side) - 1 and run[k, q + 1]:
+                    q += 1
+                mid.append((side[p] + side[q]) / 2)
+                wide.append(side[q] - side[p])
+                where.append(out[k])
+            mid, wide, where = np.array(mid), np.array(wide), np.array(where)
+            if len(mid) < 12:
+                break
+            alone = wide < 1.3 * np.median(wide)      # not where another spoke crosses it
+            slope, shift = np.polyfit(where[alone], mid[alone], 1)
+            d, a = d + shift, a + np.arctan(slope)
+        left[i, j] = 0
+        if len(mid) < 12:
+            continue
+        spokes.append((d, a, float(np.median(wide))))
+        near = lambda r: np.abs(off[:, None] + r * np.sin(((aim - a + np.pi) % (2 * np.pi)) - np.pi)[None, :] - d) < 2.6 * mm
+        ahead = (np.cos(aim - a) > 0)[None, :]
+        left[near(lo) & near(hi) & ahead] = 0
+
+    yy, xx = np.mgrid[0:alpha.shape[0], 0:alpha.shape[1]].astype(np.float32)
+    dist = np.hypot(xx - cx, yy - cy)
+    kept = np.zeros_like(solid)
+    for d, a, wide in spokes:
+        along = (xx - cx) * np.cos(a) + (yy - cy) * np.sin(a)
+        across = np.abs((yy - cy) * np.cos(a) - (xx - cx) * np.sin(a) - d)
+        kept = np.maximum(kept, np.clip(wide / 2 + 0.5 - across, 0, 1) * (along > 0))
+    # The spokes found must be all there are: next to nothing of the wheel lies clear of them.
+    ring = (dist > lo) & (dist < hi)
+    missed = float(np.clip(solid - cv2.dilate(kept, np.ones((3, 3), np.uint8)), 0, 1)[ring].sum() / solid[ring].sum())
+    if missed > 0.04:
+        raise SystemExit('a brake disc, but only %d spokes followed: %.0f%% of them missed' % (len(spokes), 100 * missed))
+    kept = np.maximum(kept, np.clip(hub * mm + 0.5 - dist, 0, 1))
+    return np.where(dist < (edge + 1) * mm, np.minimum(solid, kept), solid), len(spokes)
+
+
 def cut_wheel(path, hints=None):
     """
     A wheel photographed square-on, on a plain background or already cut out: lift it off its
@@ -709,6 +800,7 @@ def cut_wheel(path, hints=None):
     alpha = alpha.copy()
     alpha[(dist > r_in + 1.5) & (dist < R - 1.5)] = 1.0   # the rim is solid whatever its colour
     alpha[dist > R + 1.5] = 0.0                           # and nothing outside it is wheel
+    alpha, spokes = without_disc(alpha, cx, cy, R, r_in)
     if colour is None:
         # take the backdrop back out of half-covered pixels, so edges do not carry its fringe
         a3 = np.maximum(alpha, 1e-3)[..., None]
@@ -720,7 +812,7 @@ def cut_wheel(path, hints=None):
     sx0, sy0, sx1, sy1 = max(0, ox), max(0, oy), min(W, ox + 2 * half), min(H, oy + 2 * half)
     crop[sy0 - oy:sy1 - oy, sx0 - ox:sx1 - ox] = out[sy0:sy1, sx0:sx1]
     meta = {'size': 2 * half, 'cx': cx - ox, 'cy': cy - oy, 'rimOut': R, 'rimIn': r_in,
-            'depthAsShotMm': (R - r_in) / R * RIM_EDGE_MM, 'fitted': int(n_out)}
+            'depthAsShotMm': (R - r_in) / R * RIM_EDGE_MM, 'fitted': int(n_out), 'discOff': spokes}
     return crop, meta
 
 
