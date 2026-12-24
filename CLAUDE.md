@@ -10,13 +10,14 @@ for it before planning work beyond what `docs/STATUS.md` lists.
 ## What this is
 
 A mobile web app that shows a rider new wheels on a photo of their own bike, at true scale, before
-they buy. It opens on an example: a bike with its old wheels on one side of a line and new ones on the
-other, one line that says what it is for, a row of real wheels to put on it, and one button for a photo
-of the rider's own bike.
+they buy. It opens on a real bike as its maker pictures it, with the wheels it is sold with on one side of a
+line and new ones on the other, one line that says what it is for, a row of real wheels to put on it, five
+more bikes to pick from, and one button for a photo of the rider's own bike.
 
 The photo is measured by its own wheels, on the device; what stands in front of the wheels is
 traced; and a wheel goes on as its maker's own picture, behind the frame, at its published depth, on
-a tyre it takes. The founder's test, 23 December 2026: the point is "understanding what different
+a tyre that suits it: a road wheel on road tyres, a gravel wheel on gravel ones, whatever the bike had on.
+The founder's test, 23 December 2026: the point is "understanding what different
 wheel brands and models will look like on the user's bike". So offer a part only if picking it
 changes the picture into that part, and keep any control that only feeds the measuring out of the
 way.
@@ -24,9 +25,10 @@ way.
 Riders' photos are often taken from an angle, with leaves in front or a wheel cut by the frame's
 edge. They get wheels too, with nothing to tap: hold every change to those photos as well.
 
-A 3D showroom and makers' studio photos were both tried first and set aside. Both are still in the
-code, behind the bench's Photo tab, and get no more work unless the founder asks. Real bikes and
-parts bring their makers' published numbers, from `packages/catalogue`.
+A 3D showroom and a view of its own for makers' studio photos were both tried first and set aside. Both
+are still in the code, behind the bench's Photo tab, and get no more work unless the founder asks. The
+makers' pictures of whole bikes are back as the bikes to start with, read, traced and given wheels just as a
+rider's photo is. Real bikes and parts bring their makers' published numbers, from `packages/catalogue`.
 
 ## The rule for every screen
 
@@ -46,10 +48,14 @@ context". So, in this app:
 
 - What it is for has to be plain at a glance to somebody who has never heard of it. No quiz, no "A or
   B", nothing hidden: every wheel has its picture, and the one on the bike its name and its numbers.
-- The wheel in the middle of the row is the one on the bike. One tap or one swipe puts on another.
-- What the rider already owns is always there to compare with: "Before", the wheels on it now in the
-  same row, and one line that sets the new wheel beside them. "Keep your wheels" is a good answer: never
-  write one that makes it look like a lesser one.
+- The wheel in the middle of the row is the one on the bike. One tap or one swipe puts on another. The row
+  rolls sideways and moves no other way.
+- What the rider already owns is always there to compare with: the wheels on it now in the same row, and one
+  line that sets the new wheel beside them. "Before" puts them back everywhere: on the bike, in the middle
+  of the row, and in the name and the numbers. "Keep your wheels" is a good answer: never write one that
+  makes it look like a lesser one.
+- Picking a bike shows that bike. Never give a photo of one the name of another: only a photo of the
+  rider's own can be told which bike it is.
 - The rider's own photo is always one tap away, and the next visit opens on it.
 - The renderer and the measuring stay as they are unless the founder asks.
 - Before adding a line of text or a control, say what the rider can do after it that they could not
@@ -111,6 +117,8 @@ The first screen (`apps/web/src/room/room.css`, all of it under `.room`):
 
 - The photo is the hero, and as large as the screen allows. In front of it is a white floor where the
   wheels stand. Everything else is quiet: when in doubt, take something away.
+- A maker's picture is on pure white, and is laid over the room's own light with `mix-blend-mode: multiply`,
+  so that only the bike shows. Whatever holds it must not be isolated, or the white comes back.
 - One colour, Bonk's blue `#0000fc`, for the one thing to press. Black marks what is chosen. Published
   numbers at odds are in purple.
 - One typeface, Mona Sans, set wide where it is large. Its tabular figures come with slashed zeros:
@@ -157,9 +165,11 @@ npm run test:watch
 npm run prototype  # the original prototype page
 node scripts/make-icons.mjs   # redraw the app icons
 
-# the private preview's pictures: makers' wheels, then the sample photos traced beforehand
+# the private preview's pictures: makers' wheels; makers' bikes laid out; then those and the riders' photos
+# traced beforehand (all of them, or those with one of these in their names: two or three runs can go at once)
 .venv/bin/python tools/photos/build.py [ids]
-node --experimental-strip-types --no-warnings tools/photos/samples.ts
+node --experimental-strip-types --no-warnings tools/photos/studio.ts
+node --experimental-strip-types --no-warnings tools/photos/samples.ts [part of a name ...]
 # the private preview itself, in apps/web/dist/preview: run it last, a build empties dist
 node --experimental-strip-types --no-warnings tools/preview/make.ts
 ```
@@ -179,8 +189,11 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
     where the bike is in its photo, `row.ts` which wheels stand in the row and how far apart, `words.ts`
     what is said of a wheel.
   - `workshop.ts` puts wheels on the bike before they are asked for, the one in the middle first;
-    `useRow.ts` keeps which that is; `memory.ts` is what this browser keeps between visits; `picture.ts`
-    the picture to keep, and `hand.ts` the way it is handed to the phone.
+    `useRow.ts` keeps which that is, and which are being tried while the bike's own are looked at;
+    `memory.ts` is what this browser keeps between visits; `picture.ts` the picture to keep, and `hand.ts`
+    the way it is handed to the phone.
+  - `cutout.ts` cuts the bike's own wheel out of its photo for the row; `changed.ts` keeps of a new wheel's
+    picture only what it changes, so that it never covers the bike's other wheel.
 - `apps/web/src/tryon/useBike.ts`: the bike in the photo, shared by the try-on screen and the
   bench: opened, read, traced and named.
 - `apps/web/src/TryOn.tsx`, `apps/web/src/tryon/`: the bench, with every wheel, tyre and depth to
@@ -203,6 +216,9 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 - `packages/core/src/swap.ts`: the old wheel out, the maker's in, in the photo's light. `spokes.ts`
   finds the old spokes from the holes in the old rim, and the valve between them.
 - `packages/core/src/tyre.ts`: the photo's own tyre drawn wider, lower, tan-walled or knobbly.
+- `packages/core/src/ground.ts`: whether a picture is on one flat colour, as a bike cut out by its maker is.
+  What is behind its wheels is known then, and `swap.ts`, `tyre.ts` and `front.ts` use it. No photo anybody
+  took has one. `whole.ts`: one of the bike's own wheels by itself, with the fork gone from in front of it.
 - `packages/core/src/rim.ts`: the rider's own rim made deeper or shallower.
 - `packages/core/scripts/real-photos.ts`: holds the ruler to real photos kept outside git.
 - `packages/core/src/{ruler,morph,find,rings,image}.ts`: the first ruler and morph, ported from
@@ -211,8 +227,9 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 - `tools/photos/as-app.ts`: a photo read from a script exactly as the app reads it.
 - `packages/core/test/`: unit checks; `support/scene.ts` is a drawn bike with every part known;
   `reader/` holds the new ruler to generated photos with no taps, `finder/` the first one.
-- `packages/catalogue/src/{bikes,wheelsets,groupsets}.ts`: real bikes and parts, as sourced
-  numbers. `sourced.ts` is the rule every number follows. To add a bike, add its chart's rows and
+- `packages/catalogue/src/{bikes,wheelsets,groupsets,builds}.ts`: real bikes and parts, as sourced
+  numbers; `builds.ts` is the wheels and tyres each pictured bike is sold with. `sourced.ts` is the rule
+  every number follows. To add a bike, add its chart's rows and
   the page they were read on; the check holds the chart against its own wheelbase. To add a wheel,
   add its numbers there, the tyre sizes its maker gives among them, and its side-on picture to
   `tools/photos/sources.json`; build it, then look at it on every sample.
@@ -224,8 +241,10 @@ the browser checks with `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromiu
 - `apps/web/src/photo/`, `apps/web/src/ui/PhotoStage.tsx`: the makers' photo view inside the
   showroom.
 - `tools/photos/`: fetches makers' photos (`build.py`, `sources.json`) and cuts them out
-  (`layers.py`), in Python with OpenCV; `samples.ts` traces the sample photos beforehand, and has
-  to be run again after a change to the tracing.
+  (`layers.py`), in Python with OpenCV. `studio.ts` lays out the makers' bikes for the try-on screen, with
+  their own shadows taken out; `samples.ts` traces those and the riders' photos beforehand, and has to be run
+  again after a change to the tracing. `samples-list.ts` says which there are, and in what order: the first
+  is the one the app opens on.
 - `tools/preview/`: `make.ts` packs the app for the founder's private preview. `host.js` runs before
   the app there, and lends it the site's own ways of keeping its notes and saving a picture.
 - `apps/web/e2e/`: `room.spec.ts` drives the try-on screen on drawings, `tryon.spec.ts` the

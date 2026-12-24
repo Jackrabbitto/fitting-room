@@ -1,16 +1,17 @@
 # Status
 
-Updated 23 December 2026.
+Updated 24 December 2026.
 
 ## Where the build stands
 
 **The app opens on a bike and a row of real wheels to try on it.** One line at the top says what it is
-for: "See new wheels on your bike before you buy." The bike is in its photo, on its old wheels to the
-left of a line and on new ones to the right. Tap or swipe to another wheel and it goes on the bike, with
-its name, its maker's depth, weight and tyre sizes, and one line on what it means beside the wheels that
-are on it now. "Before" and "After" show the bike on either. One button puts a photo of the rider's own
-bike there, and the next visit opens on it. From there: what to check before buying, and a picture and a
-message for a shop or a friend.
+for: "See new wheels on your bike before you buy." The bike is a real one, as its maker pictures it, on the
+wheels it is sold with to the left of a line and on new ones to the right. Tap or swipe to another wheel
+and it goes on the bike, on tyres that suit it, with its name, its maker's depth and weight, and one line on
+what it means beside the wheels the bike came on. "Before" puts those back everywhere: on the bike, in the
+middle of the row, and in the name and the numbers. Six bikes can be picked, and one button puts a photo of
+the rider's own there, which the next visit opens on. From there: what to check before buying, and a
+picture and a message for a shop or a friend.
 
 Each wheel is its maker's own picture: rim, lettering, spokes and hub, at its published depth,
 behind the fork, the stays and the chain, in the photo's own light, and on a tyre it takes. It works
@@ -50,20 +51,38 @@ How it came to this, over 22 and 23 December 2026:
   for and took a long time to figure it out. Even when i had context about what this is, it took me a
   long time, imagine someone without context and never seen your sites before." So the questions are gone,
   and the first screen is the plain one described above, which the founder agreed to in outline. Of the
-  first sketch of it they said: "Build it but it's not good looking enough of a site design". What is
-  here now is the answer to that. They have not seen it working yet.
+  first sketch of it they said: "Build it but it's not good looking enough of a site design".
+- They tried that one in its private preview the same night, and it did not win them over: "it's kind of
+  unconvincing in terms of the value that I'm trying to get here". New wheels went on whatever tyres the
+  bike had, "which doesn't always make sense because a road wheel wouldn't be able to do a mountain bike
+  tire". Choosing the S-Works Crux 5 only gave the photo another name: "it's still the same bike that was
+  shown before". The wheels in the row could be dragged up and down, "which causes the wheels to bob up and
+  down". And "there's no way to snap back to my original wheel set": "I can go to before, but it doesn't do
+  anything with the actual wheel information and the actual wheels visuals". All of it was so. What is
+  here now is the answer: see "The try-on screen" and "Tyres" under Built. They have not said yet what
+  they make of it.
 
 ### Built
 
 1. **The try-on screen** (`apps/web/src/room`: the first screen).
+   - **Six bikes to pick from**, each as its maker pictures it, on the wheels and tyres that build is sold
+     with: Cervélo S5, Canyon Aeroad CFR, Canyon Grail CFR, Specialized S-Works Tarmac SL9 and SL8 and
+     S-Works Crux 5. Picking one shows that bike, on its own wheels. It opens on the S5. Three riders'
+     photos are in the same list, and the rider's own first of all. Only a photo of the rider's own can be
+     told which bike it is ("Which bike is in your photo?").
    - The wheel in the middle of the row is the one on the bike. The row holds the wheels for the
      riding the bike is for, shallow to deep, with makers taking turns where their rims are about as
-     deep. "All wheels" has every one of them by maker, road and gravel, and those already tried. The
-     wheels that are on the bike now stand in the row too, marked as such.
+     deep. "All wheels" has every one of them by maker, road and gravel, and those already tried. The row
+     rolls sideways and moves no other way.
+   - **The wheels the bike came on stand in the row too**, in their own picture (cut out of the photo:
+     `cutout.ts`), marked "On it now". "Before" brings them to the middle, with their name and numbers, and
+     "After" the ones that were being tried. Dragging the line all the way does the same.
    - One line under the numbers says the thing most worth knowing: a conflict between published numbers
      where there is one ("On 44 mm tyres. Cervélo lists 34 mm at most."), or how the wheel differs from
-     the ones on the bike now ("430 g lighter, 18 mm shallower than the ENVE."). It opens "Before you
+     the ones on the bike now ("154 g lighter, 2 mm shallower than the Reserve."). It opens "Before you
      buy": both pairs side by side, what to check, and the pages the numbers were read on.
+   - The makers' pictures are cut out on white, so only the bike is seen: it stands in the room's own light,
+     with a shadow under its tyres that goes up and down with them.
    - A rider's own photo is measured on their device, with rings filling round its tyres meanwhile. The
      main button uses that time to ask which wheels are on it and which bike it is, since both make the
      comparison exact. Neither has to be said. Another wheel can be picked while it is measured. What
@@ -158,10 +177,15 @@ How it came to this, over 22 and 23 December 2026:
    The photo's own tyre is unrolled, what hides it filled in from either side, and drawn back as
    high as the new width stands, behind the frame. What a lower tyre leaves bare is drawn in from
    the ground or wall past it. Knobs and tan walls are this app's own drawing, and no maker's.
-   - **A wheel brings a tyre it takes.** The catalogue has the narrowest and widest tyre each
-     wheel's maker gives. Where the rider's own are outside them, the wheel is shown on the nearest
-     size inside: on a road bike, ENVE's G SES 6.7 Pro goes on with 44 mm gravel tyres, at their
-     true height. The wheel's card says so before it is picked ("44+ tyre").
+   - **A wheel brings a tyre that suits it.** A road wheel goes on with road tyres and a gravel wheel with
+     gravel tyres, whatever the bike had on: as wide as the wheel's maker suggests, or else 30 mm for road
+     and 40 mm for gravel, within what the maker lists. A wheel for the riding the bike's own tyres are for
+     goes on those, or on the nearest size its maker gives where they are outside it. So Zipp's 454 NSW
+     goes on a Crux 5 with 28 mm road tyres in place of its 45 mm gravel ones, and ENVE's G SES 6.7 Pro on
+     an S5 with 44 mm gravel tyres. The kind and the width are among the wheel's numbers on the screen
+     ("road tyres, 28 mm"), and the card says so before it is picked.
+   - On a maker's own picture, what is behind the bike is one flat colour (`ground.ts`), so a lower tyre
+     leaves exactly that behind it, and a wider one goes behind the frame to the pixel.
    - A widest that the maker only suggests is mentioned and changes nothing.
    - **The call is the rider's.** Nothing is refused or hidden. The Tyres tab draws the tyre
      end-on between two lines as far apart as the frame maker's widest, and gives both makers'
@@ -288,6 +312,12 @@ How it came to this, over 22 and 23 December 2026:
   lower one stands at its own height; a wider one goes behind the frame, the derailleur, a petal
   and the grass; lettering on the old tyre is covered; knobs come out the size of a real knob's;
   ground drawn in behind a much lower tyre is as sharp as the ground beside it.
+- **The same bike cut out on a flat colour, as a maker pictures one**: an old wheel comes off to the bare
+  ground, to the pixel; a road tyre in place of a knobbly one leaves nothing of it; a wide tyre in place of
+  a road one goes behind the frame with none of the ground's light left between them; and one of its own
+  wheels by itself is whole, with the fork gone from in front of it.
+- **The six makers' pictures, read by the ruler**: all twelve rims within 4 mm of the depth that is
+  published for them, and eight within 2.
 - **Where everything goes on the screen**: on thirteen screens, from a small phone, upright or on its
   side, to a wide desktop, with photos of seven shapes, the bike is on the screen, the photo's sides are
   on whole pixels, and nothing lies over anything else.
@@ -299,7 +329,10 @@ How it came to this, over 22 and 23 December 2026:
   to 1280 by 800, 390 by 664 and 390 by 610 among them: it says what it is for and shows both sides of it at once; the
   screen has its shape before the photo is there and nothing moves when it comes; whichever wheel is
   tapped or swiped to goes on both of the bike's wheels, and the old ones back; nothing moves from wheel
-  to wheel, whatever the length of its name; a gravel wheel goes on a road bike with both makers' numbers;
+  to wheel, whatever the length of its name; the row rolls sideways and a finger going up or down moves
+  nothing; "Before" and "After" move the bike, the row, the name and the numbers together; a bike that is
+  picked is the one shown, on its own wheels, whatever was said of it before; a road wheel on a gravel
+  bike has road tyres, and a gravel wheel goes on a road bike with both makers' numbers;
   a wheel's picture that does not come is said, and fetched when asked again; a rider's own photo gets
   the wheel picked while it was measured, is there on the next visit, and is not lost if they leave
   before it is measured; one button forgets the lot; and it all works where the browser keeps nothing.
@@ -403,6 +436,11 @@ The try-on screen:
   `Cross-Origin-Embedder-Policy`), more than one of `numThreads` in `segmenter.ts`, and a guard on what
   the worker answers to. It cannot be had in the private preview, which is a page inside another site's.
 - **No prices**, so a comparison is about looks, depth, weight and published limits, not value.
+- **The six bikes are shown in one size, one build and one colour each**: the one their maker pictured.
+  The Canyon Aeroad and Grail are sold on DT Swiss wheels, which can be shown as they are and not tried on
+  another bike, because DT Swiss's own pictures are not in.
+- **On a photo taken from an angle a road tyre cannot take a gravel tyre's place**: some of the old tread
+  would show. The app says so, and shows the wheel on the tyres in the photo.
 - **What is kept can be lost.** It lives in one browser. Safari clears what a site has kept after
   about a week without a visit, and a private window keeps nothing. In the private preview an iPhone
   drops it as soon as the browser is closed, because the app sits in another site's frame there. So
@@ -464,7 +502,8 @@ The bench, the ruler and the wheel swap:
   fetches 19 MB of model and 15 MB of runtime (4 MB packed). The page stays usable meanwhile: the
   work is off its main thread.
 - **The first screen of a build with no photos is the drawn sample bike**, which the founder
-  called cartoonish. The private preview opens on the founder's own photos instead.
+  called cartoonish. The private preview opens on a maker's picture instead, which a public site may not
+  without that maker's permission.
 - **All 44 wheels have been looked at on two of the founder's photos**, the road bike on a pale wall
   and the gravel bike on a dark one, and some of them on the other five. That was in a desktop
   Chrome, not on a phone. Every new pairing should be looked at before it is shown to strangers.
@@ -493,8 +532,7 @@ prototype's too, since the port matches it.
   cockpit, gears and colours do not change in it; those are drawn in 3D.
 - **A wheel photo taken from close looks 1 to 3.5 mm deeper than its maker says.** The app draws
   the rim to the published depth where the cut leaves room, within 1.5 mm otherwise.
-- **Specialized's bikes have no photos yet**: its product photos are on a host the build session
-  cannot reach (`media.specialized.com`).
+- **Specialized's bikes are not in the photo view**, though they are on the try-on screen.
 - **The bikes' geometry charts and the groupsets are provisional.** The makers' sites could not be
   opened when those were read, so each number is from a search engine's extract of the page, read
   twice, and the two reads agreed. The Sources sheet marks them provisional. They need reading again
@@ -535,17 +573,22 @@ Each can be changed.
 - A wheel is offered only where the build carries a picture of it. A build from the repository
   alone carries none, so it opens on the bench's Depth tab.
 - The row goes from shallow to deep and by nothing else. Nobody can pay for a place in it.
+- It opens on the Cervélo S5, on a first visit and wherever nothing was chosen before.
 - The first wheel shown is one whose rim looks like no other maker's: Scope's Artech 4.G on a gravel
   bike, Zipp's 454 NSW on a road bike.
-- The example opens with the line in the middle, so that both sets of wheels are seen at once. A rider's
-  own bike opens on the new ones, with the line a drag away.
+- The bike it opens on has the line in the middle, so that both sets of wheels are seen at once. A bike
+  picked from the list opens as it is, on its own wheels. A rider's own opens on the new ones, with the line
+  a drag away.
 - The wordmark is in Mona Sans like the rest. It was in Bonk's pixel type, which readers took for a
   placeholder. Bonk's blue is the one colour.
 - Which wheels a rider tried, and up to four of their photos, are kept in their browser and nowhere else.
-- A wheel that will not take the rider's tyres is shown, on the narrowest tyre it does take, and not
-  greyed out or hidden. The brief's rule holds: the app sets published numbers side by side, and
-  never says a part fits or does not.
-- 38 mm and wider counts as a gravel tyre, and is drawn with knobs where a road tyre gave way to it.
+- A wheel that will not take the tyres on the bike is shown on ones it does take, and not greyed out or
+  hidden. The brief's rule holds: the app sets published numbers side by side, and never says a part fits
+  or does not.
+- 38 mm and wider counts as a gravel tyre, and is drawn with knobs where a road tyre gave way to it. A road
+  tyre in a gravel tyre's place is drawn smooth.
+- 30 mm for a road wheel and 40 mm for a gravel wheel, where the maker suggests no tyre: about what the
+  bikes in the catalogue are sold on.
 - `@napi-rs/canvas`, for development only, to draw test photos without a browser.
 - Fonts are self-hosted. The site's headers forbid the page from connecting to any other site.
 - The page is marked `noindex` until launch, since the name is a working title.
@@ -556,9 +599,9 @@ Each can be changed.
 
 ## Waiting on the founder
 
-1. **The try-on screen: yes or no.** It is on the branch `claude/try-it-on`, and in a private preview of
-   its own in place of the questions. `main` and the first private preview still open on the bench, and
-   stay as they are until the founder says yes.
+1. **The try-on screen, with what they asked for on 23 December: yes or no.** It is on the branch
+   `claude/try-it-on`, and in a private preview of its own. `main` and the first private preview still open
+   on the bench, and stay as they are until the founder says yes.
 2. **DT Swiss.** Cleared, but not in: every picture found on its shop pages is taken from
    three-quarters. Its side-on ones are probably on its brand site, `brandplatform.dtswiss.com`,
    which this environment does not allow.
@@ -566,9 +609,9 @@ Each can be changed.
    come, of two bikes, shrunk in sending to about a sixth of a phone photo's pixels. More pixels
    are more millimetres, and other bikes and wheels would show whether the ruler's thresholds hold.
 4. **What is on the gravel bike.** Its tyres read about 45 mm tall against a labelled 55.
-5. **The founder's photos in the private preview.** Three of the seven open it as samples. The one
-   taken indoors and the three in a garden are not in it: they show a home. Say if any should go in
-   or come out. None is in the repository.
+5. **The founder's photos in the private preview.** Three of the seven are in its list of bikes, after the
+   makers' six. The one taken indoors and the three in a garden are not in it: they show a home. Say if any
+   should go in or come out. None is in the repository.
 6. **Makers' permission before anything public.** The founder approved fetching makers' photos
    for the private preview. They are the makers' property. A public launch needs each maker's
    permission, or a dealer or affiliate agreement that covers its images.

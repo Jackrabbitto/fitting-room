@@ -21,8 +21,9 @@ const OUT = join(WEB, 'dist/preview');
 const ABOUT =
   'See new wheels on your bike before you buy: a virtual try-on, or visualiser, for bike wheels. Pick from ' +
   'a row of real wheelsets and each goes on a photo of the bike at true scale, with before and after to ' +
-  'slide between and its rim depth, weight and tyre sizes under it. It opens on an example, and one button ' +
-  'puts your own bike there. A photo of the bike, with the wheels in a row on a white showroom floor under it.';
+  'slide between and its rim depth, weight and tyre width under it. It opens on a Cervélo S5, with five more ' +
+  'bikes to pick from, and one button puts your own there. A bike in a white showroom, the wheels in a row ' +
+  'on the floor in front of it.';
 
 execFileSync('npx', ['vite', 'build', '--base', './', '--outDir', OUT, '--emptyOutDir'], {
   cwd: WEB,
