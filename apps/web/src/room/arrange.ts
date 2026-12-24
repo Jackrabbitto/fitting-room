@@ -45,6 +45,8 @@ export interface Room {
   bar?: boolean;
   /** Whether the row stands elsewhere, and the photo has all the height. */
   alone?: boolean;
+  /** Whether nothing is behind the bike, so that its picture may begin anywhere and nobody sees where. */
+  cutOut?: boolean;
 }
 
 export interface Arranged {
@@ -137,7 +139,7 @@ export function arrange(room: Room, bike: BikeIn): Arranged {
     }
     edge = above + k * (edgeAt - bike.top);
     const wall = Math.min(spare, Math.max(0, k * edgeAt - edge));
-    edge = Math.min(edge + wall, k * edgeAt);
+    edge = Math.min(edge + wall, room.cutOut ? Infinity : k * edgeAt);
     spare -= wall;
   } else {
     // one that is too tall for the screen loses some of the wall above the bike before anything gets smaller

@@ -73,7 +73,7 @@ const SAYS = {
  * @param stated where the bike is, for a photo it was worked out for beforehand
  */
 function useLaid({ photo, reading, measure, status }: TheBike, stated: BikeIn | undefined, room: Space) {
-  const { W, H, head, foot, short, bar, alone } = room;
+  const { W, H, head, foot, short, bar, alone, cutOut } = room;
   const place = useMemo(() => {
     if (stated) return stated;
     if (photo && reading && measure) return bikeIn(photo, reading, measure);
@@ -81,8 +81,8 @@ function useLaid({ photo, reading, measure, status }: TheBike, stated: BikeIn | 
     return guessIn(photo ?? UPRIGHT, status === 'closer' || status === 'lost');
   }, [photo, reading, measure, stated, status]);
   const laid = useMemo(
-    () => arrange({ W, H, head, foot, short, bar, alone }, place),
-    [W, H, head, foot, short, bar, alone, place],
+    () => arrange({ W, H, head, foot, short, bar, alone, cutOut }, place),
+    [W, H, head, foot, short, bar, alone, cutOut, place],
   );
   return { place, laid };
 }
@@ -166,6 +166,7 @@ export function Room({ on }: { on: TheBike }) {
     short: shape === 'wide' ? 0 : undefined,
     bar: mine,
     alone: shape === 'low',
+    cutOut: sample?.studio,
   });
   const { wheel, stand } = shape === 'low' ? rowBeside({ W: W - panel, H, foot: underH }) : laid;
 

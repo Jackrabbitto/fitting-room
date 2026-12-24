@@ -508,7 +508,7 @@ html:has(.room) body {
 .room .acts {
   display: flex;
   gap: 10px;
-  margin-top: 5px;
+  margin-top: 8px;
 }
 .room .go {
   flex: 1;

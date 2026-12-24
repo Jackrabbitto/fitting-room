@@ -200,6 +200,28 @@ describe('arrange', () => {
     }
   });
 
+  it('keeps a bike with nothing behind it clear of the words, as its picture may begin anywhere', () => {
+    // one that nearly has the room: its photo would have to begin a few pixels lower than the screen does
+    const bike: BikeIn = {
+      W: 1800,
+      H: 1296,
+      wheels: [round(414, 872, 333, 1), round(1384, 872, 333, 1)],
+      rim: 315,
+      top: 211,
+    };
+    const screen = SCREENS['a phone on its side'];
+    const [photo, cutOut] = [arrange(screen, bike), arrange({ ...screen, cutOut: true }, bike)];
+    expect(photo.y).toBeLessThanOrEqual(0);
+    expect(photo.k * bike.top).toBeLessThan(screen.head);
+    expect(cutOut.y + cutOut.k * bike.top).toBeGreaterThanOrEqual(screen.head - 1);
+    // it is as large as it was, and the two buttons on its edge still have their place
+    expect(cutOut.k).toBe(photo.k);
+    expect(cutOut.edge + 18 + screen.foot).toBeLessThanOrEqual(screen.H);
+    // with room to spare above it, it is where any other is
+    const roomy = SCREENS['a desktop'];
+    expect(arrange({ ...roomy, cutOut: true }, bike)).toEqual(arrange(roomy, bike));
+  });
+
   it('begins every photo at the top of a wide screen, where nothing is written over it', () => {
     const room = { W: 760, H: 800, head: 24, foot: 48, short: 0 };
     for (const [photo, bike] of Object.entries(PHOTOS)) {
