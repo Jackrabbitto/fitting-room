@@ -4,11 +4,12 @@ import type { SideWall, Tread } from '@fitting-room/core';
 /*
  * Which tyre a wheel is shown on, and what is said about it.
  *
- * A gravel wheel will not take a road tyre, nor a road wheel the widest gravel ones, so a wheel is
- * shown on the rider's own tyres only where its maker's sizes take them in. Otherwise it is shown
- * on the nearest size its maker gives. A widest tyre that a maker only suggests is mentioned, and
- * changes nothing. Whether a tyre has room in the frame is not this app's to say: it sets the frame
- * maker's widest beside it, and the rider decides.
+ * Nobody runs a road wheel on a gravel tyre, or a gravel wheel on a road one. So a wheel that is for the
+ * other kind of riding than the tyres on the bike brings a tyre of its own kind, as wide as its maker
+ * suggests. One of the same kind goes on the rider's own tyres, as far as its maker's sizes take them in,
+ * and on the nearest size its maker gives where they do not: a widest tyre that is only suggested is
+ * mentioned, and changes nothing. Whether a tyre has room in the frame is not this app's to say: it sets
+ * the frame maker's widest beside it, and the rider decides.
  */
 
 /** The tyres on the bike in the photo. */
@@ -43,8 +44,12 @@ export interface Limit {
 
 /** The widths to pick from, in millimetres. */
 const WIDTHS = [25, 28, 30, 32, 35, 38, 40, 45, 50, 55];
-/** From this width on, a tyre is a gravel tyre, with knobs. */
+/** What a tyre is for. From this width on it is a gravel tyre, with knobs. */
+export type TyreKind = 'road' | 'gravel';
 const GRAVEL_FROM_MM = 38;
+export const kindOf = (mm: number): TyreKind => (mm >= GRAVEL_FROM_MM ? 'gravel' : 'road');
+/** How wide such tyres mostly are, for a wheel whose maker suggests none: as on the bikes in the catalogue. */
+const USUAL_MM: Record<TyreKind, number> = { road: 30, gravel: 40 };
 /** How far out a width read off a photo may be before it counts as another size. */
 const READ_WITHIN_MM = 2;
 
@@ -77,14 +82,32 @@ export function needed(set: Wheelset, own: OwnTyre): Need | null {
 }
 
 /** Whether a wheel is to be shown on that size unasked: not for a widest that is only suggested. */
-const brings = (need: Need | null): need is Need =>
+const insists = (need: Need | null): need is Need =>
   need !== null && (need.end === 'narrowest' || need.says === 'lists');
+
+/**
+ * How wide a tyre a wheel brings, where the ones on the bike are for the other kind of riding: the one its
+ * maker suggests, or the usual width as far as its maker's sizes go. Null where the bike's own will do.
+ */
+export function brought(set: Wheelset, own: OwnTyre): number | null {
+  if (set.use === 'both' || set.use === kindOf(own.mm)) return null;
+  const [least, most] = set.tyreBestMm
+    ? [set.tyreBestMm.from.value, set.tyreBestMm.to.value]
+    : [set.tyreMinMm?.value ?? 0, set.tyreMaxMm?.value ?? Infinity];
+  return Math.min(most, Math.max(least, USUAL_MM[set.use]));
+}
+
+/** The width a wheel would be shown on if nobody picks one, whether or not it can be drawn on this photo. */
+function wanted(set: Wheelset | null, own: OwnTyre): number {
+  if (!set) return own.mm;
+  const need = needed(set, own);
+  return brought(set, own) ?? (insists(need) ? need.mm : own.mm);
+}
 
 /** The width to draw, or null for the tyres in the photo as they are. */
 export function drawnWidth(set: Wheelset | null, own: OwnTyre, pick: TyrePick): number | null {
   if (pick === 'own') return null;
-  const need = set && needed(set, own);
-  const mm = pick === 'auto' ? (brings(need) ? need.mm : own.mm) : pick;
+  const mm = pick === 'auto' ? wanted(set, own) : pick;
   if (own.onlyWider && mm < own.mm) return null;
   return mm === own.mm && (own.given || pick === 'auto') ? null : mm;
 }
@@ -118,10 +141,8 @@ export function wallsFor(
 
 /** The tread that goes with a width: the photo's own, unless a road tyre gives way to a gravel one or back. */
 export function treadFor(ownMm: number, drawn: number | null): Tread {
-  if (drawn === null) return 'own';
-  const gravel = drawn >= GRAVEL_FROM_MM;
-  if (gravel === ownMm >= GRAVEL_FROM_MM) return 'own';
-  return gravel ? 'knobs' : 'slick';
+  if (drawn === null || kindOf(drawn) === kindOf(ownMm)) return 'own';
+  return kindOf(drawn) === 'gravel' ? 'knobs' : 'slick';
 }
 
 /** The tyres as they are drawn with a wheel on: how wide, or null for the photo's own, and which tread. */
@@ -141,10 +162,10 @@ export function shownOn(
 export function carriedOver(choice: TyreChoice, set: Wheelset | null, own: OwnTyre | null): TyreChoice {
   if (choice.width === 'auto' || !set || !own) return choice;
   const picked = choice.width === 'own' ? own : { mm: choice.width, given: true };
-  return brings(needed(set, picked)) ? { ...choice, width: 'auto', tread: null } : choice;
+  return insists(needed(set, picked)) ? { ...choice, width: 'auto', tread: null } : choice;
 }
 
-/** What a wheel's card says of tyres: which it needs, if not the rider's, and if that is over the frame's widest. */
+/** What a wheel's card says of tyres: which it brings, if not the rider's, and if that is over the frame's widest. */
 export function tagOf(
   set: Wheelset,
   own: OwnTyre,
@@ -154,8 +175,10 @@ export function tagOf(
   const need = needed(set, own);
   const over = widestMm !== undefined && from !== undefined && from.mm > widestMm;
   if (over) return { text: `${from.mm}+ tyre`, flag: true };
-  if (!brings(need)) return null;
-  return { text: need.end === 'narrowest' ? `${need.mm}+ tyre` : `to ${need.mm} tyre`, flag: false };
+  if (insists(need))
+    return { text: need.end === 'narrowest' ? `${need.mm}+ tyre` : `to ${need.mm} tyre`, flag: false };
+  const brings = drawnWidth(set, own, 'auto');
+  return brings === null ? null : { text: `${brings} tyre`, flag: false };
 }
 
 /** The tyres shown, in a few words, or nothing for the ones in the photo as they are. */
@@ -209,24 +232,42 @@ export function reportOf({
 
   const need = set && needed(set, own);
   const outside = set && needed(set, now);
-  if (outside) {
+  const brings = pick === 'auto' && set ? brought(set, own) : null;
+  const onOwn = own.given
+    ? `On your own ${mm(own.mm)} tyres`
+    : `On your own tyres, about ${Math.round(own.mm)} mm`;
+  if (set && brings !== null && drawn === null) {
+    // it brings a narrower one, and only wider ones can be drawn over the tyres in this photo
+    const { maker, use } = set;
+    const most = outside ? ` ${maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end} for it.` : '';
+    report.shown = {
+      text: `${onOwn}: a ${use} tyre cannot be drawn on a photo from this angle. One taken from the side shows it.${most}`,
+      brief: `On your tyres. A side-on photo shows ${use} ones.`,
+      flag: false,
+    };
+  } else if (outside) {
     const { maker } = set;
-    const on =
-      drawn !== null
-        ? `Shown on ${mm(drawn)} tyres`
-        : own.given
-          ? `On your own ${mm(own.mm)} tyres`
-          : `On your own tyres, about ${Math.round(own.mm)} mm`;
+    const on = drawn !== null ? `Shown on ${mm(drawn)} tyres` : onOwn;
     report.shown = {
       text: `${on}. ${maker} ${outside.says} ${mm(outside.mm)} as the ${outside.end} for it.`,
       brief: `On ${mm(Math.round(now.mm))} tyres. ${maker} ${outside.says} ${mm(outside.mm)} at ${outside.end === 'widest' ? 'most' : 'least'}.`,
       flag: outside.says === 'lists',
     };
-  } else if (drawn !== null) {
-    const why = need && drawn === need.mm ? `, the ${need.end} ${set.maker} ${need.says}` : '';
+  } else if (set && drawn !== null) {
+    const { maker, tyreBestMm: best } = set;
+    const isEnd = need !== null && drawn === need.mm;
+    const suggested = brings !== null && best;
+    const why = isEnd ? `, the ${need.end} ${maker} ${need.says}` : suggested ? `, as ${maker} suggests` : '';
+    const kind = brings !== null && !isEnd ? `${set.use} ` : '';
     report.shown = {
-      text: `Shown on ${mm(drawn)} tyres${why && `${why} for it`}.`,
-      brief: `On ${mm(drawn)} tyres${why}.`,
+      text: `Shown on ${mm(drawn)} ${kind}tyres${why && `${why} for it`}.`,
+      brief: `On ${mm(drawn)} ${kind}tyres${why}.`,
+      flag: false,
+    };
+  } else if (drawn !== null) {
+    report.shown = {
+      text: `Shown on ${mm(drawn)} tyres.`,
+      brief: `On ${mm(drawn)} tyres.`,
       flag: false,
     };
   }
