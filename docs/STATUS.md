@@ -143,7 +143,8 @@ How it came to this, over 22 and 23 December 2026:
      behind them, and the photo's own edges beside that ring then give the numbers.
    - `gaps.ts` finds anything else in front of a wheel: a flower, grass, a post, a bottle. Rim and
      tyre are one ring, so wherever the ring is broken something stands in front of it, and the
-     model is asked what.
+     model is asked what. A bike cut out by its maker has nothing there but its own parts, so this
+     step is left out for those.
    - `print.ts` tells what is printed on the old rim from what stands in front of it. A coloured
      badge breaks the ring as a petal does, but a word is long and low, and where there is one petal
      there are more. So badges and lettering go with the old wheel.
@@ -424,8 +425,9 @@ Found while building.
 
 The try-on screen:
 
-- **No rider has tried it, and it has not been on a real phone.** Two readers with no idea what it was,
-  shown pictures of it, said what it is for within a couple of seconds. They were AI readers, not people.
+- **Only the founder has tried it, and not yet as it is now.** What changed on 24 December has been driven
+  in Chrome at phone sizes, not on a real phone. Before that, two readers with no idea what it was, shown
+  pictures of it, said what it is for within a couple of seconds. They were AI readers, not people.
 - **A photo of the rider's own takes a while before the first wheel is on it**: in a desktop Chrome,
   about 12 to 19 seconds from the side and 30 from an angle, once the model has been fetched. The model is
   fetched while the rider is finding the photo. Naming the wheels and the bike fills some of it, the rings
@@ -448,8 +450,7 @@ The try-on screen:
   they can read it. Their photos are not sent there: the app asks for them again. None of this has
   been tried on a real iPhone.
 - **How soon it is there.** On a processor held to a quarter of its speed and an ordinary 4G connection:
-  the words in half a second, the bike out of focus and the first wheel in 0.8, the photo itself in 1.7
-  and the wheels on it in 3.6. The first bike's photo is 800 KB, so a slow connection takes longer.
+  the words in half a second, the bike itself in 1.7 and the new wheels on it in 4.5 to 5.
 
 The bench, the ruler and the wheel swap:
 
