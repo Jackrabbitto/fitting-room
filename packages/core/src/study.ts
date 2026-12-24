@@ -1,5 +1,6 @@
 import { greyDirections, spread } from './angled.ts';
 import { findFront, rearness, type BikeFront } from './front.ts';
+import { flatGround } from './ground.ts';
 import { measureBike, type BikeMeasure, type KnownSizes } from './measure.ts';
 import { sharpen, type GreyPhoto } from './outline.ts';
 import { planeAt, planeOf, type Plane } from './plane.ts';
@@ -118,7 +119,12 @@ export async function studyBike<E>(
     rearLook.over(rearPlane),
     frontLook.over(frontPlane),
     (share) => step?.(0.6 + 0.4 * share),
-    { angled, rearRing: rear?.mask, frontRing: front?.mask },
+    {
+      angled,
+      rearRing: rear?.mask,
+      frontRing: front?.mask,
+      cutOut: flatGround(px, W, H) !== null,
+    },
   );
   return {
     bike,

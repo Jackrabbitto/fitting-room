@@ -153,7 +153,7 @@ describe('what stands in front of the wheels', () => {
 });
 
 describe('what is on a rim, touching neither of its edges', () => {
-  const drawn = scene(false, undefined, SCENE, { badge: true, petal: true, fallen: true });
+  const drawn = scene(false, undefined, SCENE, { shaded: true, badge: true, petal: true, fallen: true });
   let seen: BikeStudy;
   beforeAll(async () => {
     seen = await study(drawn);

@@ -1273,7 +1273,13 @@ export async function findFront<E>(
   rv: View<E>,
   fv: View<E>,
   step?: (share: number) => void,
-  how: { angled?: boolean; rearRing?: Float32Array; frontRing?: Float32Array } = {},
+  how: {
+    angled?: boolean;
+    rearRing?: Float32Array;
+    frontRing?: Float32Array;
+    /** Whether the bike was cut out of its picture: nothing but its own parts is in front of a wheel then. */
+    cutOut?: boolean;
+  } = {},
 ): Promise<BikeFront> {
   const rearPlane = rv.plane;
   const frontPlane = fv.plane;
@@ -1511,7 +1517,7 @@ export async function findFront<E>(
     [fp, fv, frontW, how.frontRing, frontParts],
     [rp, rv, rearW, how.rearRing, rearParts],
   ] as const) {
-    if (!ring) continue;
+    if (!ring || how.cutOut) continue;
     const found = await findBreaks(view, px, W, H, wheel, ring);
     const more = found.things.filter((t) => !painter.has(view, t.m, wheel));
     painter.breaks(view, px, W, wheel, ring, found);

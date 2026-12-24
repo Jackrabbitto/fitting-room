@@ -174,7 +174,7 @@ async function answer(id: number, ask: Ask): Promise<void> {
         const swap = prepareSwap(px, W, H, rimWheel(bike[side], ask.measure[side]), pxPerMm, mask, ground);
         return {
           swap,
-          tyre: tyre && prepareTyre(px, W, H, { shape, edge, tyre }, pxPerMm, mask, swap.white),
+          tyre: tyre && prepareTyre(px, W, H, { shape, edge, tyre }, pxPerMm, mask, swap.white, ground),
         };
       };
       const layers = { rear: make(rear, front.rear), front: make(fore, front.front) };

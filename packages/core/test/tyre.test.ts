@@ -44,7 +44,8 @@ class Drawn {
   constructor(extras: Extras, model: Parameters<typeof colourSegmenter>[0] = {}, size = SCENE) {
     this.W = size.W;
     this.H = size.H;
-    this.s = scene(false, undefined, size, extras);
+    // as somebody would photograph it: what a tyre is on in a maker's own picture, pictured.test.ts has
+    this.s = scene(false, undefined, size, { shaded: true, ...extras });
     this.model = colourSegmenter(model);
   }
 

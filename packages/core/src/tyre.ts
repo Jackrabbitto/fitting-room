@@ -1,4 +1,5 @@
 import type { WheelFront } from './front.ts';
+import type { Ground } from './ground.ts';
 import { toPhoto, toRound, type Shape } from './shape.ts';
 import type { Pixels } from './types.ts';
 
@@ -8,7 +9,8 @@ import type { Pixels } from './types.ts';
  * The tyre is the photo's own. It is unrolled, the bits hidden behind the fork and the frame filled
  * from either side, and drawn back at the height the new width stands: taller for a wider tyre, over
  * what lay past the old one but behind the frame; lower for a narrower one, with what lay past the
- * old tyre drawn in after it, so a shadow on the ground stays under the tyre.
+ * old tyre drawn in after it, so a shadow on the ground stays under the tyre. In a maker's own picture
+ * of a bike, on a ground of one colour, that ground is what a lower one leaves, and nothing is moved.
  *
  * Two things are this app's own drawing, and no maker's: the knobs of a gravel tyre, where a road
  * tyre in the photo gives way to one, and tan side walls. Both take the light of the tyre in the
@@ -56,6 +58,11 @@ export interface TyreLayer {
   turn: Float32Array;
   /** How much of it stands in front of any tyre, 0 to 255. */
   front: Uint8Array;
+  /**
+   * On a ground of one colour, at the edges of what is in front: the photo's own colour, and how much of it is
+   * the ground's light, RGBA. Clear anywhere else, and empty in any other photo.
+   */
+  edges: Uint8Array;
   /** The tyre unrolled, RGB: `turns` directions by `rows` places across it. */
   strip: Float32Array;
   turns: number;
@@ -76,6 +83,8 @@ export interface TyreLayer {
    * stay where it is, the frame beside the tyre or the photo's own edge.
    */
   stops: Float32Array;
+  /** The one colour of all that is behind the bike, in a picture that has one. Nothing is drawn in from past it then. */
+  ground: Ground | null;
   /** What white comes out as in this photo. */
   white: readonly [number, number, number];
   /** Whether the tyre in the photo has tan side walls, or cream or brown ones. */
@@ -332,12 +341,140 @@ function tyreEnds(near: Float32Array, known: Uint8Array, even: Float32Array): Fl
   return evenly(found, 18, 12, Math.max);
 }
 
+/** How far from a ground's colour, in grey levels, is still the ground: there the last of a tyre's blur is gone. */
+const GROUND_WITHIN = 14;
+/** Two knobs differ by no more than this, in millimetres: what stands out further is a part of the bike. */
+const KNOB_MORE_MM = 3;
+/** The furthest found this many directions to either side counts, so that knobs go whole. */
+const KNOB_WAYS = 3;
+
+/**
+ * The same on a ground of one colour, where it can be told to the pixel: out to the first of the ground.
+ * Where a part of the bike is right behind the tyre there is none of it so near, and the tyre is taken to
+ * end where it usually does.
+ */
+function tyreEndsOn(ground: Ground, near: Float32Array, known: Uint8Array): Float32Array {
+  const step = (2 * PAST_MM[1]) / NEAR_ROWS;
+  const found = Float32Array.from({ length: NEAR_TURNS }, (_, j) => {
+    for (let r = 0; r * step < PAST_MM[1] && known[j * NEAR_ROWS + r]; r++) {
+      const o = (j * NEAR_ROWS + r) * 3;
+      if (ground.every((v, c) => Math.abs(near[o + c] - v) < GROUND_WITHIN)) return r * step;
+    }
+    return Infinity;
+  });
+  const seen = found.filter(Number.isFinite).sort();
+  const usual = seen.length ? seen[seen.length >> 1] : PAST_MM[0];
+  return evenly(
+    found.map((mm) => (mm > usual + KNOB_MORE_MM ? usual : mm)),
+    KNOB_WAYS,
+    0,
+    Math.max,
+  );
+}
+
+/** How far a part's soft edge reaches, in photo pixels. */
+const SOFT_PX = 2;
+/** What was not traced as the bike is a part of it only if it is this far from the ground's colour, in grey levels. */
+const PLAINLY = 70;
+/** Of a piece as pale as the ground, how much has to have been traced as the bike for it to be lettering on it. */
+const LETTERING = 0.8;
+
+/**
+ * Which pixels of a box are bare ground, of those that may be. The colour says where it ends to the pixel, and
+ * the tracing, which is out by a few at an edge, which pieces of that colour are the bike's own.
+ *
+ * @param pale   1 where a pixel is of the ground's colour
+ * @param traced whether a place was traced as the bike
+ */
+function bareGround(pale: Uint8Array, w: number, h: number, traced: (i: number) => boolean): Uint8Array {
+  const bare = Uint8Array.from(pale);
+  const met = new Uint8Array(w * h);
+  const piece = new Int32Array(w * h);
+  for (let from = 0; from < w * h; from++) {
+    if (!pale[from] || met[from]) continue;
+    let size = 0;
+    const add = (i: number) => {
+      if (!pale[i] || met[i]) return;
+      met[i] = 1;
+      piece[size++] = i;
+    };
+    add(from);
+    let on = 0;
+    for (let n = 0; n < size; n++) {
+      const i = piece[n];
+      if (traced(i)) on++;
+      if (i % w) add(i - 1);
+      if (i % w < w - 1) add(i + 1);
+      if (i >= w) add(i - w);
+      if (i < w * (h - 1)) add(i + w);
+    }
+    if (on > size * LETTERING) for (let n = 0; n < size; n++) bare[piece[n]] = 0;
+  }
+  return bare;
+}
+
+/**
+ * What a wider tyre goes behind on such a ground. All there is past the old one is the bike, and at the edges
+ * of its parts some of the ground's light is in the photo's own pixels: the new tyre is to have that share.
+ *
+ * @param of    the pixels a tyre may cover: their places in the box, how far across the tyre each is, whether
+ *              it is past the old one, and how much of it stands in front, which is put right here
+ * @param hides how much of a photo pixel was traced as the bike
+ * @returns the photo's own colour at those edges, and how much of it is the ground's light: `TyreLayer.edges`
+ */
+function litEdges(
+  [r, g, b]: Ground,
+  photo: Pixels,
+  W: number,
+  { x0, y0, w, h }: { x0: number; y0: number; w: number; h: number },
+  of: { at: number[]; across: number[]; hidden: number[]; tall: number; isPast: (n: number) => boolean },
+  hides: (x: number, y: number) => number,
+): Uint8Array {
+  const { at, across, hidden } = of;
+  const inPhoto = (i: number) => ((y0 + Math.floor(i / w)) * W + x0 + (i % w)) * 4;
+  const traced = (i: number) => hides(x0 + (i % w), y0 + Math.floor(i / w)) > 127;
+  const off = Uint8Array.from({ length: w * h }, (_, i) => {
+    const o = inPhoto(i);
+    return Math.max(Math.abs(photo[o] - r), Math.abs(photo[o + 1] - g), Math.abs(photo[o + 2] - b));
+  });
+  // from the old tyre's own soft edge outward
+  const from = 1 - (2 * SOFT_PX) / of.tall;
+  const pale = new Uint8Array(w * h);
+  at.forEach((i, n) => (pale[i] = across[n] > from && off[i] < GROUND_WITHIN ? 1 : 0));
+  const bare = bareGround(pale, w, h, traced);
+  const edges = new Uint8Array(at.length * 4);
+  at.forEach((i, n) => {
+    if (across[n] <= from) return;
+    if (bare[i]) {
+      hidden[n] = 0;
+      return;
+    }
+    let [most, lit, known] = [0, false, false];
+    for (let dy = -SOFT_PX; dy <= SOFT_PX; dy++) {
+      for (let dx = -SOFT_PX; dx <= SOFT_PX; dx++) {
+        const j = i + dy * w + dx;
+        if (j < 0 || j >= w * h) continue;
+        most = Math.max(most, off[j]);
+        lit ||= bare[j] > 0;
+        known ||= traced(j);
+      }
+    }
+    // neither traced nor plain to see, it is the last of the old tyre's blur
+    if (of.isPast(n)) hidden[n] = known || most >= PLAINLY ? 255 : 0;
+    if (!lit || !hidden[n]) return;
+    const o = inPhoto(i);
+    edges.set([photo[o], photo[o + 1], photo[o + 2], 255 * (1 - off[i] / most)], n * 4);
+  });
+  return edges;
+}
+
 /**
  * Makes a wheel's tyre ready to be drawn at another width.
  *
  * @param pxPerMm photo pixels per millimetre at this wheel
  * @param front   what stands in front of the wheel, and what of the frame lies past the tyre
  * @param white   what white comes out as in this photo
+ * @param ground  the one colour of all that is behind the bike, in a picture that has one
  */
 export function prepareTyre(
   photo: Pixels,
@@ -347,6 +484,7 @@ export function prepareTyre(
   pxPerMm: number,
   front: WheelFront,
   white: readonly [number, number, number],
+  ground: Ground | null = null,
 ): TyreLayer {
   const R = edge.r;
   const tall = Math.max(4, tyre.r - R);
@@ -486,7 +624,12 @@ export function prepareTyre(
 
   // --- what lies past it, from where the old tyre really ends in each direction
   const near = unroll(NEAR_TURNS, NEAR_ROWS, 1, 1 + (PAST_MM[1] * 2 * pxPerMm) / tall, hides);
-  const ends = tyreEnds(near.v, near.known, even).map((mm) => 1 + (1.6 + mm * pxPerMm) / tall);
+  const past = ground ? tyreEndsOn(ground, near.v, near.known) : tyreEnds(near.v, near.known, even);
+  const ends = past.map((mm) => 1 + (1.6 + mm * pxPerMm) / tall);
+  const isPast = (n: number) => across[n] > ends[Math.floor(turn[n] * NEAR_TURNS) % NEAR_TURNS];
+  const edges = ground
+    ? litEdges(ground, photo, W, { x0, y0, w, h }, { at, across, hidden, tall, isPast }, hides)
+    : new Uint8Array(0);
   /** How far out from the old tyre's end, in each direction, before a place where nothing may be moved. */
   const until = (stays: (x: number, y: number, way: number) => boolean) =>
     ends.map((end, way) => {
@@ -507,15 +650,17 @@ export function prepareTyre(
   );
   const lookedAt = (x: number, y: number) =>
     x >= front.x0 && y >= front.y0 && x < front.x0 + front.w && y < front.y0 + front.h;
-  const stops = evenly(
-    until(
-      (x, y, way) =>
-        x < 0 || y < 0 || x >= W || y >= H || beside(x, y) > 127 || (framed[way] > 0 && !lookedAt(x, y)),
-    ),
-    4,
-    6,
-    Math.min,
-  );
+  const stops = ground
+    ? ends
+    : evenly(
+        until(
+          (x, y, way) =>
+            x < 0 || y < 0 || x >= W || y >= H || beside(x, y) > 127 || (framed[way] > 0 && !lookedAt(x, y)),
+        ),
+        4,
+        6,
+        Math.min,
+      );
   // the frame's own colours count here: a dark gap beside it is what a lower tyre leaves more of
   const beyond = unroll(farTurns, farRows, ends, 1 + far, maskAt(front, front.a));
   fillRound(beyond.v, beyond.known, farTurns, farRows);
@@ -535,6 +680,7 @@ export function prepareTyre(
     across: Float32Array.from(across),
     turn: Float32Array.from(turn),
     front: Uint8Array.from(hidden),
+    edges,
     strip: own.v,
     turns,
     rows,
@@ -546,6 +692,7 @@ export function prepareTyre(
     far,
     ends,
     stops,
+    ground,
     white,
     tanWalls,
     tanIn,
@@ -598,7 +745,7 @@ const ease = (v: number, from: number, to: number) => {
  */
 export function renderTyre(layer: TyreLayer, look: TyreLook, out: Uint8ClampedArray): boolean {
   const { tall, at, across, turn, front, strip, turns, rows, even, past, far, ends, stops, pxPerMm } = layer;
-  const { tanIn } = layer;
+  const { tanIn, ground, edges } = layer;
   out.fill(0);
   const wall = look.wall === 'black' && !layer.tanWalls ? 'own' : look.wall;
   const g = look.tall / tall;
@@ -626,7 +773,9 @@ export function renderTyre(layer: TyreLayer, look: TyreLook, out: Uint8ClampedAr
 
   for (let n = 0; n < at.length; n++) {
     const f = front[n];
-    if (f >= 255) continue;
+    /** Of what is in front here, how much is the light of the ground behind it. */
+    const light = ground ? edges[n * 4 + 3] / 255 : 0;
+    if (f >= 255 && !light) continue;
     const t = across[n];
     const th = turn[n];
     const way = Math.floor(th * ends.length) % ends.length;
@@ -694,11 +843,20 @@ export function renderTyre(layer: TyreLayer, look: TyreLook, out: Uint8ClampedAr
       // Where the old tyre stood past the new one, what lay past it is drawn in, closing up toward the
       // edge of what was moved, where nothing has moved at all.
       const u = (Math.max(t, g) - g) / (stop - g);
-      lookUp(past, layer.farTurns, layer.farRows, th, (u * (stop - end)) / (1 + far - end), got);
+      if (ground) got.set(ground);
+      else lookUp(past, layer.farTurns, layer.farRows, th, (u * (stop - end)) / (1 + far - end), got);
       for (let c = 0; c < 3; c++) colour[c] = got[c] + (colour[c] - got[c]) * cover;
       alpha = 1;
     }
-    alpha *= inner * (1 - f / 255);
+    alpha *= inner;
+    if (ground && light) {
+      for (let c = 0; c < 3; c++) {
+        const was = edges[n * 4 + c];
+        const behind = (1 - f / 255) * (colour[c] - was) + (f / 255) * light * (colour[c] - ground[c]);
+        colour[c] = was + alpha * behind;
+      }
+      alpha = 1;
+    } else alpha *= 1 - f / 255;
     if (alpha <= 0) continue;
     const o = at[n] * 4;
     out[o] = colour[0];

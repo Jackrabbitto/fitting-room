@@ -57,14 +57,18 @@ export interface Scene {
   shape: Shape;
 }
 
-/** What else can be drawn. */
+/** What else can be drawn. Without any of it the bike is on one flat colour, as its maker would picture it. */
 export interface Extras {
+  /** A wall that is darker towards one side, as the walls in photos are. */
+  shaded?: boolean;
   /** A seat tube and a down tube, each a few millimetres clear of its tyre. */
   frame?: boolean;
   /** A front derailleur, half over the rear tyre. */
   changer?: boolean;
   /** Orange lettering along the front tyre's side wall. */
   print?: boolean;
+  /** Knobs on both tyres, standing `KNOB.out` past the edge that is read. */
+  knobs?: boolean;
   /** A blue badge printed on each rim, as wide as it is tall. */
   badge?: boolean;
   /** A petal over the back of the rear tyre, and past it. */
@@ -85,8 +89,12 @@ export interface Extras {
   caliper?: boolean;
 }
 
+/** How much lighter than its colour a shaded wall is at one side, and how much darker at the other. */
+const SHADE = 5;
 /** How large the gravel's grains are, in photo pixels. */
 export const GRAIN = 3;
+/** The knobs: how far out past the tyre's edge they stand, in millimetres, and how many go round it. */
+export const KNOB = { out: 4, round: 220 };
 
 /** Where the lettering is on the front tyre: its first direction and its last, and how far out, in millimetres. */
 export const PRINT = { from: -0.95, to: -0.45, low: 326, high: 336 };
@@ -174,6 +182,17 @@ export function scene(
   wheels.setTransform(1, 0, 0, 1, 0, 0);
   wheels.fillStyle = css('wall');
   wheels.fillRect(0, 0, W, H);
+  if (extras.shaded) {
+    const shade = wheels.createLinearGradient(0, 0, W, 0);
+    for (const [at, by] of [
+      [0, SHADE],
+      [1, -SHADE],
+    ])
+      // prettier-ignore
+      shade.addColorStop(at, `rgb(${COLOUR.wall.map((v) => v + by).join(',')})`);
+    wheels.fillStyle = shade;
+    wheels.fillRect(0, 0, W, H);
+  }
   if (extras.gravel) {
     const ground = wheels.getImageData(0, 0, W, H);
     for (let y = 0; y < H; y++) {
@@ -277,6 +296,11 @@ export function scene(
       }
     }
     ring('tyre', TYRE_MM, RIM_EDGE_RADIUS_MM - 1);
+    if (extras.knobs) {
+      const step = (Math.PI * 2) / KNOB.round;
+      for (let i = 0; i < KNOB.round; i++)
+        ring('tyre', TYRE_MM + KNOB.out, TYRE_MM - 1, i * step, (i + 0.6) * step);
+    }
     ring('rim', RIM_EDGE_RADIUS_MM, RIM_EDGE_RADIUS_MM - RIM_DEPTH);
     // lettering, three blocks round the rim
     for (const a of [0.9, 3.0, 5.1])
