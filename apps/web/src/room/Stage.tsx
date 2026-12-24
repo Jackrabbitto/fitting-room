@@ -85,6 +85,13 @@ function outlineOf({ cx, cy, r, q, phi }: Ring, { k, x, y }: Arranged): string {
   return `M ${mx} ${my - up} ${round} ${mx} ${my + up} ${round} ${mx} ${my - up}`;
 }
 
+/** Has a new photo come into focus, on either side of the line. */
+function focus(canvas: HTMLCanvasElement | null) {
+  if (isStill()) return;
+  moves(FOCUS_MS);
+  canvas?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FOCUS_MS, easing: 'ease-out' });
+}
+
 /** Keeps the bike as it was photographed painted. Once its wheels are found it glides to its place. */
 function useBefore(
   canvas: RefObject<HTMLCanvasElement | null>,
@@ -120,11 +127,8 @@ function useBefore(
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [canvas, source, at, found, W]);
-  // a new photo comes into focus
   useLayoutEffect(() => {
-    if (!source || isStill()) return;
-    moves(FOCUS_MS);
-    canvas.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FOCUS_MS, easing: 'ease-out' });
+    if (source) focus(canvas.current);
   }, [canvas, source]);
 }
 
@@ -164,6 +168,7 @@ function useAfter(
         under.style.visibility = 'hidden';
       };
     } else under.style.visibility = 'hidden';
+    if (was.source !== source) focus(over);
     now.current = { top, on, source, scene, fade };
   }, [canvases, source, scene, fitting]);
 }
@@ -303,6 +308,7 @@ export function Stage(props: Props) {
       {soft && !compares && (
         <div
           className="stage-soft"
+          data-gone={studio === true && source !== null}
           style={{ top: at.from, left: at.left, width: at.right - at.left, height: at.edge - at.from }}
         >
           <img
@@ -317,10 +323,11 @@ export function Stage(props: Props) {
           />
         </div>
       )}
-      <div className="stage-before">
+      {/* what is painted there is the last photo's, until the next one comes */}
+      <div className="stage-before" hidden={!source}>
         <canvas ref={before} role="img" aria-label={label} data-testid="photo" />
       </div>
-      <div className="stage-after" aria-hidden="true">
+      <div className="stage-after" aria-hidden="true" hidden={!source}>
         <canvas ref={one} />
         <canvas ref={other} />
       </div>

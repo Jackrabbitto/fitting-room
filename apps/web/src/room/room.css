@@ -44,17 +44,9 @@ html:has(.room) body {
 
 /*
  * A bike as its maker pictures it stands in the room itself: a white studio, lit from above, whose floor goes
- * on under the wheels in the row. The picture is on white, and laid over the light it leaves all of it but
- * the bike as it is.
+ * on under the wheels in the row (its light is in styles.css, as the page begins with it). The picture is on
+ * white, and laid over the light it leaves all of it but the bike as it is.
  */
-.room[data-studio='true'] {
-  background:
-    radial-gradient(90% 34% at 50% 34%, #ffffff, rgb(255 255 255 / 0)),
-    linear-gradient(#dde1e4, #e9ebed 26%, #f3f4f5 56%, #ffffff);
-}
-.room[data-studio='true'] .stage-wall {
-  background: none;
-}
 .room[data-studio='true'] :is(.stage-soft, .stage-before, .stage-after) {
   mix-blend-mode: multiply;
 }
@@ -88,6 +80,12 @@ html:has(.room) body {
   height: calc(var(--head) + 34px);
   background: linear-gradient(rgb(9 12 16 / 0.7), rgb(9 12 16 / 0.36) 62%, transparent);
   pointer-events: none;
+  animation: room-come 380ms ease-out; /* with the photo */
+}
+@keyframes room-come {
+  from {
+    opacity: 0;
+  }
 }
 .room[data-shape='wide'] .room-scrim,
 .room[data-studio='true'] .room-scrim,
@@ -115,7 +113,6 @@ html:has(.room) body {
 .room .stage-wall {
   position: absolute;
   inset: 0;
-  background: linear-gradient(#171b1f, #2a3036);
 }
 .room .stage-wall::after {
   content: '';
@@ -147,6 +144,17 @@ html:has(.room) body {
   max-width: none;
   filter: blur(9px);
   transform: scale(1.03);
+}
+/* A photo covers it. A bike with nothing behind it does not, so there it goes as the bike comes into focus,
+   and what packing it so small has left on the white is taken out. */
+.room[data-studio='true'] .stage-soft {
+  transition: opacity 380ms ease-in;
+}
+.room[data-studio='true'] .stage-soft[data-gone='true'] {
+  opacity: 0;
+}
+.room[data-studio='true'] .stage-soft img {
+  filter: blur(9px) brightness(1.05);
 }
 .room .stage-before,
 .room .stage-after {
@@ -306,7 +314,9 @@ html:has(.room) body {
 }
 /* A sheet stands over all but the top of the screen: what is there would show as scraps. */
 .room:not([data-shape='wide']) .over {
-  transition: opacity 200ms;
+  transition:
+    opacity 200ms,
+    color 380ms;
 }
 .room:not([data-shape='wide']):has(.sheet[open]) .over {
   opacity: 0;

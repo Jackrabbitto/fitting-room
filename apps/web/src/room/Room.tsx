@@ -304,12 +304,14 @@ export function Room({ on }: { on: TheBike }) {
 
   /** Whether it is known where the bike goes: until then the screen has its shape, and nothing moves in it. */
   const ready = W > 0 && overH > 0 && (photo !== null || sample?.place !== undefined || status === 'failed');
+  /** Whether the bike stands in the room itself. So does nothing at all, until there is a photo to look at. */
+  const inRoom = sample ? sample.studio === true : photo === null;
   return (
     <div
       ref={root}
       className="room"
       data-mine={mine}
-      data-studio={sample?.studio === true}
+      data-studio={inRoom}
       data-shape={shape}
       data-testid="room"
       style={{
@@ -319,7 +321,6 @@ export function Room({ on }: { on: TheBike }) {
         ['--head' as string]: `${head}px`,
       }}
     >
-      {!ready && <i className="to-come" />}
       {ready && (
         <>
           <Stage
@@ -355,6 +356,8 @@ export function Room({ on }: { on: TheBike }) {
           type="button"
           className="which"
           onClick={() => setSheet('bikes')}
+          // no name before it is known whose: it would be another a moment later
+          hidden={status === 'opening' && !mine && !sample}
           aria-label={`${calledBy(key, on)}. Other bikes`}
           data-testid="bikes"
         >

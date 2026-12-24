@@ -52,6 +52,26 @@ async function visit(page: Page, size = PHONE) {
   await page.goto('/?photos');
 }
 
+/** Keeps back whatever is asked for at some address, until it is let go. */
+async function keepBack(page: Page, what: string | RegExp): Promise<() => void> {
+  let go = () => {};
+  const held = new Promise<void>((done) => (go = done));
+  await page.route(what, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  return () => go();
+}
+
+/** What is to be seen in a part of the screen, pixel by pixel. */
+async function look(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+  const shot = await loadImage(await page.screenshot({ clip }));
+  const c = createCanvas(shot.width, shot.height).getContext('2d');
+  c.drawImage(shot, 0, 0);
+  const { data } = c.getImageData(0, 0, shot.width, shot.height);
+  return Array.from({ length: data.length / 4 }, (_, i) => [data[4 * i], data[4 * i + 1], data[4 * i + 2]]);
+}
+
 /** Waits for wheels to be on the bike, so that there is a before and an after. */
 const wheelsOn = (page: Page) => expect(before(page)).toBeVisible(TRACED);
 
@@ -211,13 +231,8 @@ test.describe('wheels on the bike', () => {
   });
 
   test('has its shape before the photo is here, and nothing moves when it comes', async ({ page }) => {
-    let come: () => void = () => undefined;
-    const held = new Promise<void>((done) => (come = done));
     await photos(page, 'many');
-    await page.route('**/bike.png', async (route) => {
-      await held;
-      await route.fallback();
-    });
+    const come = await keepBack(page, '**/bike.png');
     await page.setViewportSize(PHONE);
     await page.goto('/?photos');
     /** What is on the screen, and where each of it is. */
@@ -239,6 +254,26 @@ test.describe('wheels on the bike', () => {
     come();
     await wheelsOn(page);
     expect(await seen()).toEqual(first);
+  });
+
+  test('is as light as the room from the first moment, with its words there to read', async ({ page }) => {
+    await photos(page, 'many');
+    // not even which bikes there are is known yet
+    const come = await keepBack(page, '**/samples.json');
+    await page.setViewportSize(PHONE);
+    await page.goto('/?photos');
+    const words = page.getByRole('heading', { level: 1 });
+    await expect(words).toBeVisible();
+    const there = await look(page, (await words.boundingBox())!);
+    const share = (what: (light: number) => boolean) =>
+      there.filter((px) => what((px[0] + px[1] + px[2]) / 3)).length / there.length;
+    expect(share((light) => light > 200)).toBeGreaterThan(0.6);
+    expect(share((light) => light < 60)).toBeGreaterThan(0.05);
+    // and no name is given to a bike that is another one a moment later
+    await expect(page.getByTestId('bikes')).toBeHidden();
+    come();
+    await expect(page.getByTestId('bikes')).toHaveText('Cervélo S5');
+    await wheelsOn(page);
   });
 
   test('puts on whichever wheel is tapped, and the old ones back', async ({ page }) => {
@@ -331,6 +366,57 @@ test.describe('wheels on the bike', () => {
     await expect(page.getByTestId('photo')).toHaveAccessibleName(/^The stand-in bike/);
     await expect(name(page)).toHaveText('Scope Artech 6');
     await expect.poll(() => onBike(page)).toEqual([null, 'blue']);
+  });
+
+  test('has nothing round a bike but the room, while its new wheels are still to come', async ({ page }) => {
+    const left = JSON.stringify({ v: 2, last: 'aeroad.png', bikes: {} });
+    await page.addInitScript((notes) => localStorage.setItem('fitting-room', notes), left);
+    await photos(page, 'many');
+    const come = await keepBack(page, new RegExp(`/real/(${Object.keys(COLOURS).join('|')})[.]png`));
+    await page.setViewportSize(PHONE);
+    await page.goto('/?photos');
+    // its picture is here, and in focus
+    await expect(page.getByTestId('photo')).toHaveAccessibleName(/^The stand-in for another bike/);
+    await expect(page.locator('.stage-rings path').first()).toBeVisible();
+    const settled = () => stage(page).evaluate((el) => el.getAnimations({ subtree: true }).length);
+    await expect.poll(settled).toBe(0);
+    // the saddle and the bars, over the wheels, where nothing is said meanwhile
+    const { x, y, width } = (await stage(page).boundingBox())!;
+    const ring = (await page.locator('.stage-rings path').first().boundingBox())!;
+    const over = { x, y, width, height: ring.y - y - 4 };
+    const meanwhile = await look(page, over);
+    come();
+    await wheelsOn(page);
+    await before(page).click();
+    await expect(stage(page)).toHaveAttribute('data-share', '1');
+    await expect.poll(settled).toBe(0);
+    const once = await look(page, over);
+    const other = once.filter((px, i) => px.some((one, j) => Math.abs(one - meanwhile[i][j]) > 8));
+    expect(other.length / once.length).toBeLessThan(0.002);
+  });
+
+  test('shows nothing of the last bike while another is on its way', async ({ page }) => {
+    await visit(page);
+    await wheelsOn(page);
+    /** How many hard edges there are where the bike is. What stands in for it until it is here has none. */
+    const edges = async () => {
+      const { x, y, width, height } = (await stage(page).boundingBox())!;
+      const words = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+      const top = words.y + words.height + 4;
+      const all = await look(page, { x, y: top, width, height: y + height - 24 - top });
+      return all.filter((px, i) => i && Math.abs(px[1] - all[i - 1][1]) > 40).length;
+    };
+    expect(await edges()).toBeGreaterThan(1000);
+    const come = await keepBack(page, '**/real/crux.png');
+    await page.getByTestId('bikes').click();
+    const list = sheet(page, 'Bikes');
+    await list.getByRole('button', { name: 'Specialized S-Works Crux 5', exact: true }).click();
+    await expect(list).toBeHidden();
+    await expect(page.getByTestId('bikes')).toHaveText('Crux 5');
+    expect(await edges()).toBeLessThan(20);
+    come();
+    await wheelsOn(page);
+    await expect(page.getByTestId('photo')).toHaveAccessibleName(/^The stand-in for a gravel bike/);
   });
 
   test('has an example be the bike it is, whatever was said of it on an earlier visit', async ({ page }) => {

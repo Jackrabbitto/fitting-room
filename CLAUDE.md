@@ -147,6 +147,9 @@ page asks no other site for anything.
 - Look at a real screenshot at phone size before calling any screen done: `npm run shots` writes
   them to `shots/`. Sizes that matter: 390 by 664 (an iPhone with Safari's bars showing), 390 by 610 (the
   same in another app's page), 390 by 760, 360 by 640, and 844 by 390 (a phone on its side).
+- A screenshot shows where a screen ends up. Look at what is on it on the way there as well, frame by frame
+  on a slowed phone: as it opens, as another bike is picked, as a photo is brought. A dark flash and one bike
+  over another got past every check that waited for the end.
 - A change is done when `npm run check` and `npm run e2e` pass and the screenshots have been
   looked at.
 - Commit in small steps with messages that say what changed and why. `main` is what gets

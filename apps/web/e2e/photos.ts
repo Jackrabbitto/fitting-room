@@ -167,6 +167,9 @@ const place = {
   ],
   ...{ rim: 250.1, top: 0 },
 };
+/** What stands in for a photo until it is here, in the list itself. */
+const soft = (one: Buffer) => `data:image/png;base64,${one.toString('base64')}`;
+const [aeroad, crux] = [drawing('studio'), drawing('gravel')];
 const samples = [
   {
     image: 'bike.png',
@@ -182,6 +185,7 @@ const samples = [
     image: 'aeroad.png',
     label: 'The stand-in for another bike',
     studio: true,
+    soft: soft(aeroad),
     bike: 'canyon-aeroad-cfr',
     tyreMm: 28,
     wheels: 'dt-swiss-arc-1100-dicut-55',
@@ -192,6 +196,7 @@ const samples = [
     image: 'crux.png',
     label: 'The stand-in for a gravel bike',
     studio: true,
+    soft: soft(crux),
     bike: 'specialized-crux-5',
     tyreMm: 45,
     wheels: 'roval-terra-aero-clx',
@@ -205,8 +210,8 @@ const pictures: Record<string, Buffer> = {
   'frame.png': frame,
   'stock.png': stock,
   'bike.png': drawing('square'),
-  'aeroad.png': drawing('studio'),
-  'crux.png': drawing('gravel'),
+  'aeroad.png': aeroad,
+  'crux.png': crux,
   'own.png': wheel('grey'),
   ...Object.fromEntries(Object.keys(COLOURS).map((colour) => [`${colour}.png`, wheel(colour as Colour)])),
 };
