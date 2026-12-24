@@ -62,10 +62,10 @@ const named = ({ image, bike, size, tyreMm, wheels }: Sample): Pick<Opening, 'ke
   known: { bike, size, tyreMm, wheels },
 });
 
-/** What the rider has said of a bike before, over what a sample came with. */
-const knownOf = ({ key, known }: Pick<Opening, 'key' | 'known'>): Known => ({
+/** What is known of a bike: a sample is the one it came as, and one of the rider's own what they said it is. */
+const knownOf = ({ key, known }: { key: string | null; known?: Known }): Known => ({
   ...known,
-  ...notesOn(key).known,
+  ...(isOwn(key) && notesOn(key).known),
 });
 
 /** A sample photo, with what is known about the bike in it. */
@@ -134,7 +134,7 @@ export function useBike() {
   const [tracing, setTracing] = useState<Tracing>({ state: 'idle' });
   const [layers, setLayers] = useState<ReadyWheels | null>(null);
   const [taps, setTaps] = useState<{ x: number; y: number }[]>([]);
-  const [known, setKnown] = useState<Known>(() => notesOn(key).known ?? {});
+  const [known, setKnown] = useState<Known>(() => knownOf({ key }));
   /** How many photos have been opened, and how often wheels were found in one: a screen starts afresh on either. */
   const [opened, setOpened] = useState(0);
   const [found, setFound] = useState(0);
@@ -366,11 +366,11 @@ export function useBike() {
     return stands ? { mm: tyreWidthMm(stands), given: false, onlyWider } : null;
   }, [tyreMm, stands, onlyWider]);
 
-  /** Takes down what the rider says of the bike. */
+  /** Takes down what the rider says of the bike, and keeps it of their own. */
   const tell = (more: Partial<Known>) => {
     const next = { ...known, ...more };
     setKnown(next);
-    if (key) note(key, { known: next });
+    if (isOwn(key)) note(key, { known: next });
   };
 
   /** Says which bike it is, or that it is not one that is listed. */

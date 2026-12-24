@@ -2,7 +2,7 @@ import type { Wheelset } from '@fitting-room/catalogue';
 import type { WorkingPhoto } from '../tryon/photo.ts';
 import { arrange, type BikeIn } from './arrange.ts';
 import { paint } from './paint.ts';
-import { called, numbersOf } from './words.ts';
+import { called, figuresOf, noteOf, numbersOf, type OnBike } from './words.ts';
 import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
 
 /*
@@ -28,15 +28,14 @@ export interface Kept {
   place: BikeIn;
   fitting: Fitting;
   set: Wheelset;
-  /** What it means for this bike, in a line. */
-  note?: string;
-  /** The wheels it was photographed with, where somebody has said which they are. */
-  own?: Wheelset;
+  on: OnBike;
 }
 
 /** Draws the picture, or gives nothing where this device has no drawing surface to spare. */
-export async function pictureOf({ photo, place, fitting, set, note, own }: Kept): Promise<Blob | null> {
+export async function pictureOf({ photo, place, fitting, set, on }: Kept): Promise<Blob | null> {
   const at = arrange(ROOM, place);
+  const note = noteOf(set, on)?.text;
+  const { own } = on;
   const name = at.edge + 40;
   const small = { x: EDGE, y: name + (note ? 98 : 72), h: SMALL * (at.edge + 10 - at.from) };
   const H = Math.round(small.y + small.h + 30);
@@ -80,16 +79,11 @@ export async function pictureOf({ photo, place, fitting, set, note, own }: Kept)
   };
   const wide = W - 2 * EDGE;
   write(called(set), EDGE, name, '600 semi-expanded', 23, wide);
-  const { depth, weight, tyres } = numbersOf(set);
   const third = wide / 3;
-  [
-    [depth, 'rim depth'],
-    [weight, 'the pair'],
-    [tyres, 'tyres'],
-  ].forEach(([value, what], i) => {
+  figuresOf(set, on).forEach(({ value, what }, i) => {
     if (!value) return;
     write(value, EDGE + i * third, name + 28, '600', 16, third - 8);
-    write(what!, EDGE + i * third, name + 44, '400', 12, third - 8, MUTED);
+    write(what, EDGE + i * third, name + 44, '400', 12, third - 8, MUTED);
   });
   if (note) write(note, EDGE, name + 72, '400', 14, wide);
 

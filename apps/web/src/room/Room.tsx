@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { BUILDS } from '@fitting-room/catalogue';
 import { photoFromFile } from '../tryon/photo.ts';
 import { ownOf, type TheBike } from '../tryon/useBike.ts';
 import { useNotice } from '../ui/useNotice.ts';
@@ -9,7 +10,7 @@ import { Details } from './Details.tsx';
 import { Facts } from './Facts.tsx';
 import { Camera, Chevron, Send } from './icons.tsx';
 import { LineUp } from './LineUp.tsx';
-import { follow, forget, isOwn, notes, ownKey } from './memory.ts';
+import { follow, forget, isOwn, notes, notesOn, ownKey } from './memory.ts';
 import { isMoving } from './motion.ts';
 import { pictureOf } from './picture.ts';
 import { bikeIn, guessIn, ringsOf } from './place.ts';
@@ -18,17 +19,18 @@ import { TakeAway, type Keepsake } from './TakeAway.tsx';
 import { useBox } from './useBox.ts';
 import { useRow } from './useRow.ts';
 import { WhichBike } from './WhichBike.tsx';
-import { messageOf, noteOf, type OnBike, type Said } from './words.ts';
-import { AS_PHOTOGRAPHED, useWorkshop, type Workshop } from './workshop.ts';
+import { figuresOf, messageOf, noteOf, type OnBike, type Said } from './words.ts';
+import { useWorkshop, type Workshop } from './workshop.ts';
 import './room.css';
 
 /*
  * The first screen, and nearly all of the app: a bike, and wheels to try on it.
  *
- * The bike is in its photo, on the wheels it was photographed with and on the ones picked, with a line
- * between the two. The wheels to choose from stand in a row on the floor in front of it: the one in the
- * middle is on the bike, with its maker's numbers under it. It opens on an example, and one button puts the
- * rider's own bike there.
+ * The bike is in its photo, on the wheels it came on and on the ones picked, with a line between the two. The
+ * wheels to choose from stand in a row on the floor in front of it, those it came on among them: the one in
+ * the middle is on the bike, with its numbers under it. So to go back to before is to have its own wheels
+ * back everywhere, on the bike, in the middle of the row and in the numbers. It opens on an example, and one
+ * button puts the rider's own bike there.
  */
 
 /**
@@ -87,7 +89,7 @@ function useLaid({ photo, reading, measure, status }: TheBike, stated: BikeIn | 
 
 export function Room({ on }: { on: TheBike }) {
   const kept = useSyncExternalStore(follow, notes);
-  const { key, photo, status, reading, measure, tracing, bare, choices, ownTyre } = on;
+  const { key, photo, status, reading, tracing, bare, choices, ownTyre } = on;
   const mine = isOwn(key);
   const { notice, say } = useNotice();
   const picker = useRef<HTMLInputElement>(null);
@@ -102,18 +104,14 @@ export function Room({ on }: { on: TheBike }) {
 
   // --- the wheels to choose from, put on the bike before they are asked for, the one in the middle first ---
 
-  const { use, own, before, row, picked, set, near, isTheirs, chosen, look, startOver } = useRow(on);
-  const shop = useWorkshop(
-    { bare, ownTyre, choices },
-    near.filter((id) => id !== own?.id),
-    isMoving,
-    status === 'ready',
-  );
-  const fitting = isTheirs ? AS_PHOTOGRAPHED : (shop?.get(picked ?? '') ?? null);
+  const { use, own, before, row, other, middle, back, near, chosen, look, lookAsItIs, startOver } =
+    useRow(on);
+  const shop = useWorkshop({ bare, ownTyre, choices }, near, isMoving, status === 'ready');
+  const fitting = (other && shop?.get(other.id)) ?? null;
   /** The bike some wheels have been on already: while the next are made ready, those stay. */
   const [worn, setWorn] = useState<Workshop | null>(null);
-  if (fitting && shop && !isTheirs && worn !== shop) setWorn(shop);
-  const compares = !isTheirs && shop !== null && (fitting !== null || worn === shop);
+  if (fitting && shop && worn !== shop) setWorn(shop);
+  const compares = shop !== null && other !== undefined && (fitting !== null || worn === shop);
 
   // --- the line between before and after ---
 
@@ -123,16 +121,25 @@ export function Room({ on }: { on: TheBike }) {
     if (!compares || opened.current === shop) return;
     opened.current = shop;
     // an example shows both at once, so that nobody has to be told what this is; their own bike, and one
-    // they have picked a wheel for already, the new ones
-    setSweep(({ n }) => ({ to: mine || chosen ? 0 : 0.5, n: n + 1 }));
-  }, [compares, shop, mine, chosen]);
+    // they have picked a wheel for already, the new ones; and one they went to look at is as it is
+    setSweep(({ n }) => ({ to: back ? 1 : mine || chosen ? 0 : 0.5, n: n + 1 }));
+  }, [compares, shop, mine, chosen, back]);
 
+  const [ownId, otherId, middleId] = [own?.id, other?.id, middle?.id];
   const pick = useCallback(
     (id: string) => {
       look(id);
-      setSweep(({ n }) => ({ to: 0, n: n + 1 }));
+      setSweep(({ n }) => ({ to: id === ownId ? 1 : 0, n: n + 1 }));
     },
-    [look],
+    [look, ownId],
+  );
+  /** Has the row and the numbers follow the line: what is on the bike stands in the middle. */
+  const settle = useCallback(
+    (share: number) => {
+      const id = share === 1 ? ownId : otherId;
+      if (id && id !== middleId) look(id);
+    },
+    [look, ownId, otherId, middleId],
   );
 
   // --- where everything goes ---
@@ -164,24 +171,32 @@ export function Room({ on }: { on: TheBike }) {
 
   // --- what is said ---
 
+  const ownSet = own?.set ?? undefined;
+  /** How it is sold, where it is as its maker pictures it, and nobody has said it is otherwise. */
+  const build = sample?.studio
+    ? BUILDS.find((one) => one.bike === on.known.bike && one.wheels === ownSet?.id)
+    : undefined;
+  const [frontTyre, rearTyre] = [build?.tyreMm.front.value, build?.tyreMm.rear.value];
   const onBike: OnBike = {
     use,
     bike: on.bike,
     size: on.size?.id,
     tyre: ownTyre,
+    tyres:
+      frontTyre && rearTyre && frontTyre !== rearTyre && ownTyre?.mm === sample?.tyreMm
+        ? [frontTyre, rearTyre]
+        : undefined,
     widestMm: on.widestMm,
-    own,
-    depth: own
-      ? { front: own.front.depthMm.value, rear: own.rear.depthMm.value }
-      : // the first reading is a rough one: nothing is said of it until the bike has been measured
-        measure && tracing.state !== 'working'
-        ? { front: on.asRead('front'), rear: on.asRead('rear') }
-        : null,
+    own: ownSet,
+    depth: ownSet
+      ? { front: ownSet.front.depthMm.value, rear: ownSet.rear.depthMm.value }
+      : own && { front: on.asRead('front'), rear: on.asRead('rear') },
+    build,
   };
   const trouble =
     tracing.state === 'failed'
       ? 'tracing'
-      : picked && shop?.lacks(picked)
+      : !back && other && shop?.lacks(other.id)
         ? 'picture'
         : on.left && on.left.key === kept.last
           ? on.left.here
@@ -190,7 +205,7 @@ export function Room({ on }: { on: TheBike }) {
           : null;
   const said: Said = trouble
     ? { text: TROUBLE[trouble], flag: false }
-    : ((set && noteOf(set, onBike)) ?? { text: 'What to check before you buy', flag: false });
+    : ((middle && noteOf(middle.set, onBike)) ?? { text: 'What to check before you buy', flag: false });
   const lost = status === 'lost';
   /** Whether a photo the rider has picked is being opened, which takes a phone a moment. */
   const [taking, setTaking] = useState(false);
@@ -209,13 +224,13 @@ export function Room({ on }: { on: TheBike }) {
   /** The one thing to press. */
   const next = !mine
     ? 'photo'
-    : asks('own') && !own
+    : asks('own') && !ownSet
       ? 'own'
       : asks('name') && !on.bike
         ? 'name'
         : trouble === 'tracing'
           ? 'again'
-          : lost || status === 'failed' || isTheirs
+          : lost || status === 'failed'
             ? 'another'
             : 'take';
 
@@ -249,6 +264,8 @@ export function Room({ on }: { on: TheBike }) {
     if (id === key) return;
     const to = on.samples.find((one) => one.image === id);
     const kept = to ? null : await ownOf(id);
+    // a bike nothing was tried on yet is what they have come to see: it is there on its own wheels
+    if (to && !notesOn(id).tried.length) lookAsItIs(id);
     if (to) void on.openSample(to);
     else if (kept) void on.open(kept);
     else say('That photo is no longer kept on this device.');
@@ -265,14 +282,13 @@ export function Room({ on }: { on: TheBike }) {
       shop?.again();
     } else if (trouble === 'gone') bring(on.left?.key);
     else if (trouble === 'unfinished' && on.left) void goTo(on.left.key);
-    else setSheet('details');
+    else setSheet(middle && !middle.set ? 'own' : 'details');
   };
   const takeAway = async () => {
     setSheet('take');
     setKeepsake(null);
-    if (!photo || !set || !fitting) return;
-    const note = noteOf(set, onBike)?.text;
-    const blob = await pictureOf({ photo, place, fitting, set, note, own }).catch(() => null);
+    if (!photo || !other?.set || !fitting) return;
+    const blob = await pictureOf({ photo, place, fitting, set: other.set, on: onBike }).catch(() => null);
     if (!blob) return;
     const file = new File([blob], 'fitting-room.jpg', { type: blob.type });
     setKeepsake({ file, url: URL.createObjectURL(blob) });
@@ -292,6 +308,7 @@ export function Room({ on }: { on: TheBike }) {
       ref={root}
       className="room"
       data-mine={mine}
+      data-studio={sample?.studio === true}
       data-shape={shape}
       data-testid="room"
       style={{
@@ -307,7 +324,8 @@ export function Room({ on }: { on: TheBike }) {
           <Stage
             photo={photo}
             soft={sample?.soft}
-            size={place}
+            studio={sample?.studio}
+            place={place}
             at={laid}
             W={panel}
             head={head}
@@ -315,6 +333,7 @@ export function Room({ on }: { on: TheBike }) {
             fitting={fitting}
             compares={compares}
             sweep={sweep}
+            onSettle={settle}
             state={
               lost
                 ? { text: on.taps.length ? 'Now the other wheel' : 'Tap both wheels in your photo' }
@@ -352,8 +371,9 @@ export function Room({ on }: { on: TheBike }) {
       {ready && row.length > 0 && (
         <LineUp
           row={row}
-          picked={picked}
+          picked={middle?.id}
           own={own?.id}
+          other={other?.id}
           size={wheel}
           W={shape === 'low' ? W - panel : panel}
           retries={retries}
@@ -361,7 +381,15 @@ export function Room({ on }: { on: TheBike }) {
         />
       )}
       <section ref={under} className="under" aria-label="The wheels in the middle">
-        {set && <Facts set={set} note={said} onNote={act} onAll={() => setSheet('wheels')} />}
+        {middle && (
+          <Facts
+            name={middle.name}
+            figures={figuresOf(middle.set, onBike)}
+            note={said}
+            onNote={act}
+            onAll={() => setSheet('wheels')}
+          />
+        )}
         <div className="acts">
           <button
             type="button"
@@ -401,7 +429,7 @@ export function Room({ on }: { on: TheBike }) {
         choices={choices}
         use={use}
         tried={before}
-        picked={picked}
+        picked={middle?.id}
         onPick={(id) => {
           setSheet(null);
           if (id) pick(id);
@@ -413,7 +441,7 @@ export function Room({ on }: { on: TheBike }) {
         open={sheet === 'own'}
         choices={choices}
         use={use}
-        picked={own?.id}
+        picked={ownSet?.id}
         unsure="Not here, or not sure"
         onPick={(id) => {
           on.tell({ wheels: id });
@@ -421,11 +449,11 @@ export function Room({ on }: { on: TheBike }) {
         }}
         onClose={() => put('own')}
       />
-      {set && (
+      {middle?.set && (
         <Details
-          set={set}
+          set={middle.set}
           on={onBike}
-          choices={choices}
+          cardOf={(id) => row.find((one) => one.id === id)?.card}
           open={sheet === 'details'}
           onWheels={() => setSheet('own')}
           onClose={() => put('details')}
@@ -446,11 +474,16 @@ export function Room({ on }: { on: TheBike }) {
         }}
         onClose={() => put('bikes')}
       />
-      <WhichBike on={on} open={sheet === 'name'} onClose={() => put('name')} />
+      <WhichBike
+        on={on}
+        open={sheet === 'name'}
+        onOthers={() => setSheet('bikes')}
+        onClose={() => put('name')}
+      />
       <TakeAway
         open={sheet === 'take'}
         picture={keepsake}
-        message={set ? messageOf(set, onBike) : ''}
+        message={other?.set ? messageOf(other.set, onBike) : ''}
         onClose={() => {
           put('take');
           if (keepsake) URL.revokeObjectURL(keepsake.url);

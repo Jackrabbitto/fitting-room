@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { BIKES } from '@fitting-room/catalogue';
 import { sampleUrl } from '../tryon/photo.ts';
 import type { TheBike } from '../tryon/useBike.ts';
@@ -7,7 +7,9 @@ import { Camera, Chevron } from './icons.tsx';
 import { dayOf, isOwn, keptElsewhere, notes, notesOn, picturesHere } from './memory.ts';
 import { called } from './words.ts';
 
-/* The bikes there are to try wheels on, what is known of the one that is open, and what this device keeps. */
+/* The bikes there are to try wheels on: the rider's own, bikes as their makers sell them, and other riders'
+   photos. A press on any of them shows that bike. Then what is known of the rider's own, where it is open,
+   and what this device keeps. */
 
 type Of = Pick<TheBike, 'samples'>;
 
@@ -23,10 +25,10 @@ export function calledBy(key: string | null, on: Of): string {
   return isOwn(key) ? 'Your bike' : 'Example bike';
 }
 
-/** The same in as few letters as will do: "Grail CFR", but not "S5", which is a name only with its maker's. */
+/** The same in as few letters as will do: "Crux 5", but not "S5", which is a name only with its maker's. */
 export function shortFor(key: string | null, on: Of): string {
   const bike = bikeOf(key, on);
-  return bike && bike.name.length > 3 ? bike.name : calledBy(key, on);
+  return bike && bike.name.length > 3 ? bike.name.replace(/^S-Works /, '') : calledBy(key, on);
 }
 
 export function BikeSheet({
@@ -83,6 +85,38 @@ export function BikeSheet({
       </button>
     );
   };
+  /** What a photo cannot say of the rider's own bike. */
+  const theirs = (
+    <ul className="rows">
+      <li>
+        <button type="button" onClick={onWheels}>
+          <span>
+            <b>Wheels on it now</b>
+            <small>{wheels ? called(wheels) : 'Say which, to compare weight and depth'}</small>
+          </span>
+          <Chevron />
+        </button>
+      </li>
+      <li>
+        <button type="button" onClick={onName}>
+          <span>
+            <b>Which bike it is, and its tyres</b>
+            <small>
+              {[
+                bike ? `${bike.maker} ${bike.name}${size ? `, size ${size.id}` : ''}` : 'Bike not named',
+                known.tyreMm
+                  ? `${known.tyreMm} mm tyres`
+                  : ownTyre && `tyres about ${Math.round(ownTyre.mm)} mm`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            </small>
+          </span>
+          <Chevron />
+        </button>
+      </li>
+    </ul>
+  );
   return (
     <Sheet title="Bikes" open={open} onClose={onClose}>
       {open && (
@@ -104,48 +138,25 @@ export function BikeSheet({
               )}
             </div>
           )}
-          {on.samples.length > 0 && (
-            <>
-              <h3>Examples</h3>
-              <div className="tiles">
-                {on.samples.map((one) =>
-                  card(one.image, sampleUrl(one.thumb ?? one.image), () => onOpen(one.image), one.about),
-                )}
-              </div>
-            </>
+          {isOwn(on.key) && theirs}
+          {[
+            { title: 'Or pick a bike to see', all: on.samples.filter(({ studio }) => studio) },
+            { title: 'Riders’ own photos', all: on.samples.filter(({ studio }) => !studio) },
+          ].map(
+            ({ title, all }) =>
+              all.length > 0 && (
+                <Fragment key={title}>
+                  <h3>{title}</h3>
+                  <div className="tiles">
+                    {all.map((one) =>
+                      card(one.image, sampleUrl(one.thumb ?? one.image), () => onOpen(one.image), one.about),
+                    )}
+                  </div>
+                </Fragment>
+              ),
           )}
-
-          <h3>{isOwn(on.key) ? 'Your bike' : 'The bike in this photo'}</h3>
+          <h3>More to try</h3>
           <ul className="rows">
-            <li>
-              <button type="button" onClick={onWheels}>
-                <span>
-                  <b>Wheels on it now</b>
-                  <small>{wheels ? called(wheels) : 'Say which, to compare weight and depth'}</small>
-                </span>
-                <Chevron />
-              </button>
-            </li>
-            <li>
-              <button type="button" onClick={onName}>
-                <span>
-                  <b>Bike and tyres</b>
-                  <small>
-                    {[
-                      bike
-                        ? `${bike.maker} ${bike.name}${size ? `, size ${size.id}` : ''}`
-                        : 'Bike not named',
-                      known.tyreMm
-                        ? `${known.tyreMm} mm tyres`
-                        : ownTyre && `tyres about ${Math.round(ownTyre.mm)} mm`,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                  </small>
-                </span>
-                <Chevron />
-              </button>
-            </li>
             <li>
               <a href="#bench">
                 <span>
@@ -165,8 +176,8 @@ export function BikeSheet({
             </button>
           </p>
           <p>
-            Fitting Room is not affiliated with any maker. The wheels are their makers’ own pictures, at their
-            published depths.
+            Fitting Room is not affiliated with any maker. The wheels, and the bikes to pick from, are their
+            makers’ own pictures, the wheels at their published depths.
           </p>
         </>
       )}

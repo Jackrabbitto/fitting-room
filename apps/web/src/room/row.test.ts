@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { WHEELSETS } from '@fitting-room/catalogue';
-import { ARROW, ASIDE, besideFor, depthOf, mostFor, outFor, rowOf, startOn, stepFor, turnOf } from './row.ts';
+import {
+  ARROW,
+  ASIDE,
+  besideFor,
+  depthOf,
+  mostFor,
+  outFor,
+  rowOf,
+  standingIn,
+  startOn,
+  stepFor,
+  turnOf,
+} from './row.ts';
 
 /* Which wheels stand in the row, in which order, and which of them is in the middle at first. */
 
@@ -40,6 +52,22 @@ describe('the row of wheels', () => {
     expect(row).toContain('enve-g-ses-6-7-pro');
     expect(new Set(row).size).toBe(row.length);
     expect(row).not.toContain('enve-g23');
+  });
+
+  it('has the wheels the bike came on in it by their depth, whether or not anybody knows which they are', () => {
+    const row = rowOf(WHEELSETS, 'road').map((set) => ({ id: set.id, depth: depthOf(set) }));
+    for (const depth of [10, 47, 61.5, 200]) {
+      const all = standingIn(row, { id: 'own', depth });
+      expect(all).toHaveLength(row.length + 1);
+      const at = all.findIndex(({ id }) => id === 'own');
+      expect(all.filter((_, i) => i !== at)).toEqual(row);
+      // everything before them is as deep or shallower, but for what stands a little out of order there
+      for (const { depth: other } of all.slice(0, at)) expect(other).toBeLessThanOrEqual(depth + 6);
+      for (const { depth: other } of all.slice(at + 1)) expect(other).toBeGreaterThanOrEqual(depth - 6);
+    }
+    // those that are in it already stay where they are
+    expect(standingIn(row, { id: row[3].id, depth: 200 })).toEqual(row);
+    expect(standingIn(row, null)).toEqual(row);
   });
 
   it('starts on a wheel that is not the rider’s own', () => {

@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import type { WorkingPhoto } from '../tryon/photo.ts';
-import type { Arranged } from './arrange.ts';
+import type { Arranged, BikeIn } from './arrange.ts';
 import { isStill, moves } from './motion.ts';
-import { paint } from './paint.ts';
+import { paint, shadesOf } from './paint.ts';
 import type { Ring } from './place.ts';
 import { AS_PHOTOGRAPHED, type Fitting } from './workshop.ts';
 
@@ -37,8 +37,10 @@ interface Props {
   photo: WorkingPhoto | null;
   /** A very small copy of it, shown out of focus until it is here. */
   soft?: string;
-  /** How large the photo is in its own pixels, which is known before it is here. */
-  size: { W: number; H: number };
+  /** Whether it is no photo of a place but a bike on white, which stands in the room itself. */
+  studio?: boolean;
+  /** The bike in its photo, which is known before the photo is here, and where on the screen that goes. */
+  place: BikeIn;
   at: Arranged;
   /** How wide the screen is, and where what is written over the photo ends. */
   W: number;
@@ -49,6 +51,8 @@ interface Props {
   /** Whether there are two states of the bike to tell apart. */
   compares: boolean;
   sweep: Sweep;
+  /** Told where the line has come to stand, once a finger or a button has moved it. */
+  onSettle: (share: number) => void;
   /**
    * What is being done to the photo or asked of the rider, and how far that has got: shown behind those
    * words, or round the bike's own wheels once they are found.
@@ -174,9 +178,30 @@ function Around({ source }: { source: HTMLCanvasElement }) {
   return <canvas ref={canvas} width={36} height={Math.round((36 * source.height) / source.width)} />;
 }
 
+/** The floor under a bike that stands in the room itself, on one side of the line or the other. */
+function Floor({
+  place,
+  at,
+  on,
+  side,
+}: {
+  place: BikeIn;
+  at: Arranged;
+  on: Fitting;
+  side: 'before' | 'after';
+}) {
+  return (
+    <div className={`stage-floor ${side}`}>
+      {shadesOf(place, at, on).map(({ x, y, rx, ry, dark }, i) => (
+        <i key={i} className={dark} style={{ left: x - rx, top: y - ry, width: 2 * rx, height: 2 * ry }} />
+      ))}
+    </div>
+  );
+}
+
 export function Stage(props: Props) {
-  const { photo, soft, size, at, W, head, rings, fitting, compares, sweep, state, onPoint, points, label } =
-    props;
+  const { photo, soft, studio, place, at, W, head, rings, fitting, compares, sweep, onSettle } = props;
+  const { state, onPoint, points, label } = props;
   const before = useRef<HTMLCanvasElement>(null);
   const one = useRef<HTMLCanvasElement>(null);
   const other = useRef<HTMLCanvasElement>(null);
@@ -195,6 +220,10 @@ export function Stage(props: Props) {
   useBefore(before, source, scene, rings !== null);
   useAfter(afters, source, scene, fitting);
 
+  /** The wheels on the bike: while the next are made ready, the last ones stay. */
+  const [worn, setWorn] = useState(AS_PHOTOGRAPHED);
+  if (fitting && fitting !== worn) setWorn(fitting);
+
   // --- the line ---
 
   const [share, setShare] = useState(sweep.to);
@@ -209,6 +238,7 @@ export function Stage(props: Props) {
   const go = (to: number) => {
     moves(SWEEP_MS);
     setShare(to);
+    onSettle(to);
   };
 
   const shareAt = (e: PointerEvent) => {
@@ -236,7 +266,7 @@ export function Stage(props: Props) {
     if (!p) return;
     if (p.drags) {
       const to = shareAt(e);
-      if (to < TO_SIDE || to > 1 - TO_SIDE) go(Math.round(to));
+      go(to < TO_SIDE || to > 1 - TO_SIDE ? Math.round(to) : to);
       return;
     }
     if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_PX) return;
@@ -261,7 +291,15 @@ export function Stage(props: Props) {
       data-line={compares && seen > 0 && seen < 1}
       style={{ height: at.edge, ['--line' as string]: `${seen * W}px` }}
     >
-      <div className="stage-wall">{source && (at.from > 0 || at.left > 0) && <Around source={source} />}</div>
+      <div className="stage-wall">
+        {source && !studio && (at.from > 0 || at.left > 0) && <Around source={source} />}
+        {studio && (
+          <>
+            <Floor place={place} at={at} on={AS_PHOTOGRAPHED} side="before" />
+            <Floor place={place} at={at} on={worn} side="after" />
+          </>
+        )}
+      </div>
       {soft && !compares && (
         <div
           className="stage-soft"
@@ -270,7 +308,12 @@ export function Stage(props: Props) {
           <img
             src={soft}
             alt=""
-            style={{ left: at.x - at.left, top: at.y - at.from, width: at.k * size.W, height: at.k * size.H }}
+            style={{
+              left: at.x - at.left,
+              top: at.y - at.from,
+              width: at.k * place.W,
+              height: at.k * place.H,
+            }}
           />
         </div>
       )}

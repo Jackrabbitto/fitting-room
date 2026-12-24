@@ -33,6 +33,51 @@
   color: var(--ink);
   font: 450 15px/1.35 var(--font-ui);
   color-scheme: light;
+  /* all of it is on the screen: a finger moves the row, the line and what is in a sheet, and never the page */
+  touch-action: pinch-zoom;
+}
+html:has(.room),
+html:has(.room) body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/*
+ * A bike as its maker pictures it stands in the room itself: a white studio, lit from above, whose floor goes
+ * on under the wheels in the row. The picture is on white, and laid over the light it leaves all of it but
+ * the bike as it is.
+ */
+.room[data-studio='true'] {
+  background:
+    radial-gradient(90% 34% at 50% 34%, #ffffff, rgb(255 255 255 / 0)),
+    linear-gradient(#dde1e4, #e9ebed 26%, #f3f4f5 56%, #ffffff);
+}
+.room[data-studio='true'] .stage-wall {
+  background: none;
+}
+.room[data-studio='true'] :is(.stage-soft, .stage-before, .stage-after) {
+  mix-blend-mode: multiply;
+}
+.room .stage-floor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.room .stage-floor.before {
+  clip-path: inset(0 calc(100% - var(--line)) -40px 0);
+}
+.room .stage-floor.after {
+  clip-path: inset(0 0 -40px var(--line));
+}
+.room .stage-floor i {
+  position: absolute;
+  transition: top 220ms ease-out;
+}
+.room .stage-floor .far {
+  background: radial-gradient(closest-side, rgb(18 24 30 / 0.2), rgb(18 24 30 / 0.07) 58%, transparent);
+}
+.room .stage-floor .near {
+  background: radial-gradient(closest-side, rgb(8 12 16 / 0.62), rgb(8 12 16 / 0.2) 52%, transparent);
 }
 
 /* Under what is said over the photo. */
@@ -44,7 +89,9 @@
   background: linear-gradient(rgb(9 12 16 / 0.7), rgb(9 12 16 / 0.36) 62%, transparent);
   pointer-events: none;
 }
-.room[data-shape='wide'] .room-scrim {
+.room[data-shape='wide'] .room-scrim,
+.room[data-studio='true'] .room-scrim,
+.room[data-studio='true'] .stage-wall::after {
   display: none;
 }
 
@@ -118,7 +165,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  touch-action: pan-y;
+  touch-action: pinch-zoom;
   cursor: ew-resize;
   -webkit-touch-callout: none;
   user-select: none;
@@ -137,6 +184,9 @@
 .room .stage[data-line='false'] .stage-line {
   opacity: 0;
 }
+.room[data-studio='true'] .stage-line {
+  background: linear-gradient(transparent, var(--ink) 28px);
+}
 /* What it is held by: slim, because the bike is behind it. */
 .room .stage-line b {
   position: absolute;
@@ -148,6 +198,10 @@
   background: #fff;
   box-shadow: 0 1px 8px rgb(0 0 0 / 0.45);
   transform: translate(-50%, -50%);
+}
+.room[data-studio='true'] .stage-line b {
+  background: var(--ink);
+  box-shadow: 0 0 0 2px #fff;
 }
 .room .flip {
   position: absolute;
@@ -202,6 +256,9 @@
   padding: max(14px, env(safe-area-inset-top)) var(--gutter) 10px;
   color: #fff;
   pointer-events: none;
+}
+.room[data-studio='true'] .over {
+  color: var(--ink);
 }
 .room .over h1 {
   grid-column: 1 / -1;
@@ -268,7 +325,7 @@
   }
 }
 
-/* The wheels in their row. */
+/* The wheels in their row, which goes to either side and no other way. */
 .room .lineup {
   position: absolute;
   inset: var(--stand) auto auto 0;
@@ -277,8 +334,9 @@
 .room .lineup-rail {
   display: flex;
   padding-bottom: 12px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
+  overflow: auto hidden;
+  overscroll-behavior: none;
+  touch-action: pan-x pinch-zoom;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
@@ -309,8 +367,16 @@
   outline: 2px solid var(--blue);
   outline-offset: 3px;
 }
-.room .wheel-body > :is(img, .tile-blank, .wheel-shadow) {
+.room :is(.wheel-face, .wheel-shadow) {
   opacity: calc(1 - 0.45 * var(--aside, 1));
+}
+/* Its picture turns in here, whose corners would reach under the floor otherwise. */
+.room .wheel-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  overflow: clip;
 }
 .room .wheel :is(img, .tile-blank) {
   position: absolute;
@@ -339,6 +405,8 @@
   font: 600 13px/1 var(--font-ui);
   white-space: nowrap;
   transform: translateX(-50%);
+  /* in the middle the words under it say so, and nothing lies over it */
+  opacity: calc(1.8 * var(--aside, 1) - 0.8);
 }
 /* On a wide screen, at either end of the wheels: a mouse cannot swipe, and no wheel is cut off there to say
    that there are more. */
@@ -784,6 +852,7 @@
 .room .rows b {
   font: 600 15px/1.2 var(--font-ui);
   color: var(--ink);
+  text-wrap: balance;
 }
 .room .tile[aria-pressed='true'] img {
   box-shadow:

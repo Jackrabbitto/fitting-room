@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BIKES, WHEELSETS } from '@fitting-room/catalogue';
-import { besideNow, checksFor, messageOf, noteOf, numbersOf, sourcesOf, type OnBike } from './words.ts';
+import { BIKES, BUILDS, WHEELSETS } from '@fitting-room/catalogue';
+import {
+  besideNow,
+  checksFor,
+  figuresOf,
+  messageOf,
+  noteOf,
+  numbersOf,
+  sourcesOf,
+  type OnBike,
+} from './words.ts';
 
 /*
  * What is said of a wheel: its maker's numbers under it, one line on what it means for this bike, what to
@@ -26,8 +35,76 @@ const UNNAMED: OnBike = {
   depth: { front: 46, rear: 47 },
 };
 
-describe('the numbers under a wheel', () => {
-  it('are its maker’s: how deep, how heavy, and the tyres', () => {
+/** A gravel bike in a photo, on the tyres that were read there, and a bike as its maker sells it. */
+const GRAIL: OnBike = {
+  use: 'gravel',
+  bike: bike('canyon-grail-cfr'),
+  size: '2XS',
+  tyre: { mm: 55.4, given: false },
+  widestMm: 57,
+  own: wheel('enve-g-ses-6-7-pro'),
+  depth: { front: 60, rear: 67 },
+};
+const AEROAD: OnBike = {
+  use: 'road',
+  bike: bike('canyon-aeroad-cfr'),
+  tyre: { mm: 28, given: true },
+  tyres: [26, 28],
+  widestMm: 32,
+  own: wheel('dt-swiss-arc-1100-dicut-55'),
+  depth: { front: 55, rear: 55 },
+  build: BUILDS.find((one) => one.bike === 'canyon-aeroad-cfr'),
+};
+
+describe('the three numbers under the wheel in the middle', () => {
+  const read = (id: string | null, on: OnBike) =>
+    figuresOf(id === null ? null : wheel(id), on).map(({ value, what }) => `${value} ${what}`);
+
+  it('are how deep it is, how heavy, and the tyres it is seen on', () => {
+    expect(read('zipp-404-firecrest', S5)).toEqual([
+      '58 mm rim depth',
+      '1,559 g the pair',
+      '32 mm road tyres',
+    ]);
+    // a road wheel on a gravel bike brings road tyres, and the other way round
+    expect(read('scope-artech-6', GRAIL)[2]).toBe('28 mm road tyres');
+    expect(read('roval-terra-aero-clx', S5)[2]).toBe('45 mm gravel tyres');
+    expect(read('bontrager-aeolus-rsl-51', S5)[1]).toBe('null weight not given');
+  });
+
+  it('are the bike’s own again with its own wheels in the middle', () => {
+    expect(read('enve-ses-4-5-pro', S5)).toEqual([
+      '49/55 mm rim depth',
+      '1,295 g the pair',
+      '32 mm road tyres',
+    ]);
+    expect(read('enve-g-ses-6-7-pro', GRAIL)[2]).toBe('about 55 mm gravel tyres');
+    expect(read('dt-swiss-arc-1100-dicut-55', AEROAD)).toEqual([
+      '55 mm rim depth',
+      '1,480 g the pair',
+      '26/28 mm road tyres',
+    ]);
+  });
+
+  it('are as far as a photo tells, for wheels that nobody has named', () => {
+    expect(read(null, UNNAMED)).toEqual([
+      'about 47 mm rim depth',
+      'null weight not known',
+      'about 31 mm road tyres',
+    ]);
+  });
+
+  it('give the maker’s tyre sizes while those on the bike are not known yet', () => {
+    const on = { ...UNNAMED, tyre: null, depth: null };
+    expect(read('zipp-404-firecrest', on)[2]).toBe('28–35 mm tyres');
+    expect(read('reserve-42-49-sl', on)[2]).toBe('29–40 mm tyres it suggests');
+    expect(read('bontrager-aeolus-rsl-51', on)[2]).toBe('null tyres not given');
+    expect(read(null, on)).toEqual(['null rim depth', 'null weight not known', 'null tyres']);
+  });
+});
+
+describe('the numbers a maker gives', () => {
+  it('are how deep, how heavy, and the tyres', () => {
     expect(numbersOf(wheel('zipp-404-firecrest'))).toEqual({
       depth: '58 mm',
       weight: '1,559 g',
@@ -80,8 +157,16 @@ describe('the line under them', () => {
       }
   });
 
-  it('knows the rider’s own', () => {
+  it('knows the ones it came on, and asks which they are where nobody has said', () => {
     expect(said('enve-ses-4-5-pro')).toEqual({ text: 'These are the wheels on it now.', flag: false });
+    expect(said('dt-swiss-arc-1100-dicut-55', AEROAD)).toEqual({
+      text: 'The wheels it is sold with.',
+      flag: false,
+    });
+    expect(noteOf(null, UNNAMED)).toEqual({
+      text: 'Say which these are, to compare weight too.',
+      flag: false,
+    });
   });
 
   it('gives a published conflict first, and leaves the call to the rider', () => {
@@ -92,6 +177,8 @@ describe('the line under them', () => {
     expect(said('enve-g-ses-6-7-pro', { ...S5, bike: null, widestMm: 36 })?.text).toBe(
       'On 44 mm tyres. Your frame’s widest is 36 mm.',
     );
+    // it is the tyre in the picture that is meant, and not the narrowest its maker lists
+    expect(said('roval-terra-aero-clx')?.text).toBe('On 45 mm tyres. Cervélo lists 34 mm at most.');
     expect(said('zipp-808-firecrest')).toEqual({
       text: 'Over the UCI’s 65 mm limit for road races.',
       flag: true,
@@ -100,8 +187,18 @@ describe('the line under them', () => {
     expect(said('zipp-808-firecrest', gravel)?.flag).toBe(false);
   });
 
-  it('says so when a wheel is shown on other tyres than the bike’s', () => {
-    expect(said('enve-g-ses-6-7-pro', { ...S5, use: 'gravel', bike: null, widestMm: undefined })).toEqual({
+  it('compares a road wheel with the gravel ones it goes on instead of: its tyres are among the numbers', () => {
+    expect(said('scope-artech-6', GRAIL)).toEqual({
+      text: '336 g lighter, 2 mm deeper than the ENVE.',
+      news: '336 g lighter, 2 mm deeper',
+      flag: false,
+    });
+  });
+
+  it('says so when a tyre of the same kind had to give way', () => {
+    const on: OnBike = { ...GRAIL, tyre: { mm: 40, given: true }, own: undefined };
+    expect(said('enve-g-ses-4-5-pro', on)?.text).not.toMatch(/^On/);
+    expect(said('enve-g-ses-6-7-pro', on)).toEqual({
       text: 'On 44 mm tyres, the narrowest ENVE lists.',
       flag: false,
     });
@@ -109,7 +206,7 @@ describe('the line under them', () => {
 
   it('is short enough for one line of a phone', () => {
     for (const set of WHEELSETS)
-      for (const on of [S5, UNNAMED, { ...S5, use: 'gravel' as const, own: undefined }])
+      for (const on of [S5, UNNAMED, GRAIL, AEROAD, { ...S5, use: 'gravel' as const, own: undefined }])
         expect((noteOf(set, on)?.text ?? '').length, noteOf(set, on)?.text).toBeLessThanOrEqual(50);
   });
 });
@@ -118,11 +215,17 @@ describe('before buying one', () => {
   const said = (id: string, on: OnBike = S5) => checksFor(wheel(id), on);
 
   it('its numbers stand beside those of the wheels on the bike now', () => {
-    expect(besideNow(wheel('zipp-404-firecrest'), S5).slice(0, 3)).toEqual([
+    expect(besideNow(wheel('zipp-404-firecrest'), S5).slice(0, 4)).toEqual([
       { what: 'Rim depth', now: '49/55 mm', new: '58 mm' },
       { what: 'Weight', now: '1,295 g', new: '1,559 g' },
-      { what: 'Tyres', now: '28 mm up', new: '28–35 mm' },
+      { what: 'Tyres shown', now: '32 mm', new: '32 mm' },
+      { what: 'Tyres it takes', now: '28 mm up', new: '28–35 mm' },
     ]);
+    expect(besideNow(wheel('scope-artech-6'), GRAIL)[2]).toEqual({
+      what: 'Tyres shown',
+      now: 'about 55 mm',
+      new: '28 mm',
+    });
     // a rim read off a photo is only about so deep, and nothing else is known of it
     const [depth, pair] = besideNow(wheel('bontrager-aeolus-rsl-51'), UNNAMED);
     expect(depth).toEqual({ what: 'Rim depth', now: 'about 47 mm', new: '51 mm' });
@@ -155,6 +258,13 @@ describe('before buying one', () => {
     );
   });
 
+  it('the tyre a wheel of the other kind brings is said, and whose width it is', () => {
+    expect(said('scope-artech-6', GRAIL)[0]).toEqual({
+      text: 'Shown on 28 mm road tyres, as Scope suggests for it.',
+      flag: false,
+    });
+  });
+
   it('what the numbers here do not cover is said too', () => {
     for (const { id } of WHEELSETS) {
       const lines = said(id);
@@ -173,7 +283,11 @@ describe('before buying one', () => {
       expect(new Set(pages.map(({ href }) => href)).size).toBe(pages.length);
       for (const { href, site } of pages) expect(href).toContain(site);
     }
-    const every = WHEELSETS.flatMap(sourcesOf);
+    // the ones a bike is sold on: the page that says so comes first
+    const [first, ...others] = sourcesOf(wheel('roval-rapide-clx-iii'), BUILDS[3]);
+    expect(first.href).toContain('s-works-tarmac-sl9');
+    expect(others.length).toBeGreaterThan(0);
+    const every = WHEELSETS.flatMap((set) => sourcesOf(set));
     expect(every.some(({ provisional }) => provisional)).toBe(true);
     expect(every.some(({ provisional }) => !provisional)).toBe(true);
   });

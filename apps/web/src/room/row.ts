@@ -35,6 +35,16 @@ export function rowOf(
   return row;
 }
 
+/**
+ * The row with the wheels the bike came on in it, which are always there to go back to: where one so deep
+ * belongs, if they do not stand in it already.
+ */
+export function standingIn<T extends { id: string; depth: number }>(row: readonly T[], own: T | null): T[] {
+  if (!own || row.some(({ id }) => id === own.id)) return [...row];
+  const at = row.findIndex(({ depth }) => depth > own.depth);
+  return at < 0 ? [...row, own] : [...row.slice(0, at), own, ...row.slice(at)];
+}
+
 /** The one in the middle before a rider has picked any: rims that look like no other maker's. */
 const FIRST: Record<Riding, string> = { road: 'zipp-454-nsw', gravel: 'scope-artech-4g' };
 

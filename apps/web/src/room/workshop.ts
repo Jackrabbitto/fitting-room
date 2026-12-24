@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import { renderSwap, renderTyre } from '@fitting-room/core';
-import { fittedOn, retyredFor, type Bare } from '../tryon/fit.ts';
+import { fittedOn, retyredFor, sideOf, type Bare } from '../tryon/fit.ts';
 import { wheelPicture, type WheelChoice } from '../tryon/pictures.ts';
 import { AS_IT_IS, type OwnTyre } from '../tryon/tyres.ts';
+import { onlyChanged } from './changed.ts';
 
 /*
  * Wheels put on the bike before they are asked for: the one in the middle of the row first, then its
@@ -16,10 +17,12 @@ import { AS_IT_IS, type OwnTyre } from '../tryon/tyres.ts';
 /** A pair of wheels as it goes on this photo: what to lay over it, and where, in the photo's pixels. */
 export interface Fitting {
   parts: readonly { image: HTMLCanvasElement; x: number; y: number }[];
+  /** How much higher the left tyre ends now, and the right one, being lower than the ones in the photo. */
+  lifts: readonly [number, number];
 }
 
 /** The bike as it was photographed. */
-export const AS_PHOTOGRAPHED: Fitting = { parts: [] };
+export const AS_PHOTOGRAPHED: Fitting = { parts: [], lifts: [0, 0] };
 
 /** How many pairs are kept. */
 const KEPT = 12;
@@ -30,13 +33,6 @@ function canvasOf(box: ImageData): HTMLCanvasElement {
   canvas.height = box.height;
   canvas.getContext('2d')?.putImageData(box, 0, 0);
   return canvas;
-}
-
-/** Leaves out what is as it was in the photo, so that one wheel's box never covers another's wheel. */
-function onlyChanged(box: ImageData, was: Uint8ClampedArray) {
-  const px = box.data;
-  for (let o = 0; o < px.length; o += 4)
-    if (px[o] === was[o] && px[o + 1] === was[o + 1] && px[o + 2] === was[o + 2]) px[o + 3] = 0;
 }
 
 interface Bike {
@@ -136,19 +132,22 @@ export class Workshop {
       if (this.closed) return null;
       const box = new ImageData(layer.w, layer.h);
       renderSwap(layer, picture, inner, box.data);
-      onlyChanged(box, layer.orig);
+      onlyChanged(box.data, layer.orig, layer.w, layer.h);
       parts.push({ image: canvasOf(box), x: layer.x0, y: layer.y0 });
     }
     // a wheel that will not take the tyres on the bike is shown on the nearest size its maker gives
     const tyres = ownTyre && retyredFor(choice.set, ownTyre, AS_IT_IS, bare);
+    const lifts: [number, number] = [0, 0];
     for (const { layer, look } of tyres ?? []) {
       await this.rest();
       if (this.closed) return null;
       const box = new ImageData(layer.w, layer.h);
       if (!renderTyre(layer, look, box.data)) continue;
       parts.push({ image: canvasOf(box), x: layer.x0, y: layer.y0 });
+      const side = sideOf(layer === bare.layers.rear.tyre ? 'rear' : 'front', bare.facesLeft);
+      lifts[side === 'left' ? 0 : 1] = layer.tall - look.tall;
     }
-    return { parts };
+    return { parts, lifts };
   }
 }
 

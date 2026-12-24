@@ -1,18 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { Wheelset } from '@fitting-room/catalogue';
 import { Chevron } from './icons.tsx';
-import { called, numbersOf, type Said } from './words.ts';
+import type { Figure, Said } from './words.ts';
 
-/* The wheel in the middle of the row: its name, its maker's three numbers, and what they mean for this bike. */
-
-function Number({ value, what }: { value: string | null; what: string }) {
-  return (
-    <div>
-      <dt>{what}</dt>
-      <dd>{value ?? '–'}</dd>
-    </div>
-  );
-}
+/* The wheel in the middle of the row: its name, its three numbers, and what they mean for this bike. */
 
 /** No smaller than this much of its size: a name that would have to be goes on to a second line. */
 const LEAST = 0.76;
@@ -49,33 +39,34 @@ function Name({ children }: { children: string }) {
 }
 
 export function Facts({
-  set,
+  name,
+  figures,
   note: { text, news = '', flag },
   onNote,
   onAll,
 }: {
-  set: Wheelset;
+  name: string;
+  figures: readonly Figure[];
   note: Said;
   onNote: () => void;
   onAll: () => void;
 }) {
-  const { depth, weight, tyres, suggested } = numbersOf(set);
   return (
     <div className="spec" data-testid="facts">
       <div className="spec-top">
-        <Name>{called(set)}</Name>
+        <Name>{name}</Name>
         <button type="button" className="more" onClick={onAll} data-testid="all">
           All wheels
           <Chevron />
         </button>
       </div>
       <dl data-testid="numbers">
-        <Number value={depth} what="rim depth" />
-        <Number value={weight} what={weight ? 'the pair' : 'weight not given'} />
-        <Number
-          value={tyres}
-          what={tyres ? (suggested ? 'tyres it suggests' : 'tyres') : 'tyres not given'}
-        />
+        {figures.map(({ value, what }, i) => (
+          <div key={i}>
+            <dt>{what}</dt>
+            <dd>{value ?? '–'}</dd>
+          </div>
+        ))}
       </dl>
       <button type="button" className="note" data-flag={flag} onClick={onNote} data-testid="note">
         <span>
