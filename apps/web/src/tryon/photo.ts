@@ -116,6 +116,13 @@ export interface Sample extends Known {
   place?: BikeIn;
   /** The whole photo, some sixty pixels wide and in the list itself: shown out of focus until the photo is here. */
   soft?: string;
+  /**
+   * Whether it is no rider's photo but the bike as its maker sells and pictures it, on a white ground: it
+   * stands in the room itself then, with no photo round it.
+   */
+  studio?: boolean;
+  /** Its own wheel by itself, where its maker's picture of that is not among the wheels to try. */
+  card?: string;
 }
 
 declare const __HAS_SAMPLES__: boolean;

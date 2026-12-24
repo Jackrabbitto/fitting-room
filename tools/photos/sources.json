@@ -55,6 +55,38 @@
       }
     }
   ],
+  "studio": [
+    {
+      "bike": "cervelo-s5",
+      "page": "https://www.cervelo.com/products/s5-frameset-2027",
+      "image": "https://www.cervelo.com/cdn/shop/files/0M0S5GDI1C_PROFILE-WEB-RESIZED_3e1a1f26-7fc4-4971-8820-fad817ce34b3.png"
+    },
+    {
+      "bike": "canyon-aeroad-cfr",
+      "page": "https://www.canyon.com/en-us/road-bikes/aero-bikes/aeroad/cfr/aeroad-cfr-axs/4478.html",
+      "image": "https://dma.canyon.com/image/upload/f_png/v1780639888/2027_FULL_aeroad_cfr-axs_4478_R136_P01_d8ishu"
+    },
+    {
+      "bike": "canyon-grail-cfr",
+      "page": "https://www.canyon.com/en-us/gravel-bikes/race/grail/cfr/grail-cfr-axs/4510.html",
+      "image": "https://dma.canyon.com/image/upload/f_png/v1787294725/2027_FULL_grail_cfr-axs_4510_R141_P01_wprtgn"
+    },
+    {
+      "bike": "specialized-tarmac-sl9",
+      "page": "https://www.specialized.com/us/en/s-works-tarmac-sl9-sram-red-axs/p/4293533",
+      "image": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DKx3TbZ6NmHtFZVfadddsQ0S4Z/94927-00_TARMAC-SL9-SW-AXS-SILDST-SPCTFLR-CHRM_HERO-PDP_DARK.webp"
+    },
+    {
+      "bike": "specialized-tarmac-sl8",
+      "page": "https://www.specialized.com/us/en/s-works-tarmac-sl8-sram-red-axs/p/4221554",
+      "image": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DKww8YGTt4w3NID67QlbDfzGfn/94926-02_TARMAC-SL8-SW-AXS-PRMFJDMET-METWHT_HERO-PDP_DARK.webp"
+    },
+    {
+      "bike": "specialized-crux-5",
+      "page": "https://www.specialized.com/us/en/s-works-crux-5-sram-red-xplr/p/4294828",
+      "image": "https://resources.specialized.com/media-libraries/mleF1gIlpsGs/images/containers/3DvFcp84ove9tVXrc7W839k8dSq/91427-01_CRUX-5-SW-AXS-GLDPRL-SILDST-NBLMET_HERO-PDP_DARK.webp"
+    }
+  ],
   "wheels": [
     {
       "id": "enve-ses-4-5-pro",
