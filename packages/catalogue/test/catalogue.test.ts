@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { frameSkeleton } from '@fitting-room/core';
-import { BIKES, GROUPSETS, WHEELSETS, faults, forkOffsetFromWheelbase, sourcedIn } from '../src/index.ts';
+import {
+  BIKES,
+  BUILDS,
+  GROUPSETS,
+  WHEELSETS,
+  faults,
+  forkOffsetFromWheelbase,
+  sourcedIn,
+} from '../src/index.ts';
 
 /*
  * The data check: a number with no source, no unit or a read date more than twelve months old
@@ -11,7 +19,8 @@ const today = new Date();
 
 describe('every number in the catalogue', () => {
   it('says where it was read, when, and in what unit', () => {
-    const wrong = [...GROUPSETS, ...WHEELSETS, ...BIKES].flatMap((record) =>
+    const builds = BUILDS.map((one) => ({ ...one, id: `${one.bike} as sold` }));
+    const wrong = [...GROUPSETS, ...WHEELSETS, ...BIKES, ...builds].flatMap((record) =>
       sourcedIn(record).flatMap(([path, value]) => faults(`${record.id} ${path}`, value, today)),
     );
     expect(wrong).toEqual([]);
@@ -129,6 +138,26 @@ describe('the bikes', () => {
       }
     }
     expect(compared).toBeGreaterThan(20);
+  });
+});
+
+describe('the bikes as they are sold', () => {
+  it('are one of each bike, on wheels and tyres that go with its riding', () => {
+    expect(BUILDS.map(({ bike }) => bike).sort()).toEqual(BIKES.map(({ id }) => id).sort());
+    for (const { bike: id, wheels, tyreMm } of BUILDS) {
+      const bike = BIKES.find((one) => one.id === id)!;
+      const set = WHEELSETS.find((one) => one.id === wheels);
+      expect(set, id).toBeDefined();
+      const riding = bike.family === 'gravel' ? 'gravel' : 'road';
+      expect([riding, 'both'], id).toContain(set!.use);
+      for (const { value } of [tyreMm.front, tyreMm.rear]) {
+        expect(value, id).toBeLessThanOrEqual(bike.tyreMaxMm.value);
+        expect(value, id).toBeGreaterThanOrEqual(set!.tyreMinMm?.value ?? 23);
+        expect(value, id).toBeLessThanOrEqual(set!.tyreMaxMm?.value ?? 60);
+        if (riding === 'gravel') expect(value, id).toBeGreaterThanOrEqual(38);
+        else expect(value, id).toBeLessThan(38);
+      }
+    }
   });
 });
 

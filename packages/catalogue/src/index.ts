@@ -12,3 +12,5 @@ export { WHEELSETS } from './wheelsets.ts';
 export type { RimNumbers, Wheelset } from './wheelsets.ts';
 export { BIKES, forkOffsetFromWheelbase } from './bikes.ts';
 export type { Bike, BikeSize, FrameFamily } from './bikes.ts';
+export { BUILDS } from './builds.ts';
+export type { Build } from './builds.ts';

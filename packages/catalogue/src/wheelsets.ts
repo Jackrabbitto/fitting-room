@@ -1,4 +1,4 @@
-import { claimed, type Reading, type Sourced } from './sourced.ts';
+import { claimed, derived, type Reading, type Sourced } from './sourced.ts';
 
 /*
  * Wheelsets: the rims a bike can be shown on. Depths, widths, weights and tyre limits are the
@@ -8,7 +8,9 @@ import { claimed, type Reading, type Sourced } from './sourced.ts';
  * The first ones were read on 22 December 2026 from search extracts of the pages named, because
  * those pages could not be opened then: they are provisional until read again from the pages. That
  * leaves a few outer widths and spoke counts. Everything else was read on 23 December 2026 from the
- * makers' own pages and manuals.
+ * makers' own pages and manuals, but for the last three. Those are what some of the bikes in bikes.ts
+ * are sold on, and there is no maker's picture of them by themselves yet: they can be on a bike, and are
+ * not offered for one.
  */
 
 /** One rim's numbers. A pair can differ front to rear. */
@@ -182,6 +184,15 @@ const ENVE_DECALS = 'ENVE says its SES wheels carry three decals a side, in silv
 const UNREAD_DECALS = 'How many decals it carries, and where, was not read: the name is set twice a side.';
 const CADEX_TYRES = 'Cadex suggests tyre sizes and gives no limits.';
 const SCOPE_PHOTO = 'Scope’s photo is of the front wheel: it stands in for the rear, which has 24 spokes.';
+/** What Canyon lists of the wheels on two of its bikes, and Reserve of the ones on the S5: read on 24 December. */
+const AEROAD = 'https://www.canyon.com/en-us/road-bikes/aero-bikes/aeroad/cfr/aeroad-cfr-axs/4478.html';
+const GRAIL = 'https://www.canyon.com/en-us/gravel-bikes/race/grail/cfr/grail-cfr-axs/4510.html';
+const onCanyon = (source: string): Reading => ({ source, readOn: '2026-12-24', how: 'page' });
+const RESERVE_57_64: Reading = {
+  source: 'https://reservewheels.com/products/57-64-turbulent-aero',
+  readOn: '2026-12-24',
+  how: 'extract',
+};
 const TREK_UNREAD = (what: string) =>
   `Not read on Trek’s pages: ${what}. The spokes were counted in its pictures.`;
 
@@ -815,5 +826,64 @@ export const WHEELSETS: readonly Wheelset[] = [
     ...tyres({ least: 35, most: 65, best: 40, hookless: true }, SCOPE_R4G),
     lettering: { text: 'SCOPE R4.G', repeats: 2, ink: 'light' },
     note: `${UNREAD_DECALS} The weight is without valves and tape. ${SCOPE_PHOTO}`,
+  },
+  {
+    id: 'reserve-57-64',
+    maker: 'Reserve',
+    name: '57|64',
+    use: 'road',
+    ...rims(
+      [57, 64, RESERVE_57_64],
+      [25.4, 24.4, RESERVE_57_64],
+      [34.3, 32.5, RESERVE_57_64],
+      [24, 24, RESERVE_57_64],
+    ),
+    weightG: claimed(1554, 'g', RESERVE_57_64),
+    hookless: claimed(false, undefined, RESERVE_57_64),
+    tyreBestMm: { from: mm(29, RESERVE_57_64), to: mm(40, RESERVE_57_64) },
+    lettering: { text: 'RESERVE 57|64', repeats: 2, ink: 'light' },
+    note: `${UNREAD_DECALS} The weight is with the DT Swiss 180 hubs that Cervélo lists on the S5; another of Reserve’s own listings gives 1,524 g with them. The rim has small hooks. Reserve suggests tyre sizes and gives no limits.`,
+  },
+  {
+    id: 'dt-swiss-arc-1100-dicut-55',
+    maker: 'DT Swiss',
+    name: 'ARC 1100 Dicut 55',
+    use: 'road',
+    ...counted({
+      front: {
+        depthMm: mm(55, onCanyon(AEROAD)),
+        internalMm: mm(22, onCanyon(AEROAD)),
+        spokes: count(20, onCanyon(AEROAD)),
+      },
+      rear: {
+        depthMm: mm(55, onCanyon(AEROAD)),
+        internalMm: mm(22, onCanyon(AEROAD)),
+        spokes: count(24, onCanyon(AEROAD)),
+      },
+    }),
+    weightG: derived(1480, 'g', onCanyon(AEROAD)),
+    lettering: { text: 'DT SWISS ARC 1100', repeats: 2, ink: 'light' },
+    note: `${UNREAD_DECALS} As Canyon lists them on the Aeroad CFR: 687 g in front and 793 g behind, which add up to the pair’s weight here. Not read: the rim’s outer width and its tyre sizes. The spokes were counted in Canyon’s picture.`,
+  },
+  {
+    id: 'dt-swiss-grc-1100-dicut-50',
+    maker: 'DT Swiss',
+    name: 'GRC 1100 Dicut 50',
+    use: 'gravel',
+    ...counted({
+      front: {
+        depthMm: mm(50, onCanyon(GRAIL)),
+        internalMm: mm(24, onCanyon(GRAIL)),
+        spokes: count(24, onCanyon(GRAIL)),
+      },
+      rear: {
+        depthMm: mm(50, onCanyon(GRAIL)),
+        internalMm: mm(24, onCanyon(GRAIL)),
+        spokes: count(24, onCanyon(GRAIL)),
+      },
+    }),
+    weightG: derived(1651, 'g', onCanyon(GRAIL)),
+    lettering: { text: 'DT SWISS GRC 1100', repeats: 2, ink: 'light' },
+    note: `${UNREAD_DECALS} As Canyon lists them on the Grail CFR: 747 g in front and 904 g behind, which add up to the pair’s weight here. Not read: the rim’s outer width and its tyre sizes. The spokes were counted in Canyon’s picture.`,
   },
 ];
