@@ -76,10 +76,10 @@ export const COLOURS = {
 } as const;
 export type Colour = keyof typeof COLOURS;
 
-/** A wheel to put in: a coloured rim with a white mark at 12 o'clock, and four spokes. */
-const wheel = (colour: Colour) =>
+/** A wheel to put in: a coloured rim with a white mark at 12 o'clock, and four spokes. A bike's own are grey. */
+const wheel = (colour: Colour | 'grey') =>
   png(220, 220, (c) => {
-    ring(c, 110, 110, 100, 78, COLOURS[colour]);
+    ring(c, 110, 110, 100, 78, colour === 'grey' ? '#555555' : COLOURS[colour]);
     c.fillStyle = '#ffffff';
     c.fillRect(102, 12, 16, 16);
     c.strokeStyle = '#333333';
@@ -92,7 +92,7 @@ const wheel = (colour: Colour) =>
     c.stroke();
   });
 
-const place = (w: { cx: number; cy: number }) => ({
+const set = (w: { cx: number; cy: number }) => ({
   ...w,
   rimIn: RIM_IN,
   rimEdge: EDGE,
@@ -134,7 +134,7 @@ const manifest = {
       size: '56',
       sizeNote: null,
       scaleFrom: 'from the chart wheelbase of 982 mm',
-      wheels: { rear: place(REAR), front: place(FRONT) },
+      wheels: { rear: set(REAR), front: set(FRONT) },
     },
   },
   wheels: {
@@ -158,6 +158,15 @@ const MANY = {
   'enve-g-ses-6-7-pro': pictured('ENVE', 'red'),
   'enve-g23': pictured('ENVE', 'green'),
 };
+/** Where the bike is in the drawings of it, as `tools/photos/samples.ts` works it out for a real one. */
+const place = {
+  ...{ W: 1500, H: 1000 },
+  wheels: [
+    { cx: 360.9, cy: 598.8, rx: 266.9, ry: 267 },
+    { cx: 1139.8, cy: 598.1, rx: 266.9, ry: 266.8 },
+  ],
+  ...{ rim: 250.1, top: 0 },
+};
 const samples = [
   {
     image: 'bike.png',
@@ -166,15 +175,28 @@ const samples = [
     size: '54',
     tyreMm: 28,
     wheels: 'enve-ses-4-5-pro',
-    // as `tools/photos/samples.ts` works it out for a real one
-    place: {
-      ...{ W: 1500, H: 1000 },
-      wheels: [
-        { cx: 360.9, cy: 598.8, rx: 266.9, ry: 267 },
-        { cx: 1139.8, cy: 598.1, rx: 266.9, ry: 266.8 },
-      ],
-      ...{ rim: 250.1, top: 0 },
-    },
+    place,
+  },
+  // two bikes as their makers would picture them, on wheels there is no maker's picture of
+  {
+    image: 'aeroad.png',
+    label: 'The stand-in for another bike',
+    studio: true,
+    bike: 'canyon-aeroad-cfr',
+    tyreMm: 28,
+    wheels: 'dt-swiss-arc-1100-dicut-55',
+    card: 'own.png',
+    place,
+  },
+  {
+    image: 'crux.png',
+    label: 'The stand-in for a gravel bike',
+    studio: true,
+    bike: 'specialized-crux-5',
+    tyreMm: 45,
+    wheels: 'roval-terra-aero-clx',
+    card: 'own.png',
+    place: { ...place, wheels: place.wheels.map((one) => ({ ...one, rx: 281.7, ry: 281.7 })) },
   },
 ];
 
@@ -183,6 +205,9 @@ const pictures: Record<string, Buffer> = {
   'frame.png': frame,
   'stock.png': stock,
   'bike.png': drawing('square'),
+  'aeroad.png': drawing('studio'),
+  'crux.png': drawing('gravel'),
+  'own.png': wheel('grey'),
   ...Object.fromEntries(Object.keys(COLOURS).map((colour) => [`${colour}.png`, wheel(colour as Colour)])),
 };
 

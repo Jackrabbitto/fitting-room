@@ -4,12 +4,36 @@ import { turned } from '@fitting-room/sample-bike/turned';
 
 /* Drawings of the sample bike, as files: handed to the page the way a rider hands over a photo. */
 
-/** A drawing of a bike as a file, as it is, squeezed at a slant the way a real photo is, or with no bike in it. */
-export function drawing(kind: 'square' | 'slanted' | 'empty'): Buffer {
+/** How far a 45 mm tyre stands over the edge of its rim. The sample bike's own, 28 mm ones, stand 22. */
+const STANDS_MM = 40.8;
+
+/**
+ * A drawing of a bike as a file: as it is, squeezed at a slant the way a real photo is, on the white ground of
+ * a maker's picture, there on gravel tyres as well, or with no bike in it.
+ */
+export function drawing(kind: 'square' | 'slanted' | 'studio' | 'gravel' | 'empty'): Buffer {
   const W = 1500;
   const H = 1000;
   const canvas = createCanvas(W, H);
   const c = canvas.getContext('2d');
+  if (kind === 'studio' || kind === 'gravel') {
+    const { rear, front, truth } = drawSampleBike(c as unknown as SampleContext, W, H, {
+      backdrop: false,
+      rimDepthMm: { rear: 55, front: 55 },
+    });
+    c.globalCompositeOperation = 'destination-over';
+    if (kind === 'gravel')
+      for (const { cx, cy, ro } of [rear, front]) {
+        c.beginPath();
+        c.arc(cx, cy, ro + STANDS_MM * truth.pxPerMm, 0, Math.PI * 2);
+        c.arc(cx, cy, ro, 0, Math.PI * 2, true);
+        c.fillStyle = '#161719';
+        c.fill();
+      }
+    c.fillStyle = '#ffffff';
+    c.fillRect(0, 0, W, H);
+    return canvas.toBuffer('image/png');
+  }
   c.fillStyle = '#c9cdc6';
   c.fillRect(0, 0, W, H);
   c.fillStyle = '#9da29a';
