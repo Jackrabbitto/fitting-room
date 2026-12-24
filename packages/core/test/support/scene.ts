@@ -43,6 +43,7 @@ export const COLOUR = {
   brass: [222, 190, 110],
   door: [240, 240, 236],
   seam: [150, 150, 146],
+  caliper: [38, 70, 60],
 } as const;
 
 type Name = keyof typeof COLOUR;
@@ -80,6 +81,8 @@ export interface Extras {
   valve?: boolean;
   /** A white door with thin seams behind each wheel, its side and its foot in the opening. */
   door?: boolean;
+  /** A brake caliper behind the front wheel, seen between its spokes. */
+  caliper?: boolean;
 }
 
 /** How large the gravel's grains are, in photo pixels. */
@@ -100,6 +103,8 @@ export const VALVE = { way: (12.5 * Math.PI) / 12 + 0.11, long: 34, tip: 41 };
  * and three thin seams, how far above the hub each is where it meets the side, falling by `fall`.
  */
 export const DOOR = { side: 96, lean: 0.12, foot: 128, seams: [196, 128, -92], fall: 0.08, seam: 3.4 };
+/** The caliper: where its middle is from the front hub, and half its size, in millimetres. */
+export const CALIPER = { x: -104, y: 84, wide: 22, high: 32 };
 /** How far below the hubs the lawn's surface is, and how far its blades come up, in millimetres. */
 export const LAWN = { low: 336, tips: 318 };
 
@@ -232,6 +237,11 @@ export function scene(
         wheels.lineTo(...at(hub, end, y - fall * end));
         wheels.stroke();
       }
+    }
+    if (extras.caliper && hub) {
+      const { x, y, wide, high } = CALIPER;
+      wheels.fillStyle = css('caliper');
+      wheels.fillRect(...at(hub, x - wide, y + high), 2 * wide * k, 2 * high * k);
     }
     const ring = (name: Name, outer: number, innerR: number, a0 = 0, a1 = Math.PI * 2) => {
       wheels.strokeStyle = css(name);

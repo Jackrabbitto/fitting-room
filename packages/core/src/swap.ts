@@ -1,4 +1,5 @@
 import type { WheelFront } from './front.ts';
+import type { Ground } from './ground.ts';
 import type { RimWheel } from './rim.ts';
 import { toPhoto, toRound } from './shape.ts';
 import { oldSpokes, type Strip } from './spokes.ts';
@@ -16,7 +17,8 @@ import type { Pixels } from './types.ts';
  * Two things have to be made up, and both are small. Behind the old spokes: they are found as the
  * straight lines they are, and each is filled from the wall either side of it. Behind the old rim,
  * when the new one is shallower: a ring the photo never showed, filled by folding what lies just
- * inside it outward.
+ * inside it outward. A maker's own picture of a bike is on a ground of one colour, and there nothing
+ * is made up: what is behind the wheel is known.
  *
  * The maker's photo was taken in a studio. Its blacks and whites are carried to the photo's own:
  * what the old rim's black and its white lettering came out as in this light; and the new rim is
@@ -338,6 +340,7 @@ function fillFrom(
  *
  * @param pxPerMm photo pixels per millimetre at this wheel
  * @param front   what stands in front of it
+ * @param ground  the one colour of all that is behind it, in a picture that has one
  */
 export function prepareSwap(
   photo: Pixels,
@@ -346,6 +349,7 @@ export function prepareSwap(
   wheel: RimWheel,
   pxPerMm: number,
   front: WheelFront,
+  ground: Ground | null = null,
 ): SwapLayer {
   const { shape } = wheel;
   const R = wheel.edge.r;
@@ -538,6 +542,12 @@ export function prepareSwap(
     }
   }
 
+  if (ground) {
+    const inOpening = Uint8Array.from(rho, (r) => (r > keep && r < fold ? 1 : 0));
+    clearTo(ground, bare, w, h, inOpening, LEAST_SOLID_MM * k);
+    for (let i = 0; i < w * h; i++) if (rho[i] >= fold && rho[i] <= reach) bare.set(ground, i * 4);
+  }
+
   // --- the light on the old rim
   const samples: number[][] = [];
   const lightDeep = R - inner;
@@ -603,6 +613,50 @@ export function prepareSwap(
     spokes: spokes.length,
     holes,
   };
+}
+
+/** What is thinner than this through the opening of a wheel is something of the wheel: a spoke, or its edge. */
+const LEAST_SOLID_MM = 5;
+/** How far from the ground's colour a pixel is, in grey levels, that is not the ground. */
+const NOT_GROUND = 30;
+
+/**
+ * Puts the ground back wherever something thin is left over it: the edges of old spokes, which no filling
+ * takes out to the last trace. What is thicker was behind the wheel, a brake caliper mostly, and stays.
+ *
+ * @param of    1 where to look
+ * @param least how thick a thing is that stays, in pixels
+ */
+function clearTo(ground: Ground, px: Uint8ClampedArray, w: number, h: number, of: Uint8Array, least: number) {
+  // how far each pixel is inside something that is not the ground, and then how far from what is thick
+  const far = w + h;
+  const deep = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const off = Math.max(...ground.map((v, c) => Math.abs(px[i * 4 + c] - v)));
+    deep[i] = of[i] && off > NOT_GROUND ? far : 0;
+  }
+  spread(deep, w, h);
+  const thick = Float32Array.from(deep, (d) => (d >= least / 2 ? 0 : far));
+  spread(thick, w, h);
+  for (let i = 0; i < w * h; i++) if (of[i] && thick[i] > least / 2 + 2) px.set(ground, i * 4);
+}
+
+/** Lowers each value to the least there is about it and as much more as that is away, in pixels. */
+function spread(v: Float32Array, w: number, h: number) {
+  const least = (i: number, x: number, y: number, by: 1 | -1) => {
+    let now = v[i];
+    const beside = x - by >= 0 && x - by < w;
+    const above = y - by >= 0 && y - by < h;
+    if (beside) now = Math.min(now, v[i - by] + 1);
+    if (above) {
+      now = Math.min(now, v[i - by * w] + 1);
+      if (beside) now = Math.min(now, v[i - by * w - by] + Math.SQRT2);
+      if (x + by >= 0 && x + by < w) now = Math.min(now, v[i - by * w + by] + Math.SQRT2);
+    }
+    v[i] = now;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) least(y * w + x, x, y, 1);
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) least(y * w + x, x, y, -1);
 }
 
 /** Nearer the hub than this the two sides of a strip are not joined: a brake disc is all edges. */

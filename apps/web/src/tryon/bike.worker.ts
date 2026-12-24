@@ -1,5 +1,6 @@
 import * as ort from 'onnxruntime-web/wasm';
 import {
+  flatGround,
   prepareSwap,
   prepareTyre,
   readAngled,
@@ -166,10 +167,11 @@ async function answer(id: number, ask: Ask): Promise<void> {
       const { px, W, H } = photo;
       const { bike, front, facesLeft } = ask.study;
       const [rear, fore] = facesLeft ? (['right', 'left'] as const) : (['left', 'right'] as const);
+      const ground = flatGround(px, W, H);
       const make = (side: 'left' | 'right', mask: BikeStudy['front']['rear']): ReadyWheel => {
         const { edge, pxPerMm } = ask.measure[side];
         const { shape, tyre } = bike[side];
-        const swap = prepareSwap(px, W, H, rimWheel(bike[side], ask.measure[side]), pxPerMm, mask);
+        const swap = prepareSwap(px, W, H, rimWheel(bike[side], ask.measure[side]), pxPerMm, mask, ground);
         return {
           swap,
           tyre: tyre && prepareTyre(px, W, H, { shape, edge, tyre }, pxPerMm, mask, swap.white),
